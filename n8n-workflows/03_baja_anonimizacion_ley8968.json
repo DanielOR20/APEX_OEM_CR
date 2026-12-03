@@ -1,0 +1,184 @@
+{
+  "name": "03 - Baja y Anonimización Ley N.° 8968 (APEX OEM CR)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "apex-ley8968-baja",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "node-webhook-privacy",
+      "name": "Webhook Solicitud de Baja ARCO",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.APEX_API_BASE_URL || 'http://localhost:4000'}}/api/v1/n8n/webhooks/privacy-deletion",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-n8n-secret",
+              "value": "={{$env.N8N_WEBHOOK_SECRET || 'apex_n8n_webhook_secret_2026'}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { user_id: $json.body.user_id, reason: $json.body.reason } }}"
+      },
+      "id": "node-http-privacy",
+      "name": "Ejecutar Anonimización Ley 8968",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "id": "cond-anonymized",
+              "leftValue": "={{ $json.data.anonymized }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ]
+        }
+      },
+      "id": "node-if-anonymized",
+      "name": "¿Datos Anonimizados?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [740, 300]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "set-confirm-titular",
+              "name": "titular_notification",
+              "value": "=Confirmación Ley N.° 8968: Sus datos personales fueron anonimizados en APEX OEM CR (Expediente #{{ $json.data.deletionRequest.id }}).",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "node-confirm-titular",
+      "name": "Preparar Confirmación Titular",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [980, 200]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "set-retain-titular",
+              "name": "titular_notification",
+              "value": "=Aviso Ley N.° 8968: Su solicitud (#{{ $json.data.deletionRequest.id }}) quedó en retención legal temporal por órdenes activas en tránsito o reclamos abiertos.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "node-notify-retained",
+      "name": "Notificar Retención Legal Temporal",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [980, 400]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { success: true, result: $('Ejecutar Anonimización Ley 8968').item.json.data, notification: $json.titular_notification } }}"
+      },
+      "id": "node-respond-privacy",
+      "name": "Responder Confirmación ARCO",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1220, 300]
+    }
+  ],
+  "connections": {
+    "Webhook Solicitud de Baja ARCO": {
+      "main": [
+        [
+          {
+            "node": "Ejecutar Anonimización Ley 8968",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ejecutar Anonimización Ley 8968": {
+      "main": [
+        [
+          {
+            "node": "¿Datos Anonimizados?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Datos Anonimizados?": {
+      "main": [
+        [
+          {
+            "node": "Preparar Confirmación Titular",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notificar Retención Legal Temporal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Confirmación Titular": {
+      "main": [
+        [
+          {
+            "node": "Responder Confirmación ARCO",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notificar Retención Legal Temporal": {
+      "main": [
+        [
+          {
+            "node": "Responder Confirmación ARCO",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "timezone": "America/Costa_Rica",
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}

@@ -1,0 +1,741 @@
+import crypto from 'node:crypto';
+import { z } from 'zod';
+import { sequelize } from '../config/database.js';
+import {
+  ACQUISITION_MODES,
+  MODERATION_STATUSES,
+  ORDER_STATUSES,
+  PART_REQUEST_URGENCIES,
+  QUOTE_STATUSES,
+  USER_ROLES,
+  WARRANTY_STATUSES,
+  WORKSHOP_APPROVAL_STATUSES,
+} from '../config/constants.js';
+import { AppError } from '../middlewares/errorHandler.js';
+import { parsePositiveId, parseSchema } from '../middlewares/validateMiddleware.js';
+import { assertSafeEvidenceOrExternalUrl } from '../utils/ssrfGuard.js';
+import { catalogRepository } from '../repositories/catalogRepository.js';
+import { operationsRepository } from '../repositories/operationsRepository.js';
+import { auditRepository } from '../repositories/auditRepository.js';
+import { pricingService } from './pricingService.js';
+
+const createPartRequestSchema = z.object({
+  motorcycle_id: z.coerce.number().int().positive('Debes indicar la motocicleta.'),
+  requested_oem_code: z.string().trim().max(80).optional().nullable(),
+  part_name: z.string().trim().min(2).max(180),
+  description: z.string().trim().optional().nullable(),
+  urgency: z
+    .enum([PART_REQUEST_URGENCIES.INMEDIATA, PART_REQUEST_URGENCIES.IMPORTACION])
+    .default(PART_REQUEST_URGENCIES.INMEDIATA),
+  evidence_url: z.string().trim().max(500).optional().nullable(),
+});
+
+const createOrderSchema = z.object({
+  workshop_id: z.coerce.number().int().positive('Debes especificar el taller.'),
+  oem_part_id: z.coerce.number().int().positive().optional().nullable(),
+  inventory_item_id: z.coerce.number().int().positive().optional().nullable(),
+  quote_id: z.coerce.number().int().positive().optional().nullable(),
+  acquisition_mode: z.enum([
+    ACQUISITION_MODES.CONTACTO_DIRECTO,
+    ACQUISITION_MODES.LOGISTICA_INTEGRAL,
+  ]),
+  quantity: z.coerce.number().int().positive('La cantidad debe ser al menos 1.').default(1),
+  part_price_usd: z.coerce.number().positive().optional(),
+  weight_kg: z.coerce.number().positive().default(1.5),
+  delivery_zone: z.enum(['gam', 'nacional']).default('gam'),
+});
+
+const addMilestoneSchema = z.object({
+  milestone: z.enum([
+    ORDER_STATUSES.DESPACHO_ORIGEN,
+    ORDER_STATUSES.TRANSITO_AEREO,
+    ORDER_STATUSES.ADUANA_CR,
+    ORDER_STATUSES.RUTA_LOCAL,
+    ORDER_STATUSES.ENTREGADA,
+  ]),
+  description: z.string().trim().min(3).max(500),
+  location: z.string().trim().min(2).max(150),
+});
+
+const createClaimSchema = z.object({
+  order_id: z.coerce.number().int().positive('Debes indicar la orden asociada.'),
+  reason: z.string().trim().min(3).max(150),
+  description: z.string().trim().min(10).max(2000),
+  evidence_url: z.string().trim().max(500).optional().nullable(),
+});
+
+const resolveClaimSchema = z.object({
+  status: z.enum([
+    WARRANTY_STATUSES.EN_REVISION,
+    WARRANTY_STATUSES.APROBADO_REPOSICION,
+    WARRANTY_STATUSES.REEMBOLSADO,
+    WARRANTY_STATUSES.CERRADO,
+  ]),
+  resolution_notes: z.string().trim().min(5).max(2000),
+});
+
+function generateOrderCode() {
+  const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  const randomSuffix = crypto.randomBytes(3).toString('hex').toUpperCase();
+  return `APEX-${datePart}-${randomSuffix}`;
+}
+
+async function defaultRunInTransaction(callback) {
+  return sequelize.transaction(callback);
+}
+
+export function createOrderAndLogisticsService({
+  operationsRepo = operationsRepository,
+  catalogRepo = catalogRepository,
+  auditRepo = auditRepository,
+  comparatorPricingService = pricingService,
+  runInTransaction = defaultRunInTransaction,
+} = {}) {
+  return {
+    async createPartRequest(buyerId, payload) {
+      const data = parseSchema(createPartRequestSchema, payload);
+      const safeEvidenceUrl = assertSafeEvidenceOrExternalUrl(data.evidence_url);
+      const vehicle = await catalogRepo.findVehicleById(data.motorcycle_id);
+      if (!vehicle) {
+        throw new AppError('Motocicleta no encontrada en el catálogo.', 404, 'VEHICLE_NOT_FOUND');
+      }
+
+      return runInTransaction(async (transaction) => {
+        const request = await operationsRepo.createPartRequest(
+          {
+            buyer_id: buyerId,
+            motorcycle_id: data.motorcycle_id,
+            requested_oem_code: data.requested_oem_code ?? null,
+            part_name: data.part_name,
+            description: data.description ?? null,
+            urgency: data.urgency,
+            evidence_url: safeEvidenceUrl,
+          },
+          { transaction }
+        );
+
+        await auditRepo.logAction(
+          {
+            actor_id: buyerId,
+            actor_role: USER_ROLES.COMPRADOR,
+            action: 'PART_REQUEST_CREATED',
+            entity_type: 'PartRequest',
+            entity_id: request.id,
+            details: {
+              motorcycle_id: data.motorcycle_id,
+              urgency: data.urgency,
+            },
+          },
+          { transaction }
+        );
+
+        return request;
+      });
+    },
+
+    async createOrder(buyerId, payload) {
+      const data = parseSchema(createOrderSchema, payload);
+
+      const workshop = await operationsRepo.findWorkshopById(data.workshop_id);
+      if (!workshop) {
+        throw new AppError('Taller no encontrado.', 404, 'WORKSHOP_NOT_FOUND');
+      }
+      if (workshop.approval_status !== WORKSHOP_APPROVAL_STATUSES.APROBADO) {
+        throw new AppError(
+          'El taller seleccionado aún no cuenta con aprobación comercial.',
+          403,
+          'WORKSHOP_NOT_APPROVED'
+        );
+      }
+
+      return runInTransaction(async (transaction) => {
+        let resolvedPartId = data.oem_part_id ?? null;
+        let resolvedBasePriceUsd = data.part_price_usd ?? null;
+        let resolvedLocalCrcPrice;
+        let lockedInventoryItem = null;
+
+        if (data.inventory_item_id) {
+          lockedInventoryItem = operationsRepo.findInventoryItemByIdForUpdate
+            ? await operationsRepo.findInventoryItemByIdForUpdate(data.inventory_item_id, {
+                transaction,
+              })
+            : await operationsRepo.findInventoryItemById(data.inventory_item_id, { transaction });
+
+          if (!lockedInventoryItem) {
+            throw new AppError(
+              'Oferta de inventario no encontrada.',
+              404,
+              'INVENTORY_ITEM_NOT_FOUND'
+            );
+          }
+          if (lockedInventoryItem.workshop_id !== data.workshop_id) {
+            throw new AppError(
+              'La oferta seleccionada no pertenece al taller especificado.',
+              400,
+              'WORKSHOP_OFFER_MISMATCH'
+            );
+          }
+          if (lockedInventoryItem.moderation_status !== MODERATION_STATUSES.APROBADO_PRODUCCION) {
+            throw new AppError(
+              'La oferta aún no ha sido aprobada para producción.',
+              403,
+              'INVENTORY_NOT_APPROVED'
+            );
+          }
+          if (Number(lockedInventoryItem.stock_qty) < data.quantity) {
+            throw new AppError(
+              `Stock insuficiente en el taller (disponible: ${lockedInventoryItem.stock_qty}, solicitado: ${data.quantity}).`,
+              409,
+              'INSUFFICIENT_STOCK'
+            );
+          }
+
+          resolvedPartId = lockedInventoryItem.oem_part_id;
+          resolvedBasePriceUsd = Number(lockedInventoryItem.price_usd) * data.quantity;
+          resolvedLocalCrcPrice = lockedInventoryItem.price_crc
+            ? Number(lockedInventoryItem.price_crc) * data.quantity
+            : undefined;
+        } else if (data.quote_id) {
+          const quote = await operationsRepo.findQuoteById(data.quote_id, { transaction });
+          if (!quote) {
+            throw new AppError('Cotización no encontrada.', 404, 'QUOTE_NOT_FOUND');
+          }
+          if (quote.workshop_id !== data.workshop_id) {
+            throw new AppError(
+              'La cotización no corresponde al taller indicado.',
+              400,
+              'QUOTE_WORKSHOP_MISMATCH'
+            );
+          }
+          resolvedBasePriceUsd = Number(quote.price_usd) * data.quantity;
+          resolvedLocalCrcPrice = quote.price_crc
+            ? Number(quote.price_crc) * data.quantity
+            : undefined;
+        } else if (resolvedBasePriceUsd) {
+          resolvedBasePriceUsd = Number(resolvedBasePriceUsd) * data.quantity;
+        }
+
+        if (!resolvedBasePriceUsd || resolvedBasePriceUsd <= 0) {
+          throw new AppError(
+            'Debe proporcionarse una oferta aprobada, cotización válida o part_price_usd mayor a cero.',
+            400,
+            'MISSING_BASE_PRICE'
+          );
+        }
+
+        const pricing = await comparatorPricingService.calculateComparativePricing({
+          part_price_usd: resolvedBasePriceUsd,
+          local_workshop_price_crc:
+            data.acquisition_mode === ACQUISITION_MODES.CONTACTO_DIRECTO
+              ? resolvedLocalCrcPrice
+              : undefined,
+          weight_kg: data.weight_kg * data.quantity,
+          delivery_zone: data.delivery_zone,
+        });
+
+        if (lockedInventoryItem) {
+          if (operationsRepo.decrementInventoryStock) {
+            const decremented = await operationsRepo.decrementInventoryStock(
+              lockedInventoryItem.id,
+              data.quantity,
+              { transaction }
+            );
+            if (decremented === false) {
+              throw new AppError(
+                'Stock insuficiente al confirmar la transacción de compra.',
+                409,
+                'INSUFFICIENT_STOCK'
+              );
+            }
+          }
+        }
+
+        const isDirect = data.acquisition_mode === ACQUISITION_MODES.CONTACTO_DIRECTO;
+        const selectedModality = isDirect ? pricing.modality_a : pricing.modality_b;
+        const initialStatus = isDirect
+          ? ORDER_STATUSES.CONTACTO_HABILITADO
+          : ORDER_STATUSES.CONFIRMADA;
+
+        const order = await operationsRepo.createOrder(
+          {
+            order_code: generateOrderCode(),
+            buyer_id: buyerId,
+            workshop_id: data.workshop_id,
+            oem_part_id: resolvedPartId,
+            quote_id: data.quote_id ?? null,
+            acquisition_mode: data.acquisition_mode,
+            part_price_usd: selectedModality.part_price_usd,
+            freight_usd: selectedModality.freight_usd,
+            customs_usd: selectedModality.customs_usd,
+            delivery_usd: selectedModality.delivery_usd,
+            total_usd: selectedModality.total_usd,
+            total_crc: selectedModality.total_crc,
+            exchange_rate_used: pricing.exchange_rate_used,
+            status: initialStatus,
+          },
+          { transaction }
+        );
+
+        const initialEvent = await operationsRepo.createTrackingEvent(
+          {
+            order_id: order.id,
+            milestone: initialStatus,
+            description: isDirect
+              ? 'Contacto directo habilitado con taller autorizado en Costa Rica.'
+              : 'Orden confirmada bajo Logística Integral Puerta a Puerta.',
+            location: isDirect ? `${workshop.canton}, ${workshop.province}` : 'Plataforma APEX OEM CR',
+            updated_by: buyerId,
+            event_date: new Date(),
+          },
+          { transaction }
+        );
+
+        if (data.quote_id) {
+          await operationsRepo.markQuoteAccepted(data.quote_id, { transaction });
+        }
+
+        await auditRepo.logAction(
+          {
+            actor_id: buyerId,
+            actor_role: USER_ROLES.COMPRADOR,
+            action: 'ORDER_CREATED',
+            entity_type: 'Order',
+            entity_id: order.id,
+            details: {
+              order_code: order.order_code,
+              acquisition_mode: data.acquisition_mode,
+              quantity: data.quantity,
+              inventory_item_id: data.inventory_item_id ?? null,
+              total_usd: selectedModality.total_usd,
+              total_crc: selectedModality.total_crc,
+            },
+          },
+          { transaction }
+        );
+
+        const plainOrder = typeof order.toJSON === 'function' ? order.toJSON() : { ...order };
+        return {
+          ...plainOrder,
+          quantity: data.quantity,
+          trackingEvents: [initialEvent],
+          pricing_breakdown: pricing,
+        };
+      });
+    },
+
+    async addTrackingMilestone(actorUser, rawOrderId, payload) {
+      const orderId = parsePositiveId(rawOrderId, 'orden');
+      const data = parseSchema(addMilestoneSchema, payload);
+
+      const order = await operationsRepo.findOrderWithTracking(orderId);
+      if (!order) {
+        throw new AppError('Orden no encontrada.', 404, 'ORDER_NOT_FOUND');
+      }
+
+      const isAdmin = actorUser.role === USER_ROLES.ADMIN;
+      const isAssignedWorkshop =
+        actorUser.role === USER_ROLES.COLABORADOR &&
+        order.workshop?.user_id === actorUser.id;
+
+      if (!isAdmin && !isAssignedWorkshop) {
+        throw new AppError(
+          'Acceso denegado: no tienes permisos para actualizar hitos logísticos de esta orden.',
+          403,
+          'FORBIDDEN'
+        );
+      }
+
+      return runInTransaction(async (transaction) => {
+        const event = await operationsRepo.createTrackingEvent(
+          {
+            order_id: order.id,
+            milestone: data.milestone,
+            description: data.description,
+            location: data.location,
+            updated_by: actorUser.id,
+            event_date: new Date(),
+          },
+          { transaction }
+        );
+
+        await operationsRepo.updateOrderStatus(order.id, data.milestone, { transaction });
+
+        await auditRepo.logAction(
+          {
+            actor_id: actorUser.id,
+            actor_role: actorUser.role,
+            action: 'ORDER_TRACKING_MILESTONE_ADDED',
+            entity_type: 'Order',
+            entity_id: order.id,
+            details: {
+              milestone: data.milestone,
+              location: data.location,
+            },
+          },
+          { transaction }
+        );
+
+        return {
+          order_id: order.id,
+          new_status: data.milestone,
+          event,
+        };
+      });
+    },
+
+    async getOrderTracking(actorUser, rawOrderId) {
+      const orderId = parsePositiveId(rawOrderId, 'orden');
+      const order = await operationsRepo.findOrderWithTracking(orderId);
+      if (!order) {
+        throw new AppError('Orden no encontrada.', 404, 'ORDER_NOT_FOUND');
+      }
+
+      const isPrivileged =
+        actorUser.role === USER_ROLES.ADMIN || actorUser.role === USER_ROLES.AUDITOR;
+      const isBuyerOwner =
+        actorUser.role === USER_ROLES.COMPRADOR && order.buyer_id === actorUser.id;
+      const isWorkshopOwner =
+        actorUser.role === USER_ROLES.COLABORADOR && order.workshop?.user_id === actorUser.id;
+
+      if (!isPrivileged && !isBuyerOwner && !isWorkshopOwner) {
+        throw new AppError(
+          'Acceso denegado: no puedes consultar el tracking de una orden ajena.',
+          403,
+          'FORBIDDEN'
+        );
+      }
+
+      return order;
+    },
+
+    async createWarrantyClaim(buyerId, payload) {
+      const data = parseSchema(createClaimSchema, payload);
+      const safeEvidenceUrl = assertSafeEvidenceOrExternalUrl(data.evidence_url);
+      const order = await operationsRepo.findOrderWithTracking(data.order_id);
+      if (!order) {
+        throw new AppError('Orden no encontrada.', 404, 'ORDER_NOT_FOUND');
+      }
+      if (order.buyer_id !== buyerId) {
+        throw new AppError(
+          'Acceso denegado: solo el comprador titular puede abrir un reclamo de garantía.',
+          403,
+          'FORBIDDEN'
+        );
+      }
+
+      return runInTransaction(async (transaction) => {
+        const claim = await operationsRepo.createWarrantyClaim(
+          {
+            order_id: order.id,
+            buyer_id: buyerId,
+            workshop_id: order.workshop_id,
+            reason: data.reason,
+            description: data.description,
+            evidence_url: safeEvidenceUrl,
+            status: WARRANTY_STATUSES.ABIERTO,
+          },
+          { transaction }
+        );
+
+        await auditRepo.logAction(
+          {
+            actor_id: buyerId,
+            actor_role: USER_ROLES.COMPRADOR,
+            action: 'WARRANTY_CLAIM_CREATED',
+            entity_type: 'WarrantyClaim',
+            entity_id: claim.id,
+            details: { order_id: order.id, reason: data.reason },
+          },
+          { transaction }
+        );
+
+        return claim;
+      });
+    },
+
+    async resolveWarrantyClaim(adminId, rawClaimId, payload) {
+      const claimId = parsePositiveId(rawClaimId, 'reclamo de garantía');
+      const data = parseSchema(resolveClaimSchema, payload);
+
+      const claim = await operationsRepo.findWarrantyClaimById(claimId);
+      if (!claim) {
+        throw new AppError('Reclamo de garantía no encontrado.', 404, 'WARRANTY_CLAIM_NOT_FOUND');
+      }
+
+      return runInTransaction(async (transaction) => {
+        const updated = await operationsRepo.updateWarrantyClaim(
+          claimId,
+          {
+            status: data.status,
+            resolution_notes: data.resolution_notes,
+          },
+          { transaction }
+        );
+
+        await auditRepo.logAction(
+          {
+            actor_id: adminId,
+            actor_role: USER_ROLES.ADMIN,
+            action: 'WARRANTY_CLAIM_RESOLVED',
+            entity_type: 'WarrantyClaim',
+            entity_id: claimId,
+            details: { status: data.status },
+          },
+          { transaction }
+        );
+
+        return updated;
+      });
+    },
+
+    async getBuyerOrders(buyerId) {
+      const orders = await operationsRepo.listOrdersByBuyer(buyerId);
+      return orders.map((raw) => {
+        const order = typeof raw.toJSON === 'function' ? raw.toJSON() : { ...raw };
+        const events = order.trackingEvents || [];
+        const latestMilestone = events.length > 0 ? events[events.length - 1] : null;
+        return {
+          ...order,
+          latest_milestone: latestMilestone,
+        };
+      });
+    },
+
+    async getBuyerPartRequests(buyerId) {
+      return operationsRepo.listPartRequestsByBuyer(buyerId);
+    },
+
+    async getBuyerClaims(buyerId) {
+      return operationsRepo.listWarrantyClaimsByBuyer(buyerId);
+    },
+
+    async acceptWorkshopQuote(buyerId, rawQuoteId, payload = {}) {
+      const quoteId = parsePositiveId(rawQuoteId, 'cotización');
+      const acceptSchema = z.object({
+        acquisition_mode: z
+          .enum([ACQUISITION_MODES.CONTACTO_DIRECTO, ACQUISITION_MODES.LOGISTICA_INTEGRAL])
+          .default(ACQUISITION_MODES.CONTACTO_DIRECTO),
+        weight_kg: z.coerce.number().positive().default(1.5),
+        delivery_zone: z.enum(['gam', 'nacional']).default('gam'),
+      });
+      const data = parseSchema(acceptSchema, payload);
+
+      const quote = await operationsRepo.findQuoteById(quoteId);
+      if (!quote) {
+        throw new AppError('Cotización no encontrada.', 404, 'QUOTE_NOT_FOUND');
+      }
+
+      const partRequest =
+        quote.partRequest || (await operationsRepo.findPartRequestById(quote.request_id));
+      if (!partRequest) {
+        throw new AppError('Solicitud asociada no encontrada.', 404, 'PART_REQUEST_NOT_FOUND');
+      }
+
+      if (partRequest.buyer_id !== buyerId) {
+        throw new AppError(
+          'Acceso denegado: solo el comprador titular de la solicitud puede aceptar esta cotización.',
+          403,
+          'FORBIDDEN'
+        );
+      }
+
+      if (quote.status !== QUOTE_STATUSES.ENVIADA) {
+        throw new AppError(
+          `Esta cotización ya se encuentra en estado "${quote.status}" y no puede aceptarse nuevamente.`,
+          409,
+          'QUOTE_NOT_AVAILABLE'
+        );
+      }
+
+      const pricing = await comparatorPricingService.calculateComparativePricing({
+        part_price_usd: Number(quote.price_usd),
+        local_workshop_price_crc:
+          data.acquisition_mode === ACQUISITION_MODES.CONTACTO_DIRECTO
+            ? Number(quote.price_crc)
+            : undefined,
+        weight_kg: data.weight_kg,
+        delivery_zone: data.delivery_zone,
+      });
+
+      const isDirect = data.acquisition_mode === ACQUISITION_MODES.CONTACTO_DIRECTO;
+      const selectedModality = isDirect ? pricing.modality_a : pricing.modality_b;
+      const initialStatus = isDirect
+        ? ORDER_STATUSES.CONTACTO_HABILITADO
+        : ORDER_STATUSES.CONFIRMADA;
+
+      return runInTransaction(async (transaction) => {
+        const order = await operationsRepo.createOrder(
+          {
+            order_code: generateOrderCode(),
+            buyer_id: buyerId,
+            workshop_id: quote.workshop_id,
+            oem_part_id: null,
+            quote_id: quote.id,
+            acquisition_mode: data.acquisition_mode,
+            part_price_usd: selectedModality.part_price_usd,
+            freight_usd: selectedModality.freight_usd,
+            customs_usd: selectedModality.customs_usd,
+            delivery_usd: selectedModality.delivery_usd,
+            total_usd: selectedModality.total_usd,
+            total_crc: selectedModality.total_crc,
+            exchange_rate_used: pricing.exchange_rate_used,
+            status: initialStatus,
+          },
+          { transaction }
+        );
+
+        const initialEvent = await operationsRepo.createTrackingEvent(
+          {
+            order_id: order.id,
+            milestone: initialStatus,
+            description: isDirect
+              ? 'Cotización aceptada: contacto directo habilitado con el taller.'
+              : 'Cotización aceptada bajo Logística Integral Puerta a Puerta.',
+            location: quote.workshop?.canton
+              ? `${quote.workshop.canton}, ${quote.workshop.province}`
+              : 'Plataforma APEX OEM CR',
+            updated_by: buyerId,
+            event_date: new Date(),
+          },
+          { transaction }
+        );
+
+        await operationsRepo.markQuoteAccepted(quote.id, { transaction });
+        await operationsRepo.closeRequestAndRejectOtherQuotes(partRequest.id, quote.id, {
+          transaction,
+        });
+
+        await auditRepo.logAction(
+          {
+            actor_id: buyerId,
+            actor_role: USER_ROLES.COMPRADOR,
+            action: 'QUOTE_ACCEPTED_ORDER_CREATED',
+            entity_type: 'Order',
+            entity_id: order.id,
+            details: {
+              quote_id: quote.id,
+              request_id: partRequest.id,
+              acquisition_mode: data.acquisition_mode,
+              total_usd: selectedModality.total_usd,
+            },
+          },
+          { transaction }
+        );
+
+        const plainOrder = typeof order.toJSON === 'function' ? order.toJSON() : { ...order };
+        return {
+          ...plainOrder,
+          accepted_quote_id: quote.id,
+          trackingEvents: [initialEvent],
+          pricing_breakdown: pricing,
+        };
+      });
+    },
+
+    async getOrderReceipt(actorUser, rawOrderId) {
+      const orderId = parsePositiveId(rawOrderId, 'orden');
+      const rawOrder = operationsRepo.findOrderReceiptDetails
+        ? await operationsRepo.findOrderReceiptDetails(orderId)
+        : await operationsRepo.findOrderWithTracking(orderId);
+
+      if (!rawOrder) {
+        throw new AppError('Orden no encontrada.', 404, 'ORDER_NOT_FOUND');
+      }
+
+      const order = typeof rawOrder.toJSON === 'function' ? rawOrder.toJSON() : { ...rawOrder };
+
+      const isPrivileged =
+        actorUser.role === USER_ROLES.ADMIN || actorUser.role === USER_ROLES.AUDITOR;
+      const isBuyerOwner =
+        actorUser.role === USER_ROLES.COMPRADOR && order.buyer_id === actorUser.id;
+      const isWorkshopOwner =
+        actorUser.role === USER_ROLES.COLABORADOR && order.workshop?.user_id === actorUser.id;
+
+      if (!isPrivileged && !isBuyerOwner && !isWorkshopOwner) {
+        throw new AppError(
+          'Acceso denegado: no tienes permisos para generar el comprobante de una orden ajena.',
+          403,
+          'FORBIDDEN'
+        );
+      }
+
+      const canonicalReceiptData = {
+        order_id: order.id,
+        order_code: order.order_code,
+        buyer_id: order.buyer_id,
+        workshop_id: order.workshop_id,
+        workshop_legal_id: order.workshop?.legal_id || null,
+        acquisition_mode: order.acquisition_mode,
+        part_price_usd: Number(order.part_price_usd),
+        freight_usd: Number(order.freight_usd),
+        customs_usd: Number(order.customs_usd),
+        delivery_usd: Number(order.delivery_usd),
+        total_usd: Number(order.total_usd),
+        total_crc: Number(order.total_crc),
+        exchange_rate_used: Number(order.exchange_rate_used),
+      };
+
+      const verificationHash = crypto
+        .createHash('sha256')
+        .update(JSON.stringify(canonicalReceiptData))
+        .digest('hex');
+
+      return {
+        receipt_version: '1.0',
+        document_title: 'Comprobante Digital Oficial APEX OEM CR',
+        order_id: order.id,
+        order_code: order.order_code,
+        status: order.status,
+        acquisition_mode: order.acquisition_mode,
+        created_at: order.created_at ?? null,
+        buyer: {
+          id: order.buyer?.id ?? order.buyer_id,
+          full_name: order.buyer?.full_name ?? null,
+          email: order.buyer?.email ?? null,
+        },
+        workshop_fiscal: {
+          id: order.workshop?.id ?? order.workshop_id,
+          business_name: order.workshop?.business_name ?? null,
+          legal_id: order.workshop?.legal_id ?? null,
+          province: order.workshop?.province ?? null,
+          canton: order.workshop?.canton ?? null,
+          address: order.workshop?.address ?? null,
+        },
+        oem_part: order.oemPart || null,
+        financial_breakdown: {
+          part_price_usd: canonicalReceiptData.part_price_usd,
+          freight_usd: canonicalReceiptData.freight_usd,
+          customs_usd: canonicalReceiptData.customs_usd,
+          delivery_usd: canonicalReceiptData.delivery_usd,
+          total_usd: canonicalReceiptData.total_usd,
+          total_crc: canonicalReceiptData.total_crc,
+          exchange_rate_used: canonicalReceiptData.exchange_rate_used,
+        },
+        tracking_events_count: Array.isArray(order.trackingEvents)
+          ? order.trackingEvents.length
+          : 0,
+        verification_algorithm: 'SHA-256',
+        verification_hash: verificationHash,
+      };
+    },
+  };
+}
+
+export const orderAndLogisticsService = createOrderAndLogisticsService();
+export const createPartRequest = (...args) =>
+  orderAndLogisticsService.createPartRequest(...args);
+export const createOrder = (...args) => orderAndLogisticsService.createOrder(...args);
+export const addTrackingMilestone = (...args) =>
+  orderAndLogisticsService.addTrackingMilestone(...args);
+export const getOrderTracking = (...args) => orderAndLogisticsService.getOrderTracking(...args);
+export const createWarrantyClaim = (...args) =>
+  orderAndLogisticsService.createWarrantyClaim(...args);
+export const resolveWarrantyClaim = (...args) =>
+  orderAndLogisticsService.resolveWarrantyClaim(...args);
+export const getBuyerOrders = (...args) => orderAndLogisticsService.getBuyerOrders(...args);
+export const getBuyerPartRequests = (...args) =>
+  orderAndLogisticsService.getBuyerPartRequests(...args);
+export const getBuyerClaims = (...args) => orderAndLogisticsService.getBuyerClaims(...args);
+export const acceptWorkshopQuote = (...args) =>
+  orderAndLogisticsService.acceptWorkshopQuote(...args);
+export const getOrderReceipt = (...args) => orderAndLogisticsService.getOrderReceipt(...args);

@@ -1,0 +1,260 @@
+{
+  "name": "02 - Notificaciones de Aprobación y Trazabilidad Logística (APEX OEM CR)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "apex-oem-events",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "node-webhook-events",
+      "name": "Webhook Evento APEX",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.event_type }}",
+                    "rightValue": "taller_aprobado",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "taller_aprobado"
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.event_type }}",
+                    "rightValue": "repuesto_publicado",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "repuesto_publicado"
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.event_type }}",
+                    "rightValue": "hito_logistico",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "hito_logistico"
+            }
+          ]
+        }
+      },
+      "id": "node-switch-event",
+      "name": "Switch Tipo de Evento",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "fmt-taller",
+              "name": "formatted_message",
+              "value": "=¡Felicidades! El taller #{{ $json.body.entity_id }} ha sido aprobado para operar en APEX OEM CR.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "node-msg-taller",
+      "name": "Formatear Taller Aprobado",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [700, 160]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "fmt-repuesto",
+              "name": "formatted_message",
+              "value": "=Tu publicación OEM #{{ $json.body.entity_id }} superó la moderación y ya está visible en producción.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "node-msg-repuesto",
+      "name": "Formatear Repuesto Publicado",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [700, 300]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "fmt-hito",
+              "name": "formatted_message",
+              "value": "=Actualización logística en tu orden #{{ $json.body.entity_id }}: {{ $json.body.milestone || 'Nuevo hito registrado' }}.",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "node-msg-hito",
+      "name": "Formatear Hito Logístico",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [700, 440]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.APEX_API_BASE_URL || 'http://localhost:4000'}}/api/v1/n8n/webhooks/notifications",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-n8n-secret",
+              "value": "={{$env.N8N_WEBHOOK_SECRET || 'apex_n8n_webhook_secret_2026'}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { event_type: $('Webhook Evento APEX').item.json.body.event_type, entity_id: $('Webhook Evento APEX').item.json.body.entity_id, recipient_channel: $('Webhook Evento APEX').item.json.body.recipient_channel || 'email_interno', message: $json.formatted_message } }}"
+      },
+      "id": "node-callback-audit",
+      "name": "Registrar Confirmación en APEX AuditLog",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [960, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}"
+      },
+      "id": "node-respond-events",
+      "name": "Responder Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1180, 300]
+    }
+  ],
+  "connections": {
+    "Webhook Evento APEX": {
+      "main": [
+        [
+          {
+            "node": "Switch Tipo de Evento",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch Tipo de Evento": {
+      "main": [
+        [
+          {
+            "node": "Formatear Taller Aprobado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Formatear Repuesto Publicado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Formatear Hito Logístico",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatear Taller Aprobado": {
+      "main": [
+        [
+          {
+            "node": "Registrar Confirmación en APEX AuditLog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatear Repuesto Publicado": {
+      "main": [
+        [
+          {
+            "node": "Registrar Confirmación en APEX AuditLog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatear Hito Logístico": {
+      "main": [
+        [
+          {
+            "node": "Registrar Confirmación en APEX AuditLog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar Confirmación en APEX AuditLog": {
+      "main": [
+        [
+          {
+            "node": "Responder Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "timezone": "America/Costa_Rica",
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}

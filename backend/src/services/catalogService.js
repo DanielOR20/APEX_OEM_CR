@@ -1,0 +1,411 @@
+import { z } from 'zod';
+import { sequelize } from '../config/database.js';
+import {
+  AVAILABILITY_TYPES,
+  MODERATION_STATUSES,
+  PART_VERIFICATION_LEVELS,
+} from '../config/constants.js';
+import { AppError } from '../middlewares/errorHandler.js';
+import { parsePositiveId, parseSchema } from '../middlewares/validateMiddleware.js';
+import { catalogRepository } from '../repositories/catalogRepository.js';
+import { auditRepository } from '../repositories/auditRepository.js';
+import { exchangeRateService, roundCurrency } from './exchangeRateService.js';
+import { pricingService } from './pricingService.js';
+
+const vehicleFilterSchema = z.object({
+  brand: z.string().trim().optional(),
+  model: z.string().trim().optional(),
+  year: z.coerce.number().int().min(1970).max(2100).optional(),
+  category: z.string().trim().optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+
+const partFilterSchema = z.object({
+  motorcycle_id: z.coerce.number().int().positive().optional(),
+  system_name: z.string().trim().optional(),
+  oem_code: z.string().trim().optional(),
+  q: z.string().trim().optional(),
+  verification_level: z
+    .enum([PART_VERIFICATION_LEVELS.VERIFICADO, PART_VERIFICATION_LEVELS.ORIENTATIVO])
+    .optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+});
+
+const addGarageSchema = z.object({
+  motorcycle_id: z.coerce.number().int().positive('Debes seleccionar una motocicleta válida.'),
+  nickname: z.string().trim().max(100).optional().nullable(),
+  vin_optional: z.string().trim().max(50).optional().nullable(),
+});
+
+const adminVehicleEntrySchema = z.object({
+  entry_type: z.literal('vehicle'),
+  brand: z.string().trim().min(2).max(80),
+  model: z.string().trim().min(1).max(120),
+  year: z.coerce.number().int().min(1980).max(2100),
+  version: z.string().trim().max(80).default('Standard'),
+  engine_cc: z.coerce.number().int().positive(),
+  category: z.string().trim().min(2).max(80),
+});
+
+const adminModel3dEntrySchema = z.object({
+  entry_type: z.literal('model_3d'),
+  motorcycle_id: z.coerce.number().int().positive(),
+  system_name: z.string().trim().min(2).max(120),
+  glb_url: z.string().trim().min(3).max(500),
+  version: z.string().trim().max(30).default('1.0.0'),
+  is_active: z.boolean().default(true),
+});
+
+const adminOemPartEntrySchema = z.object({
+  entry_type: z.literal('oem_part'),
+  motorcycle_id: z.coerce.number().int().positive(),
+  model_3d_id: z.coerce.number().int().positive().optional().nullable(),
+  mesh_node_id: z.string().trim().max(120).optional().nullable(),
+  system_name: z.string().trim().min(2).max(120),
+  oem_code: z.string().trim().min(3).max(80),
+  superseded_by_code: z.string().trim().max(80).optional().nullable(),
+  name: z.string().trim().min(2).max(180),
+  description: z.string().trim().optional().nullable(),
+  verification_level: z
+    .enum([PART_VERIFICATION_LEVELS.VERIFICADO, PART_VERIFICATION_LEVELS.ORIENTATIVO])
+    .default(PART_VERIFICATION_LEVELS.VERIFICADO),
+  reference_usd: z.coerce.number().positive().optional().nullable(),
+});
+
+const adminMaintenanceKitEntrySchema = z.object({
+  entry_type: z.literal('maintenance_kit'),
+  motorcycle_id: z.coerce.number().int().positive(),
+  name: z.string().trim().min(2).max(180),
+  interval_label: z.string().trim().min(2).max(80),
+  description: z.string().trim().optional().nullable(),
+  oem_part_ids: z.array(z.coerce.number().int().positive()).min(1),
+  is_active: z.boolean().default(true),
+});
+
+const adminMasterCatalogSchema = z.discriminatedUnion('entry_type', [
+  adminVehicleEntrySchema,
+  adminModel3dEntrySchema,
+  adminOemPartEntrySchema,
+  adminMaintenanceKitEntrySchema,
+]);
+
+function toPlain(record) {
+  return typeof record?.toJSON === 'function' ? record.toJSON() : { ...record };
+}
+
+function filterApprovedOffers(offers = []) {
+  return offers.filter(
+    (offer) =>
+      offer?.moderation_status === MODERATION_STATUSES.APROBADO_PRODUCCION &&
+      offer?.workshop !== null
+  );
+}
+
+async function defaultRunInTransaction(callback) {
+  return sequelize.transaction(callback);
+}
+
+export function createCatalogService({
+  catalogRepo = catalogRepository,
+  auditRepo = auditRepository,
+  rateService = exchangeRateService,
+  comparatorPricingService = pricingService,
+  runInTransaction = defaultRunInTransaction,
+} = {}) {
+  return {
+    async listCatalogVehicles(filters = {}) {
+      const parsed = parseSchema(vehicleFilterSchema, filters);
+      return catalogRepo.listVehicles(parsed);
+    },
+
+    async getUserGarage(userId) {
+      return catalogRepo.listUserGarage(userId);
+    },
+
+    async addMotorcycleToGarage(userId, payload) {
+      const data = parseSchema(addGarageSchema, payload);
+      const vehicle = await catalogRepo.findVehicleById(data.motorcycle_id);
+      if (!vehicle) {
+        throw new AppError('La motocicleta especificada no existe en el catálogo.', 404, 'VEHICLE_NOT_FOUND');
+      }
+
+      return catalogRepo.addGarageEntry({
+        user_id: userId,
+        motorcycle_id: data.motorcycle_id,
+        nickname: data.nickname ?? null,
+        vin_optional: data.vin_optional ?? null,
+      });
+    },
+
+    async removeMotorcycleFromGarage(userId, rawGarageId) {
+      const garageId = parsePositiveId(rawGarageId, 'garaje');
+      const result = await catalogRepo.removeGarageEntryByOwner(garageId, userId);
+
+      if (!result.found) {
+        throw new AppError('Registro de garaje no encontrado.', 404, 'GARAGE_ENTRY_NOT_FOUND');
+      }
+      if (result.forbidden) {
+        throw new AppError(
+          'Acceso denegado: no puedes eliminar una motocicleta del garaje de otro comprador.',
+          403,
+          'FORBIDDEN'
+        );
+      }
+
+      return { deleted: true, id: garageId };
+    },
+
+    async searchOemParts(filters = {}) {
+      const parsed = parseSchema(partFilterSchema, filters);
+      const [searchResult, currentRate] = await Promise.all([
+        catalogRepo.searchParts(parsed),
+        rateService.getCurrentRate(),
+      ]);
+
+      const sellRate = currentRate.sell_rate;
+      const items = searchResult.items.map((rawPart) => {
+        const part = toPlain(rawPart);
+        const approvedOffers = filterApprovedOffers(part.workshopOffers || []).map((offer) => ({
+          ...offer,
+          price_usd: Number(offer.price_usd),
+          price_crc: roundCurrency(Number(offer.price_usd) * sellRate),
+        }));
+
+        return {
+          ...part,
+          reference_usd: part.reference_usd !== null ? Number(part.reference_usd) : null,
+          reference_crc:
+            part.reference_usd !== null
+              ? roundCurrency(Number(part.reference_usd) * sellRate)
+              : null,
+          exchange_rate_used: sellRate,
+          exchange_rate_effective_date: currentRate.effective_date,
+          workshopOffers: approvedOffers,
+          approved_offers_count: approvedOffers.length,
+        };
+      });
+
+      return {
+        ...searchResult,
+        exchange_rate: currentRate,
+        items,
+      };
+    },
+
+    async getPartDetailAndOffers(rawPartId) {
+      const partId = parsePositiveId(rawPartId, 'pieza OEM');
+      const rawPart = await catalogRepo.findPartDetailWithApprovedOffers(partId);
+      if (!rawPart) {
+        throw new AppError('Repuesto OEM no encontrado.', 404, 'PART_NOT_FOUND');
+      }
+
+      const part = toPlain(rawPart);
+      const approvedOffers = filterApprovedOffers(part.workshopOffers || []);
+
+      const enrichedOffers = [];
+      for (const offer of approvedOffers) {
+        const pricing = await comparatorPricingService.calculateComparativePricing({
+          part_price_usd: Number(offer.price_usd),
+          local_workshop_price_crc: offer.price_crc ? Number(offer.price_crc) : undefined,
+        });
+
+        const isImport = offer.availability_type === AVAILABILITY_TYPES.IMPORTACION;
+        const comparableTotalCrc = isImport
+          ? pricing.modality_b.total_crc
+          : pricing.modality_a.total_crc;
+        const comparableTotalUsd = isImport
+          ? pricing.modality_b.total_usd
+          : pricing.modality_a.total_usd;
+
+        enrichedOffers.push({
+          ...offer,
+          price_usd: Number(offer.price_usd),
+          price_crc: Number(offer.price_crc),
+          channel_type: isImport ? 'importacion' : 'local_cr',
+          comparable_total_usd: comparableTotalUsd,
+          comparable_total_crc: comparableTotalCrc,
+          pricing_comparison: pricing,
+        });
+      }
+
+      enrichedOffers.sort((a, b) => {
+        if (a.comparable_total_crc !== b.comparable_total_crc) {
+          return a.comparable_total_crc - b.comparable_total_crc;
+        }
+        return a.delivery_days - b.delivery_days;
+      });
+
+      const localOffers = enrichedOffers.filter((o) => o.channel_type === 'local_cr');
+      const importOffers = enrichedOffers.filter((o) => o.channel_type === 'importacion');
+
+      delete part.workshopOffers;
+
+      return {
+        part,
+        substitution: {
+          oem_code: part.oem_code,
+          superseded_by_code: part.superseded_by_code ?? null,
+          is_superseded: Boolean(part.superseded_by_code),
+        },
+        asset_3d: {
+          model_3d_id: part.model_3d_id ?? null,
+          mesh_node_id: part.mesh_node_id ?? null,
+          model3DAsset: part.model3DAsset ?? null,
+        },
+        offers_summary: {
+          total_approved_offers: enrichedOffers.length,
+          local_offers: localOffers,
+          import_offers: importOffers,
+          all_offers_sorted: enrichedOffers,
+        },
+      };
+    },
+
+    async createAdminCatalogEntry(adminId, payload) {
+      const data = parseSchema(adminMasterCatalogSchema, payload);
+
+      return runInTransaction(async (transaction) => {
+        let created;
+        let entityType;
+
+        if (data.entry_type === 'vehicle') {
+          const { entry_type: _t, ...vehicleData } = data;
+          created = await catalogRepo.createVehicle(vehicleData, { transaction });
+          entityType = 'MotorcycleCatalog';
+        } else if (data.entry_type === 'model_3d') {
+          const vehicle = await catalogRepo.findVehicleById(data.motorcycle_id, { transaction });
+          if (!vehicle) {
+            throw new AppError('La motocicleta destino no existe.', 404, 'VEHICLE_NOT_FOUND');
+          }
+          const { entry_type: _t, ...modelData } = data;
+          created = await catalogRepo.createModel3DAsset(modelData, { transaction });
+          entityType = 'Model3DAsset';
+        } else if (data.entry_type === 'maintenance_kit') {
+          const vehicle = await catalogRepo.findVehicleById(data.motorcycle_id, { transaction });
+          if (!vehicle) {
+            throw new AppError('La motocicleta destino no existe.', 404, 'VEHICLE_NOT_FOUND');
+          }
+          const { entry_type: _t, ...kitData } = data;
+          created = await catalogRepo.createMaintenanceKit(kitData, { transaction });
+          entityType = 'MaintenanceKit';
+        } else {
+          const vehicle = await catalogRepo.findVehicleById(data.motorcycle_id, { transaction });
+          if (!vehicle) {
+            throw new AppError('La motocicleta destino no existe.', 404, 'VEHICLE_NOT_FOUND');
+          }
+          if (data.model_3d_id) {
+            const asset = await catalogRepo.findModel3DAssetById(data.model_3d_id, { transaction });
+            if (!asset) {
+              throw new AppError('El activo 3D especificado no existe.', 404, 'MODEL_3D_NOT_FOUND');
+            }
+          }
+          const { entry_type: _t, ...partData } = data;
+          created = await catalogRepo.createOemPart(partData, { transaction });
+          entityType = 'OemPart';
+        }
+
+        await auditRepo.logAction(
+          {
+            actor_id: adminId,
+            actor_role: 'admin',
+            action: 'ADMIN_CATALOG_ENTRY_CREATED',
+            entity_type: entityType,
+            entity_id: created.id,
+            details: { entry_type: data.entry_type },
+          },
+          { transaction }
+        );
+
+        return created;
+      });
+    },
+
+    async listMaintenanceKits({ motorcycle_id, delivery_zone = 'gam' } = {}) {
+      const kits = await catalogRepo.listMaintenanceKits({
+        motorcycle_id: motorcycle_id ? Number(motorcycle_id) : undefined,
+      });
+
+      const allPartIds = [
+        ...new Set(
+          kits.flatMap((kit) =>
+            Array.isArray(kit.oem_part_ids) ? kit.oem_part_ids.map(Number) : []
+          )
+        ),
+      ];
+
+      const rawParts = await catalogRepo.findOemPartsByIds(allPartIds);
+      const partMap = new Map(rawParts.map((p) => [Number(p.id), toPlain(p)]));
+      const currentRate = await rateService.getCurrentRate();
+
+      const expanded = [];
+      for (const rawKit of kits) {
+        const kit = toPlain(rawKit);
+        const kitPartIds = Array.isArray(kit.oem_part_ids) ? kit.oem_part_ids.map(Number) : [];
+        const parts = kitPartIds
+          .map((pid) => partMap.get(pid))
+          .filter(Boolean)
+          .map((part) => {
+            const approvedOffers = filterApprovedOffers(part.workshopOffers || []);
+            const lowestOfferUsd = approvedOffers
+              .map((o) => Number(o.price_usd))
+              .filter((p) => Number.isFinite(p) && p > 0)
+              .sort((a, b) => a - b)[0];
+
+            const unitPriceUsd =
+              lowestOfferUsd ?? (part.reference_usd ? Number(part.reference_usd) : 0);
+
+            return {
+              id: part.id,
+              oem_code: part.oem_code,
+              name: part.name,
+              system_name: part.system_name,
+              unit_price_usd: roundCurrency(unitPriceUsd),
+              unit_price_crc: roundCurrency(unitPriceUsd * currentRate.sell_rate),
+              has_approved_offer: approvedOffers.length > 0,
+            };
+          });
+
+        const totalBaseUsd = roundCurrency(
+          parts.reduce((sum, p) => sum + p.unit_price_usd, 0)
+        );
+
+        const pricingComparison =
+          totalBaseUsd > 0
+            ? await comparatorPricingService.calculateComparativePricing({
+                part_price_usd: totalBaseUsd,
+                weight_kg: Math.max(1, parts.length * 0.75),
+                delivery_zone: delivery_zone === 'nacional' ? 'nacional' : 'gam',
+              })
+            : null;
+
+        expanded.push({
+          ...kit,
+          parts,
+          parts_count: parts.length,
+          total_base_usd: totalBaseUsd,
+          local_total_usd: pricingComparison?.modality_a.total_usd ?? 0,
+          local_total_crc: pricingComparison?.modality_a.total_crc ?? 0,
+          logistics_total_usd: pricingComparison?.modality_b.total_usd ?? 0,
+          logistics_total_crc: pricingComparison?.modality_b.total_crc ?? 0,
+          exchange_rate_used: currentRate.sell_rate,
+          pricing_comparison: pricingComparison,
+        });
+      }
+
+      return expanded;
+    },
+  };
+}
+
+export const catalogService = createCatalogService();
+export const listCatalogVehicles = (...args) => catalogService.listCatalogVehicles(...args);
+export const getUserGarage = (...args) => catalogService.getUserGarage(...args);
+export const addMotorcycleToGarage = (...args) => catalogService.addMotorcycleToGarage(...args);
+export const removeMotorcycleFromGarage = (...args) =>
+  catalogService.removeMotorcycleFromGarage(...args);
+export const searchOemParts = (...args) => catalogService.searchOemParts(...args);
+export const getPartDetailAndOffers = (...args) => catalogService.getPartDetailAndOffers(...args);
+export const createAdminCatalogEntry = (...args) => catalogService.createAdminCatalogEntry(...args);
+export const listMaintenanceKits = (...args) => catalogService.listMaintenanceKits(...args);
