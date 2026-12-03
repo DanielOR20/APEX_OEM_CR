@@ -7,15 +7,46 @@ import {
   getIntegrationLogs,
   getVehicleModelsByMakeYear,
   decodeVehicleVin,
+  sendGmailConfirmation,
+  getYoutubeTutorials,
 } from '../controllers/integrationController.js';
+import {
+  verifyWhatsAppWebhook,
+  receiveWhatsAppMessage,
+} from '../controllers/webhookController.js';
 import { authenticateJWT, authorizeRoles } from '../middlewares/authMiddleware.js';
+import {
+  integrationRateLimiter,
+  webhookRateLimiter,
+} from '../middlewares/integrationRateLimiter.js';
+import { verifyWebhookAuth } from '../middlewares/webhookAuthMiddleware.js';
+import { requestSanitizer } from '../middlewares/requestSanitizer.js';
 import { USER_ROLES } from '../config/constants.js';
 
 const router = Router();
 
 router.get('/bccr/current', getCurrentBccrRate);
-router.get('/vehicles/models', getVehicleModelsByMakeYear);
-router.get('/vehicles/vin/:vin', decodeVehicleVin);
+router.get('/vehicles/models', integrationRateLimiter, getVehicleModelsByMakeYear);
+router.get('/vehicles/vin/:vin', integrationRateLimiter, decodeVehicleVin);
+router.get('/youtube/tutorials', integrationRateLimiter, getYoutubeTutorials);
+
+router.get('/whatsapp/webhook', webhookRateLimiter, verifyWhatsAppWebhook);
+router.post(
+  '/whatsapp/webhook',
+  webhookRateLimiter,
+  verifyWebhookAuth,
+  requestSanitizer,
+  receiveWhatsAppMessage
+);
+
+router.post(
+  '/gmail/send-confirmation',
+  integrationRateLimiter,
+  authenticateJWT,
+  requestSanitizer,
+  sendGmailConfirmation
+);
+
 router.post(
   '/bccr/sync',
   authenticateJWT,

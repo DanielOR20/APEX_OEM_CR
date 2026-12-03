@@ -27,6 +27,14 @@ export const sequelize = new Sequelize(env.db.name, env.db.user, env.db.password
   dialect: 'mysql',
   dialectOptions: {
     allowPublicKeyRetrieval: true,
+    ...(env.db.ssl
+      ? {
+          ssl: {
+            require: true,
+            rejectUnauthorized: env.db.sslRejectUnauthorized,
+          },
+        }
+      : {}),
   },
   logging: env.db.logging ? (msg) => console.debug(`[Sequelize] ${msg}`) : false,
   timezone: '-06:00',
@@ -61,6 +69,13 @@ export async function ensureDatabaseExists() {
       user: env.db.user,
       password: env.db.password,
       allowPublicKeyRetrieval: true,
+      ...(env.db.ssl
+        ? {
+            ssl: {
+              rejectUnauthorized: env.db.sslRejectUnauthorized,
+            },
+          }
+        : {}),
     });
 
     await connection.query(

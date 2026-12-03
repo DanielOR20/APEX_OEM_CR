@@ -18,6 +18,10 @@ import {
   Star,
   Box,
   ZoomIn,
+  Youtube,
+  Smartphone,
+  ExternalLink,
+  Send,
 } from 'lucide-react';
 import {
   DEFAULT_STAR_GLB_CANDIDATES,
@@ -31,6 +35,7 @@ import {
   paginateItems,
 } from '../../components/ui/IosUiControls';
 import { PartImage } from '../../components/PartImage';
+import { YouTubeTutorialsModal } from '../../components/YouTubeTutorialsModal';
 
 function formatUsd(amount) {
   const num = Number(amount);
@@ -62,6 +67,12 @@ export function OemPartDetailComparatorPage() {
   const [activeTab, setActiveTab] = useState('visor');
   const [offersPage, setOffersPage] = useState(1);
   const [zoomOpen, setZoomOpen] = useState(false);
+  const [tutorialsOpen, setTutorialsOpen] = useState(false);
+  const [waModalOpen, setWaModalOpen] = useState(false);
+  const [waPrompt, setWaPrompt] = useState('');
+  const [waLoading, setWaLoading] = useState(false);
+  const [waResponse, setWaResponse] = useState(null);
+  const [waError, setWaError] = useState('');
 
   // Parámetros dinámicos para POST /integrations/pricing/calculate
   const [weightKg, setWeightKg] = useState(1.5);
@@ -501,8 +512,10 @@ export function OemPartDetailComparatorPage() {
                       </div>
                     </div>
                     <div>
-                      <span className="text-[#52525B]">Nodo 3D:</span>
-                      <div className="font-mono-tech text-[#18181B]">{part.mesh_node_id || '—'}</div>
+                      <span className="text-[#52525B]">Componente 3D:</span>
+                      <div className="font-mono-tech text-[#18181B]">
+                        {selected3DNode?.name || part.system_name || 'Visualización OEM'}
+                      </div>
                     </div>
                     <div>
                       <span className="text-[#52525B]">Ref. Fábrica:</span>
@@ -537,28 +550,82 @@ export function OemPartDetailComparatorPage() {
               )}
             </div>
 
-            <div className="grid shrink-0 grid-cols-2 gap-2 border-t border-[#E5E7EB] pt-3">
-              <button
-                type="button"
-                onClick={handleRunAgent4}
-                disabled={agent4Loading}
-                className="ios-btn-secondary py-2 text-xs"
-              >
-                {agent4Loading ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Cpu className="h-3.5 w-3.5 text-[#6D28D9]" />
-                )}
-                Analizar mejor opción en CR
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('comparador')}
-                className="ios-btn-primary py-2 text-xs"
-              >
-                Comparar Ofertas ({offers.length || 1})
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
+            <div className="space-y-2 border-t border-[#E5E7EB] pt-3">
+              <div className="grid shrink-0 grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={handleRunAgent4}
+                  disabled={agent4Loading}
+                  className="ios-btn-secondary py-2 text-xs"
+                >
+                  {agent4Loading ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Cpu className="h-3.5 w-3.5 text-[#6D28D9]" />
+                  )}
+                  Analizar mejor opción en CR
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('comparador')}
+                  className="ios-btn-primary py-2 text-xs"
+                >
+                  Comparar Ofertas ({offers.length || 1})
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              <div className="grid shrink-0 grid-cols-3 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setTutorialsOpen(true)}
+                  className="inline-flex items-center justify-center gap-1 rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] px-2 py-1.5 text-[11px] font-semibold text-[#09090B] transition hover:border-[#6D28D9]/45"
+                >
+                  <Youtube className="h-3.5 w-3.5 text-red-600 shrink-0" />
+                  <span className="truncate">Ver Tutoriales de Instalación</span>
+                </button>
+                <a
+                  href={`https://wa.me/50680002739?text=${encodeURIComponent(
+                    `Hola APEX OEM CR, consulta por ${part.name} (${part.oem_code}) para ${part.motorcycle?.brand || ''} ${part.motorcycle?.model || ''}`.trim()
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2 py-1.5 text-[11px] font-semibold text-emerald-700 transition hover:bg-emerald-100"
+                >
+                  <Smartphone className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">WhatsApp Directo</span>
+                  <ExternalLink className="h-2.5 w-2.5 shrink-0" />
+                </a>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const defaultMsg = `Precio y stock de ${part.oem_code} ${part.name}`;
+                    setWaPrompt(defaultMsg);
+                    setWaModalOpen(true);
+                    setWaLoading(true);
+                    setWaError('');
+                    try {
+                      const res = await httpClient.post('/integrations/whatsapp/webhook', {
+                        phone: '50688880000',
+                        sender_name: 'Comprador APEX',
+                        oem_code: part.oem_code,
+                        part_id: part.id,
+                        message: defaultMsg,
+                        channel: 'web_simulator',
+                      });
+                      setWaResponse(res?.data?.data || null);
+                    } catch (err) {
+                      setWaError(extractApiError(err).message || 'No se pudo consultar el bot.');
+                    } finally {
+                      setWaLoading(false);
+                    }
+                  }}
+                  className="inline-flex items-center justify-center gap-1 rounded-xl bg-emerald-600 px-2 py-1.5 text-[11px] font-semibold text-white transition hover:bg-emerald-700"
+                >
+                  <Smartphone className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">Probar Bot WhatsApp en Vivo</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -723,6 +790,95 @@ export function OemPartDetailComparatorPage() {
           className="h-80 w-full rounded-2xl border border-[#E5E7EB]"
         />
       </IosModal>
+
+      <YouTubeTutorialsModal
+        open={tutorialsOpen}
+        onClose={() => setTutorialsOpen(false)}
+        query={`${part.motorcycle?.brand || ''} ${part.motorcycle?.model || ''} ${part.system_name || ''} ${part.name || ''}`.trim()}
+        subtitle={`${part.motorcycle?.brand || ''} ${part.motorcycle?.model || ''} · ${part.name}`}
+      />
+
+      <IosModal
+        open={waModalOpen}
+        onClose={() => setWaModalOpen(false)}
+        title="Bot Inteligente WhatsApp · APEX OEM CR"
+        subtitle="Simulador conectado en vivo al webhook oficial + stock en talleres + TC BCCR"
+        maxWidth="max-w-lg"
+      >
+        <div className="space-y-3 text-xs">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!waPrompt.trim() || waLoading) return;
+              setWaLoading(true);
+              setWaError('');
+              try {
+                const res = await httpClient.post('/integrations/whatsapp/webhook', {
+                  phone: '50688880000',
+                  sender_name: 'Comprador APEX',
+                  oem_code: part.oem_code,
+                  part_id: part.id,
+                  message: waPrompt.trim(),
+                  channel: 'web_simulator',
+                });
+                setWaResponse(res?.data?.data || null);
+              } catch (err) {
+                setWaError(extractApiError(err).message || 'No se pudo consultar el bot.');
+              } finally {
+                setWaLoading(false);
+              }
+            }}
+            className="flex gap-2"
+          >
+            <input
+              type="text"
+              value={waPrompt}
+              onChange={(e) => setWaPrompt(e.target.value)}
+              placeholder="Consulta precio o disponibilidad por WhatsApp..."
+              className="ios-input flex-1 text-xs"
+            />
+            <button
+              type="submit"
+              disabled={waLoading}
+              className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-2 font-semibold text-white hover:bg-emerald-700"
+            >
+              {waLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+              Enviar
+            </button>
+          </form>
+
+          {waError && (
+            <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-red-800">
+              {waError}
+            </div>
+          )}
+
+          {waLoading ? (
+            <div className="flex items-center gap-2 rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-4 text-[#52525B]">
+              <Loader2 className="h-4 w-4 animate-spin text-emerald-600" />
+              <span>Consultando catálogo Sequelize y tasa oficial BCCR...</span>
+            </div>
+          ) : waResponse ? (
+            <div className="space-y-2.5 rounded-2xl border border-emerald-200 bg-emerald-50/50 p-3.5">
+              <div className="whitespace-pre-line leading-relaxed text-[#09090B]">
+                {waResponse.reply_text}
+              </div>
+              <div className="flex items-center justify-between border-t border-emerald-200 pt-2 text-[11px] text-[#52525B]">
+                <span>TC BCCR: ₡{Number(waResponse.exchange_rate_used || 512.8).toFixed(2)}</span>
+                <a
+                  href={waResponse.whatsapp_link || 'https://wa.me/50680002739'}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-bold text-emerald-700 hover:underline"
+                >
+                  Abrir en WhatsApp Web
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      </IosModal>
     </div>
   );
 }
@@ -872,6 +1028,95 @@ function ModalitySideBySideCards({ offer, pricing, part, onSelectModality }) {
           alt={part.name}
           className="h-80 w-full rounded-2xl border border-[#E5E7EB]"
         />
+      </IosModal>
+
+      <YouTubeTutorialsModal
+        open={tutorialsOpen}
+        onClose={() => setTutorialsOpen(false)}
+        query={`${part.motorcycle?.brand || ''} ${part.motorcycle?.model || ''} ${part.system_name || ''} ${part.name || ''}`.trim()}
+        subtitle={`${part.motorcycle?.brand || ''} ${part.motorcycle?.model || ''} · ${part.name}`}
+      />
+
+      <IosModal
+        open={waModalOpen}
+        onClose={() => setWaModalOpen(false)}
+        title="Bot Inteligente WhatsApp · APEX OEM CR"
+        subtitle="Simulador conectado en vivo al webhook oficial + stock en talleres + TC BCCR"
+        maxWidth="max-w-lg"
+      >
+        <div className="space-y-3 text-xs">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!waPrompt.trim() || waLoading) return;
+              setWaLoading(true);
+              setWaError('');
+              try {
+                const res = await httpClient.post('/integrations/whatsapp/webhook', {
+                  phone: '50688880000',
+                  sender_name: 'Comprador APEX',
+                  oem_code: part.oem_code,
+                  part_id: part.id,
+                  message: waPrompt.trim(),
+                  channel: 'web_simulator',
+                });
+                setWaResponse(res?.data?.data || null);
+              } catch (err) {
+                setWaError(extractApiError(err).message || 'No se pudo consultar el bot.');
+              } finally {
+                setWaLoading(false);
+              }
+            }}
+            className="flex gap-2"
+          >
+            <input
+              type="text"
+              value={waPrompt}
+              onChange={(e) => setWaPrompt(e.target.value)}
+              placeholder="Consulta precio o disponibilidad por WhatsApp..."
+              className="ios-input flex-1 text-xs"
+            />
+            <button
+              type="submit"
+              disabled={waLoading}
+              className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-2 font-semibold text-white hover:bg-emerald-700"
+            >
+              {waLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+              Enviar
+            </button>
+          </form>
+
+          {waError && (
+            <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-red-800">
+              {waError}
+            </div>
+          )}
+
+          {waLoading ? (
+            <div className="flex items-center gap-2 rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-4 text-[#52525B]">
+              <Loader2 className="h-4 w-4 animate-spin text-emerald-600" />
+              <span>Consultando catálogo Sequelize y tasa oficial BCCR...</span>
+            </div>
+          ) : waResponse ? (
+            <div className="space-y-2.5 rounded-2xl border border-emerald-200 bg-emerald-50/50 p-3.5">
+              <div className="whitespace-pre-line leading-relaxed text-[#09090B]">
+                {waResponse.reply_text}
+              </div>
+              <div className="flex items-center justify-between border-t border-emerald-200 pt-2 text-[11px] text-[#52525B]">
+                <span>TC BCCR: ₡{Number(waResponse.exchange_rate_used || 512.8).toFixed(2)}</span>
+                <a
+                  href={waResponse.whatsapp_link || 'https://wa.me/50680002739'}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-bold text-emerald-700 hover:underline"
+                >
+                  Abrir en WhatsApp Web
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              </div>
+            </div>
+          ) : null}
+        </div>
       </IosModal>
     </div>
   );

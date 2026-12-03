@@ -1,656 +1,933 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  AlertCircle,
+  ArrowLeft,
   ArrowRight,
-  Bike,
   Box,
-  CheckCircle2,
   ChevronDown,
   ChevronRight,
   Cpu,
-  FolderTree,
+  Eye,
+  Layers,
   Loader2,
   RotateCcw,
   Search,
   Sparkles,
   Wrench,
+  Youtube,
+  AlertCircle,
+  CheckCircle2,
 } from 'lucide-react';
 import {
   DEFAULT_STAR_GLB_CANDIDATES,
   OemAssemblyViewer3D,
   RENDER_MODES,
 } from '../../components/OemAssemblyViewer3D';
-import { IosModal, IosSegmentedTabs } from '../../components/ui/IosUiControls';
 import { PartImage } from '../../components/PartImage';
+import { YouTubeTutorialsModal } from '../../components/YouTubeTutorialsModal';
 import { extractApiError, httpClient } from '../../api/httpClient';
 
-function isYamahaVehicle(vehicle) {
-  return String(vehicle?.brand || '').toLowerCase().includes('yamaha');
+const CANONICAL_MOTO_SPECS = [
+  {
+    slug: 'yamaha-yz450f',
+    brand: 'Yamaha',
+    model: 'YZ450F',
+    year: 2024,
+    engine_cc: 449,
+    category: 'Motocross 4T',
+    subtitle: '4T DOHC · Culata Invertida',
+    hasInteractive3D: true,
+    matchVehicle: (v) =>
+      String(v?.brand || '').toLowerCase().includes('yamaha') &&
+      String(v?.model || '').toLowerCase().includes('yz450'),
+    fallbackMatch: (v) => String(v?.brand || '').toLowerCase().includes('yamaha'),
+  },
+  {
+    slug: 'honda-crf450r',
+    brand: 'Honda',
+    model: 'CRF450R',
+    year: 2024,
+    engine_cc: 449,
+    category: 'Motocross 4T',
+    subtitle: '4T Unicam HRC · Chasis Aluminio',
+    hasInteractive3D: false,
+    matchVehicle: (v) => String(v?.brand || '').toLowerCase().includes('honda'),
+  },
+  {
+    slug: 'ktm-300-exc',
+    brand: 'KTM',
+    model: '300 EXC TPI',
+    year: 2024,
+    engine_cc: 293,
+    category: 'Enduro 2T',
+    subtitle: '2T Inyección Electrónica · WP XPLOR',
+    hasInteractive3D: false,
+    matchVehicle: (v) => String(v?.brand || '').toLowerCase().includes('ktm'),
+  },
+  {
+    slug: 'kawasaki-kx250',
+    brand: 'Kawasaki',
+    model: 'KX250',
+    year: 2024,
+    engine_cc: 249,
+    category: 'Motocross 4T',
+    subtitle: '4T Dual-Injector · Embrague Hidráulico',
+    hasInteractive3D: false,
+    matchVehicle: (v) => String(v?.brand || '').toLowerCase().includes('kawasaki'),
+  },
+  {
+    slug: 'husqvarna-fe350',
+    brand: 'Husqvarna',
+    model: 'FE 350',
+    year: 2024,
+    engine_cc: 349,
+    category: 'Enduro 4T',
+    subtitle: '4T Enduro Pro · Subchasis Compuesto',
+    hasInteractive3D: false,
+    matchVehicle: (v) => String(v?.brand || '').toLowerCase().includes('husqvarna'),
+  },
+  {
+    slug: 'gasgas-ec300',
+    brand: 'GasGas',
+    model: 'EC 300',
+    year: 2024,
+    engine_cc: 293,
+    category: 'Enduro 2T',
+    subtitle: '2T Enduro · Chasis Acero Cromoly',
+    hasInteractive3D: false,
+    matchVehicle: (v) => String(v?.brand || '').toLowerCase().includes('gasgas'),
+  },
+];
+
+const SYSTEM_GROUP_ORDER = [
+  'Motor y Cilindro',
+  'Admisión y Escape',
+  'Suspensión y Dirección',
+  'Frenos y Ruedas',
+  'Chasis, Carrocería y Asiento',
+];
+
+function inferSystemGroup(rawSystemName = '', rawPartName = '') {
+  const sys = String(rawSystemName || '').toLowerCase();
+  const name = String(rawPartName || '').toLowerCase();
+  const txt = `${sys} ${name}`;
+
+  if (/horquilla|tija|manillar|amortiguador|monoshock|basculante|bieleta|suspensi|direcci/.test(txt)) {
+    return 'Suspensión y Dirección';
+  }
+  if (/freno|disco|pastilla|pinza|caliper|cáliper|rueda|aro|llanta|buj|radio|neum/.test(txt)) {
+    return 'Frenos y Ruedas';
+  }
+  if (/escape|silenciador|colector|mofle|admisi|inyector|filtro de aire|combustible|radiador|refrigeraci/.test(txt)) {
+    return 'Admisión y Escape';
+  }
+  if (/chasis|bastidor|subchasis|tanque|asiento|plástic|guardabarro|carenado|estribera|eléctrico|estator|ecu|bujía/.test(txt)) {
+    return 'Chasis, Carrocería y Asiento';
+  }
+  return 'Motor y Cilindro';
+}
+
+function formatUsd(amount) {
+  const num = Number(amount);
+  if (!Number.isFinite(num) || num <= 0) return null;
+  return `$${num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 export function Buyer3DStudioPage() {
   const [vehicles, setVehicles] = useState([]);
-  const [catalogParts, setCatalogParts] = useState([]);
-  const [selectedVehicleId, setSelectedVehicleId] = useState(null);
   const [loadingVehicles, setLoadingVehicles] = useState(true);
 
-  const [detectedMeshes, setDetectedMeshes] = useState([]);
-  const [selectedNodeMeta, setSelectedNodeMeta] = useState(null);
-  const [treeSearch, setTreeSearch] = useState('');
-  const [expandedSystems, setExpandedSystems] = useState({});
+  // Vista 1 por defecto: null = Cuadrícula visual de las 6 motos
+  // Vista 2 activa: slug o id de moto seleccionada = Estudio 3D pantalla completa
+  const [selectedMotoSlug, setSelectedMotoSlug] = useState(null);
 
-  // Agente 03 & controles compactos de estudio CAD sin scroll
-  const [agent3Loading, setAgent3Loading] = useState(false);
-  const [agent3Error, setAgent3Error] = useState('');
-  const [agent3Result, setAgent3Result] = useState(null);
+  const [vehicleParts, setVehicleParts] = useState([]);
+  const [loadingParts, setLoadingParts] = useState(false);
+
+  const [glbNodes, setGlbNodes] = useState([]);
+  const [selectedNodeMeta, setSelectedNodeMeta] = useState(null);
+  const [selectedCatalogPartId, setSelectedCatalogPartId] = useState(null);
+  const [expandedSystems, setExpandedSystems] = useState(() => new Set(SYSTEM_GROUP_ORDER));
+  const [treeSearch, setTreeSearch] = useState('');
+
   const [renderMode, setRenderMode] = useState('studio');
   const [resetSignal, setResetSignal] = useState(0);
-  const [catalogModalOpen, setCatalogModalOpen] = useState(false);
-  const [inspectorTab, setInspectorTab] = useState('ficha');
 
-  useEffect(() => {
-    if (agent3Result || agent3Error) {
-      setInspectorTab('agente');
-    }
-  }, [agent3Result, agent3Error]);
+  const [assistantLoading, setAssistantLoading] = useState(false);
+  const [assistantError, setAssistantError] = useState('');
+  const [assistantResult, setAssistantResult] = useState(null);
+  const [tutorialsOpen, setTutorialsOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
-    async function loadStudioData() {
+    async function loadVehicles() {
       setLoadingVehicles(true);
-      const [vehRes, partsRes] = await Promise.allSettled([
-        httpClient.get('/catalog/vehicles', { params: { limit: 50 } }),
-        httpClient.get('/catalog/parts', { params: { brand: 'Yamaha', limit: 100 } }),
-      ]);
-
-      if (!active) return;
-
-      if (vehRes.status === 'fulfilled') {
-        const list = Array.isArray(vehRes.value.data?.data?.items)
-          ? vehRes.value.data.data.items
-          : [];
-        setVehicles(list);
-        const starYamaha = list.find(isYamahaVehicle) || list[0] || null;
-        if (starYamaha) {
-          setSelectedVehicleId(starYamaha.id);
-        }
+      try {
+        const res = await httpClient.get('/catalog/vehicles', { params: { limit: 50 } });
+        const items = Array.isArray(res?.data?.data?.items) ? res.data.data.items : [];
+        if (active) setVehicles(items);
+      } catch {
+        if (active) setVehicles([]);
+      } finally {
+        if (active) setLoadingVehicles(false);
       }
-
-      if (partsRes.status === 'fulfilled') {
-        setCatalogParts(
-          Array.isArray(partsRes.value.data?.data?.items) ? partsRes.value.data.data.items : []
-        );
-      }
-      setLoadingVehicles(false);
     }
-    loadStudioData();
+    loadVehicles();
     return () => {
       active = false;
     };
   }, []);
 
-  const starYamahaVehicle = useMemo(
-    () => vehicles.find(isYamahaVehicle) || null,
-    [vehicles]
+  // Construye las 6 tarjetas canónicas con su fotografía real .jpg garantizada
+  const showcaseBikes = useMemo(() => {
+    return CANONICAL_MOTO_SPECS.map((spec) => {
+      const matched =
+        vehicles.find(spec.matchVehicle) ||
+        (spec.fallbackMatch ? vehicles.find(spec.fallbackMatch) : null);
+
+      const resolvedSlug = spec.slug;
+      const dbImage = matched?.image_url ? String(matched.image_url).trim() : '';
+      const photoSrc = dbImage.endsWith('.jpg') || dbImage.endsWith('.png')
+        ? dbImage
+        : `/images/motos/${resolvedSlug}.jpg`;
+
+      return {
+        ...spec,
+        id: matched?.id ?? null,
+        brand: matched?.brand || spec.brand,
+        model: matched?.model || spec.model,
+        year: matched?.year || spec.year,
+        engine_cc: matched?.engine_cc || spec.engine_cc,
+        category: matched?.category || spec.category,
+        model3d_asset: matched?.model3d_asset || null,
+        photoSrc,
+      };
+    });
+  }, [vehicles]);
+
+  const activeBike = useMemo(
+    () => showcaseBikes.find((b) => b.slug === selectedMotoSlug) || null,
+    [showcaseBikes, selectedMotoSlug]
   );
 
-  const otherVehicles = useMemo(
-    () => vehicles.filter((v) => !isYamahaVehicle(v)),
-    [vehicles]
-  );
+  // Carga los repuestos reales de la moto activa al entrar en Vista 2
+  useEffect(() => {
+    if (!activeBike) return;
+    let active = true;
 
-  const selectedOtherVehicle = useMemo(
-    () => otherVehicles.find((v) => Number(v.id) === Number(selectedVehicleId)) || null,
-    [otherVehicles, selectedVehicleId]
-  );
-
-  // Al extraer las mallas reales del .glb, expande por defecto todos los subsistemas detectados
-  const handleMeshesLoaded = (list) => {
-    setDetectedMeshes(list);
-    if (list.length > 0 && !selectedNodeMeta) {
-      const preferred =
-        list.find((m) => !String(m.ancestorPath || '').includes('Fox_Helmet')) || list[0];
-      setSelectedNodeMeta(preferred);
+    async function loadBikeParts() {
+      setLoadingParts(true);
+      try {
+        const params = activeBike.id
+          ? { motorcycle_id: activeBike.id, limit: 100 }
+          : { brand: activeBike.brand, limit: 100 };
+        const res = await httpClient.get('/catalog/parts', { params });
+        const items = Array.isArray(res?.data?.data?.items) ? res.data.data.items : [];
+        if (active) {
+          setVehicleParts(items);
+          if (!activeBike.hasInteractive3D && items.length > 0) {
+            setSelectedCatalogPartId(items[0].id);
+          }
+        }
+      } catch {
+        if (active) setVehicleParts([]);
+      } finally {
+        if (active) setLoadingParts(false);
+      }
     }
-    const nextExpanded = {};
-    for (const item of list) {
-      nextExpanded[item.systemName] = true;
-    }
-    setExpandedSystems((prev) => ({ ...nextExpanded, ...prev }));
+
+    loadBikeParts();
+    return () => {
+      active = false;
+    };
+  }, [activeBike]);
+
+  const handleSelectBike = (bike) => {
+    setSelectedMotoSlug(bike.slug);
+    setTreeSearch('');
+    setSelectedNodeMeta(null);
+    setSelectedCatalogPartId(null);
+    setGlbNodes([]);
+    setAssistantResult(null);
+    setAssistantError('');
+    setRenderMode('studio');
+    setResetSignal(0);
+    setExpandedSystems(new Set(SYSTEM_GROUP_ORDER));
   };
 
-  // Agrupa sub-mallas del .glb por subsistema aplicando búsqueda instantánea
+  const handleBackToCatalog = () => {
+    setSelectedMotoSlug(null);
+    setSelectedNodeMeta(null);
+    setSelectedCatalogPartId(null);
+    setGlbNodes([]);
+    setAssistantResult(null);
+    setAssistantError('');
+  };
+
+  // Lista unificada del árbol izquierdo (subconjuntos 3D reales para YZ450F o catálogo OEM por sistema para las demás)
+  const treeItems = useMemo(() => {
+    if (activeBike?.hasInteractive3D && glbNodes.length > 0) {
+      return glbNodes.map((node) => ({
+        key: node.id,
+        name: node.name,
+        oemCode: node.oemCode,
+        systemGroup: inferSystemGroup(node.systemName, node.name),
+        systemName: node.systemName,
+        material: node.material,
+        torqueNm: node.torqueNm,
+        functionDesc: node.functionDesc,
+        is3DNode: true,
+        rawNode: node,
+      }));
+    }
+
+    return vehicleParts.slice(0, 60).map((part) => ({
+      key: `part-${part.id}`,
+      partId: part.id,
+      name: part.name,
+      oemCode: part.oem_code,
+      systemGroup: inferSystemGroup(part.system_name, part.name),
+      systemName: part.system_name || 'Sistema OEM',
+      material: part.verification_level === 'verificado' ? 'Especificación OEM Oficial' : 'Estándar de Referencia OEM',
+      torqueNm: 'Según manual de taller fabricante',
+      functionDesc:
+        part.description ||
+        `Repuesto OEM original compatible con ${activeBike?.brand || ''} ${activeBike?.model || ''}.`,
+      referenceUsd: part.reference_usd,
+      imageUrl: part.image_url,
+      is3DNode: false,
+      rawPart: part,
+    }));
+  }, [activeBike, glbNodes, vehicleParts]);
+
   const groupedTree = useMemo(() => {
     const q = treeSearch.trim().toLowerCase();
     const groups = new Map();
-
-    for (const node of detectedMeshes) {
-      if (q) {
-        const matchName = String(node.name || '').toLowerCase().includes(q);
-        const matchId = String(node.id || '').toLowerCase().includes(q);
-        const matchMat = String(node.material || '').toLowerCase().includes(q);
-        const matchCode = String(node.oemCode || '').toLowerCase().includes(q);
-        if (!matchName && !matchId && !matchMat && !matchCode) continue;
-      }
-      const sys = node.systemName || 'Subconjuntos';
-      if (!groups.has(sys)) groups.set(sys, []);
-      groups.get(sys).push(node);
+    for (const label of SYSTEM_GROUP_ORDER) {
+      groups.set(label, []);
     }
-    return [...groups.entries()];
-  }, [detectedMeshes, treeSearch]);
 
-  // Busca pieza real Yamaha coincidente en MySQL para enlazar al Comparador de Costa Rica
-  const matchedCatalogPart = useMemo(() => {
-    const yamahaParts = catalogParts.filter((p) =>
-      String(p.motorcycle?.brand || '').toLowerCase().includes('yamaha')
+    for (const item of treeItems) {
+      const hay = `${item.name} ${item.oemCode} ${item.systemName}`.toLowerCase();
+      if (q && !hay.includes(q)) continue;
+      const groupName = groups.has(item.systemGroup)
+        ? item.systemGroup
+        : 'Motor y Cilindro';
+      groups.get(groupName).push(item);
+    }
+
+    return Array.from(groups.entries()).filter(([, list]) => list.length > 0);
+  }, [treeItems, treeSearch]);
+
+  const activeSelection = useMemo(() => {
+    if (activeBike?.hasInteractive3D && selectedNodeMeta) {
+      return {
+        key: selectedNodeMeta.id,
+        name: selectedNodeMeta.name,
+        oemCode: selectedNodeMeta.oemCode,
+        systemName: selectedNodeMeta.systemName,
+        material: selectedNodeMeta.material,
+        torqueNm: selectedNodeMeta.torqueNm,
+        functionDesc: selectedNodeMeta.functionDesc,
+      };
+    }
+
+    const fromCatalog =
+      treeItems.find((t) => t.partId && t.partId === selectedCatalogPartId) ||
+      treeItems[0] ||
+      null;
+
+    return fromCatalog;
+  }, [activeBike, selectedNodeMeta, treeItems, selectedCatalogPartId]);
+
+  const matchedDbPart = useMemo(() => {
+    if (!activeSelection) return null;
+    if (selectedCatalogPartId) {
+      const direct = vehicleParts.find((p) => p.id === selectedCatalogPartId);
+      if (direct) return direct;
+    }
+
+    const codeTarget = String(activeSelection.oemCode || '').toLowerCase();
+    const sysTarget = String(activeSelection.systemName || '')
+      .split(' ')[0]
+      .toLowerCase();
+
+    return (
+      vehicleParts.find(
+        (p) => codeTarget && String(p.oem_code || '').toLowerCase() === codeTarget
+      ) ||
+      vehicleParts.find(
+        (p) => sysTarget && String(p.system_name || '').toLowerCase().includes(sysTarget)
+      ) ||
+      vehicleParts[0] ||
+      null
     );
-    if (yamahaParts.length === 0) return catalogParts[0] || null;
+  }, [activeSelection, selectedCatalogPartId, vehicleParts]);
 
-    if (selectedNodeMeta?.systemName) {
-      const bySys = yamahaParts.find((p) =>
-        String(p.system_name || '')
-          .toLowerCase()
-          .includes(selectedNodeMeta.systemName.split(' ')[0].toLowerCase())
-      );
-      if (bySys) return bySys;
+  const handleToggleSystem = (systemLabel) => {
+    setExpandedSystems((prev) => {
+      const next = new Set(prev);
+      if (next.has(systemLabel)) next.delete(systemLabel);
+      else next.add(systemLabel);
+      return next;
+    });
+  };
+
+  const handleSelectTreeItem = (item) => {
+    if (item.is3DNode && item.rawNode) {
+      setSelectedNodeMeta(item.rawNode);
+      setSelectedCatalogPartId(null);
+    } else {
+      setSelectedCatalogPartId(item.partId || null);
+      setSelectedNodeMeta(null);
     }
-    return yamahaParts[0];
-  }, [catalogParts, selectedNodeMeta?.systemName]);
+    setAssistantError('');
+  };
 
-  const handleConsultAgent3 = async () => {
-    if (!selectedNodeMeta) return;
-    setAgent3Loading(true);
-    setAgent3Error('');
-
+  const handleConsultCompatibility = async () => {
+    if (!activeBike || !activeSelection) return;
+    setAssistantLoading(true);
+    setAssistantError('');
     try {
       const { data } = await httpClient.post('/ai/agents/3/execute', {
-        mesh_node_id: selectedNodeMeta.mesh_node_id || selectedNodeMeta.id,
-        part_id: matchedCatalogPart?.id || undefined,
-        oem_code: matchedCatalogPart?.oem_code || selectedNodeMeta.oemCode,
-        system_name: selectedNodeMeta.systemName,
+        mesh_node_id: activeSelection.key || 'engine_block',
+        part_id: matchedDbPart?.id || undefined,
+        oem_code: matchedDbPart?.oem_code || activeSelection.oemCode,
+        system_name: matchedDbPart?.system_name || activeSelection.systemName,
       });
-      setAgent3Result(data?.data || null);
+      setAssistantResult(data?.data || null);
     } catch (err) {
       const apiErr = extractApiError(err);
-      setAgent3Error(apiErr.message || 'No se pudo consultar la compatibilidad técnica.');
+      setAssistantError(
+        apiErr.message || 'No se pudo consultar la compatibilidad técnica en este momento.'
+      );
     } finally {
-      setAgent3Loading(false);
+      setAssistantLoading(false);
     }
   };
 
-  const toggleSystem = (sys) => {
-    setExpandedSystems((prev) => ({ ...prev, [sys]: !prev[sys] }));
-  };
+  // =========================================================================
+  // VISTA 1: Catálogo Visual Exclusivo de las 6 Motocicletas (sin visor 3D abajo)
+  // =========================================================================
+  if (!activeBike) {
+    return (
+      <div className="flex h-full min-h-0 flex-col gap-3 overflow-hidden py-1">
+        <div className="ios-card flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+          <div>
+            <h1 className="text-base sm:text-lg font-bold tracking-tight text-[#09090B]">
+              Estudio 3D y Despiece Técnico OEM
+            </h1>
+            <p className="text-xs text-[#52525B]">
+              Selecciona una motocicleta para explorar su despiece, códigos OEM y compatibilidad de repuestos.
+            </p>
+          </div>
+          <span className="ios-pill bg-[#F3E8FF] font-mono-tech text-[11px] font-semibold text-[#6D28D9]">
+            {loadingVehicles ? 'Cargando modelos...' : '6 modelos disponibles'}
+          </span>
+        </div>
+
+        <div className="grid flex-1 min-h-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 lg:grid-rows-2">
+          {showcaseBikes.map((bike) => (
+            <div
+              key={bike.slug}
+              role="button"
+              tabIndex={0}
+              onClick={() => handleSelectBike(bike)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  handleSelectBike(bike);
+                }
+              }}
+              className="group flex h-full min-h-0 cursor-pointer flex-col overflow-hidden rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] shadow-sm transition-all hover:border-[#6D28D9]/55 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-[#6D28D9]/30"
+            >
+              <div className="relative h-32 xl:h-36 w-full shrink-0 overflow-hidden bg-[#F5F5F7]">
+                <PartImage
+                  src={bike.photoSrc}
+                  isMotorcycle
+                  brand={bike.brand}
+                  model={bike.model}
+                  alt={`${bike.brand} ${bike.model}`}
+                  className="h-full w-full"
+                />
+                <span
+                  className={`pointer-events-none absolute right-2.5 top-2.5 rounded-full px-2.5 py-0.5 text-[10px] font-bold shadow-xs backdrop-blur-md ${
+                    bike.hasInteractive3D
+                      ? 'bg-[#6D28D9] text-white'
+                      : 'border border-[#E5E7EB] bg-white/90 text-[#18181B]'
+                  }`}
+                >
+                  {bike.hasInteractive3D ? 'Estudio 3D Interactivo' : 'Catálogo OEM Visual'}
+                </span>
+              </div>
+
+              <div className="flex flex-1 min-h-0 flex-col justify-between p-3">
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="truncate text-sm sm:text-base font-bold text-[#09090B]">
+                      {bike.brand} {bike.model}
+                    </h2>
+                    <span className="shrink-0 font-mono-tech text-[11px] font-semibold text-[#52525B]">
+                      {bike.year}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 truncate text-[11px] text-[#52525B]">
+                    {bike.engine_cc} cc · {bike.category} · {bike.subtitle}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleSelectBike(bike);
+                  }}
+                  className={`mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition ${
+                    bike.hasInteractive3D
+                      ? 'bg-[#6D28D9] text-white hover:bg-[#5B21B6]'
+                      : 'border border-[#E5E7EB] bg-[#F5F5F7] text-[#09090B] group-hover:border-[#6D28D9]/40 group-hover:bg-[#F3E8FF] group-hover:text-[#6D28D9]'
+                  }`}
+                >
+                  <Box className="h-3.5 w-3.5" />
+                  Ver Moto y Piezas en 3D
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // VISTA 2: Estudio 3D a Pantalla Completa (La cuadrícula se oculta al 100%)
+  // =========================================================================
+  const nonGlbStageBackdrop =
+    renderMode === 'hologram'
+      ? 'bg-gradient-to-b from-[#FAF7FF] to-[#EDE9FE]'
+      : renderMode === 'blueprint'
+      ? 'bg-[#EFF6FF]'
+      : renderMode === 'xray'
+      ? 'bg-gradient-to-b from-[#F4F4F5] to-[#E4E4E7]'
+      : 'bg-gradient-to-b from-[#F5F5F7] to-[#E5E7EB]';
+
+  const nonGlbPhotoFilter =
+    renderMode === 'hologram'
+      ? 'ring-2 ring-[#6D28D9]/50 saturate-125'
+      : renderMode === 'blueprint'
+      ? 'sepia hue-rotate-180 saturate-150 contrast-110'
+      : renderMode === 'xray'
+      ? 'grayscale contrast-125 invert-[0.06]'
+      : '';
 
   return (
-    <div className="flex h-full flex-col gap-3 overflow-hidden">
-      {/* Barra superior ultra compacta (h-12): Moto activa + 4 Modos CAD + Reset + Cambiar Moto / Catálogo */}
+    <div className="flex h-full min-h-0 flex-col gap-2.5 overflow-hidden py-1">
+      {/* Barra superior compacta (h-12): Botón regresar + Moto activa + 4 Modos + Reset */}
       <div className="ios-card flex h-12 shrink-0 items-center justify-between gap-2 px-3">
-        <div className="flex min-w-0 items-center gap-2">
-          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#F3E8FF] text-[#6D28D9]">
-            <Box className="h-4 w-4" />
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="truncate text-xs font-bold text-[#09090B]">
-                {selectedOtherVehicle
-                  ? `${selectedOtherVehicle.brand} ${selectedOtherVehicle.model} (${selectedOtherVehicle.year})`
-                  : `Yamaha YZ450F · Modelo 3D CAD Activo`}
-              </span>
-              <span className="hidden sm:inline-flex rounded-full bg-[#F3E8FF] px-2 py-0.5 font-mono-tech text-[10px] font-bold text-[#6D28D9]">
-                {selectedOtherVehicle ? 'DIGITALIZACIÓN 3D' : `VISTA 3D HD · ${detectedMeshes.length} piezas`}
-              </span>
-            </div>
+        <div className="flex min-w-0 items-center gap-2.5">
+          <button
+            type="button"
+            onClick={handleBackToCatalog}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] px-2.5 py-1.5 text-xs font-semibold text-[#09090B] transition hover:border-[#6D28D9]/45 hover:bg-[#F3E8FF] hover:text-[#6D28D9]"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Cambiar Moto
+          </button>
+
+          <div className="hidden h-5 w-px bg-[#E5E7EB] sm:block" />
+
+          <div className="flex min-w-0 items-center gap-2">
+            <h1 className="truncate text-xs sm:text-sm font-bold text-[#09090B]">
+              {activeBike.brand} {activeBike.model} ({activeBike.year})
+            </h1>
+            <span className="hidden md:inline-flex shrink-0 rounded-full bg-[#F3E8FF] px-2.5 py-0.5 text-[10px] font-bold text-[#6D28D9]">
+              {activeBike.hasInteractive3D ? 'Estudio 3D Activo' : 'Vista Técnica OEM'}
+            </span>
           </div>
         </div>
 
-        {/* 4 Modos CAD + Reset */}
-        {!selectedOtherVehicle && (
-          <div className="hidden md:flex items-center gap-1">
-            {RENDER_MODES.map((mode) => {
-              const Icon = mode.icon;
-              const active = renderMode === mode.id;
-              return (
-                <button
-                  key={mode.id}
-                  type="button"
-                  onClick={() => setRenderMode(mode.id)}
-                  className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-[11px] font-semibold transition ${
-                    active
-                      ? 'bg-[#6D28D9] text-white shadow-sm'
-                      : 'border border-[#E5E7EB] bg-[#F5F5F7] text-[#18181B] hover:border-[#6D28D9]/40'
-                  }`}
-                >
-                  <Icon className="h-3 w-3" />
-                  {mode.label}
-                </button>
-              );
-            })}
-            <button
-              type="button"
-              onClick={() => {
-                setRenderMode('studio');
-                setResetSignal((s) => s + 1);
-              }}
-              className="inline-flex items-center gap-1 rounded-xl border border-[#E5E7EB] bg-[#FFFFFF] px-2.5 py-1 text-[11px] font-semibold text-[#18181B] hover:bg-[#F5F5F7]"
-            >
-              <RotateCcw className="h-3 w-3" />
-              Reset
-            </button>
-          </div>
-        )}
+        {/* 4 Modos de Visualización + Reset */}
+        <div className="flex shrink-0 items-center gap-1">
+          {RENDER_MODES.map((mode) => {
+            const Icon = mode.icon || Eye;
+            const active = renderMode === mode.id;
+            return (
+              <button
+                key={mode.id}
+                type="button"
+                onClick={() => setRenderMode(mode.id)}
+                className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-[11px] font-semibold transition ${
+                  active
+                    ? 'bg-[#6D28D9] text-white shadow-xs'
+                    : 'border border-[#E5E7EB] bg-[#F5F5F7] text-[#18181B] hover:border-[#6D28D9]/40'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                <span className="hidden lg:inline">{mode.label}</span>
+              </button>
+            );
+          })}
 
-        {/* Botón Cambiar Moto / Catálogo */}
-        <button
-          type="button"
-          onClick={() => setCatalogModalOpen(true)}
-          className="ios-btn-primary shrink-0 px-3 py-1.5 text-[11px]"
-        >
-          <Bike className="h-3.5 w-3.5" />
-          Cambiar Moto / Catálogo ({vehicles.length || 6})
-        </button>
+          <button
+            type="button"
+            onClick={() => {
+              setRenderMode('studio');
+              setResetSignal((s) => s + 1);
+            }}
+            className="inline-flex items-center gap-1 rounded-xl border border-[#E5E7EB] bg-[#FFFFFF] px-2.5 py-1.5 text-[11px] font-semibold text-[#18181B] transition hover:bg-[#F5F5F7]"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Reset</span>
+          </button>
+        </div>
       </div>
 
-      {/* Área Principal 100% Alto Disponible Sin Scroll */}
-      {selectedOtherVehicle ? (
-        <section className="flex flex-1 min-h-0 items-center justify-center overflow-hidden">
-          <div className="ios-card-lg max-w-xl p-7 text-center space-y-4">
-            <span className="ios-pill bg-[#F5F5F7] text-[#52525B]">
-              <Bike className="h-3.5 w-3.5 text-[#6D28D9]" />
-              Vista Previa de Catálogo · Digitalización 3D en curso
+      {/* Área principal 3 columnas a altura completa sin scroll global */}
+      <div className="grid flex-1 min-h-0 gap-2.5 lg:grid-cols-12">
+        {/* Columna Izquierda: Árbol de Piezas OEM */}
+        <div className="ios-card flex min-h-0 flex-col overflow-hidden p-3 lg:col-span-3">
+          <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <Layers className="h-4 w-4 text-[#6D28D9]" />
+              <h2 className="text-xs font-bold text-[#09090B]">Piezas del Ensamblaje</h2>
+            </div>
+            <span className="rounded-full bg-[#F3E8FF] px-2 py-0.5 font-mono-tech text-[10px] font-bold text-[#6D28D9]">
+              {treeItems.length}
             </span>
-            <h2 className="text-2xl font-bold text-[#09090B]">
-              {selectedOtherVehicle.brand} {selectedOtherVehicle.model} ({selectedOtherVehicle.year})
-            </h2>
-            <p className="text-sm text-[#52525B]">
-              Versión {selectedOtherVehicle.version} · {selectedOtherVehicle.engine_cc}cc · Categoría{' '}
-              {selectedOtherVehicle.category}. El modelo 3D interactivo de esta motocicleta se encuentra en proceso de preparación; mientras tanto puedes explorar todo su despiece de códigos OEM y cotizar ofertas en Costa Rica.
-            </p>
-            <div className="flex flex-wrap justify-center gap-3 pt-2">
-              <Link
-                to={`/comprador/catalogo?motorcycle_id=${selectedOtherVehicle.id}`}
-                className="ios-btn-primary text-xs"
-              >
-                Explorar Repuestos OEM de {selectedOtherVehicle.brand}
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-              <button
-                type="button"
-                onClick={() => setSelectedVehicleId(starYamahaVehicle?.id || null)}
-                className="ios-btn-secondary text-xs"
-              >
-                Volver al Estudio 3D Full HD (Yamaha YZ)
-              </button>
-            </div>
           </div>
-        </section>
-      ) : (
-        <div className="grid flex-1 min-h-0 grid-cols-12 gap-3 overflow-hidden">
-          {/* Columna Izquierda: Árbol Jerárquico con scroll interno únicamente */}
-          <aside className="ios-card-lg col-span-12 lg:col-span-3 flex h-full min-h-0 flex-col overflow-hidden p-3">
-            <div className="flex shrink-0 items-center justify-between gap-2 pb-2">
-              <div className="flex items-center gap-2">
-                <FolderTree className="h-4 w-4 text-[#6D28D9]" />
-                <h2 className="text-xs font-bold text-[#09090B]">
-                  Piezas 3D ({detectedMeshes.length})
-                </h2>
-              </div>
-              <span className="font-mono-tech text-[10px] text-[#52525B]">Despiece</span>
-            </div>
 
-            <div className="relative shrink-0 pb-2">
-              <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-[#52525B]" />
-              <input
-                type="text"
-                value={treeSearch}
-                onChange={(e) => setTreeSearch(e.target.value)}
-                placeholder="Buscar pieza, freno, motor..."
-                className="ios-input py-1.5 pl-8 text-xs"
-              />
-            </div>
-
-            {detectedMeshes.length === 0 ? (
-              <div className="rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-3 text-xs text-[#52525B]">
-                Las piezas del ensamblaje aparecerán aquí automáticamente al finalizar la carga.
-              </div>
-            ) : (
-              <div className="flex-1 min-h-0 space-y-1.5 overflow-y-auto pr-1">
-                {groupedTree.map(([systemName, nodes]) => {
-                  const isExpanded = Boolean(treeSearch.trim()) || expandedSystems[systemName];
-                  return (
-                    <div
-                      key={systemName}
-                      className="rounded-xl border border-[#E5E7EB] bg-[#F5F5F7]/70 overflow-hidden"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => toggleSystem(systemName)}
-                        className="flex w-full items-center justify-between px-2.5 py-1.5 text-left text-[11px] font-bold text-[#09090B] hover:bg-white/70"
-                      >
-                        <span className="truncate">
-                          {systemName} ({nodes.length})
-                        </span>
-                        {isExpanded ? (
-                          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#52525B]" />
-                        ) : (
-                          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#52525B]" />
-                        )}
-                      </button>
-
-                      {isExpanded && (
-                        <div className="space-y-1 border-t border-[#E5E7EB] bg-white p-1">
-                          {nodes.map((node) => {
-                            const isActive =
-                              selectedNodeMeta?.id?.toLowerCase() === node.id.toLowerCase();
-                            return (
-                              <button
-                                key={node.id}
-                                type="button"
-                                onClick={() => setSelectedNodeMeta(node)}
-                                className={`flex w-full flex-col gap-0.5 rounded-lg px-2.5 py-1.5 text-left transition ${
-                                  isActive
-                                    ? 'bg-[#F3E8FF] text-[#6D28D9]'
-                                    : 'text-[#18181B] hover:bg-[#F5F5F7]'
-                                }`}
-                              >
-                                <span className={`truncate text-[11px] ${isActive ? 'font-bold' : 'font-semibold'}`}>
-                                  {node.name}
-                                </span>
-                                <span className="truncate font-mono-tech text-[10px] text-[#52525B]">
-                                  {node.oemCode}
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </aside>
-
-          {/* Columna Centro: Visor .GLB ocupa todo el alto sin recorte */}
-          <div className="col-span-12 lg:col-span-6 flex h-full min-h-0 flex-col">
-            <OemAssemblyViewer3D
-              title="Yamaha YZ450F / YZ250F · Estudio 3D Full HD"
-              selectedMeshNodeId={selectedNodeMeta?.id}
-              selectedPart={matchedCatalogPart}
-              candidateGlbUrls={DEFAULT_STAR_GLB_CANDIDATES}
-              hideSideInspector={true}
-              hideHeaderBar={true}
-              renderModeProp={renderMode}
-              onRenderModeChange={setRenderMode}
-              resetSignal={resetSignal}
-              className="flex-1 min-h-0 h-full"
-              viewportHeightClass="flex-1 min-h-0"
-              onMeshesLoaded={handleMeshesLoaded}
-              onSelectNode={(nodeMeta) => setSelectedNodeMeta(nodeMeta)}
+          <div className="relative mb-2 shrink-0">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#71717A]" />
+            <input
+              type="text"
+              value={treeSearch}
+              onChange={(e) => setTreeSearch(e.target.value)}
+              placeholder="Buscar pieza o código OEM..."
+              className="w-full rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] py-1.5 pl-8 pr-2.5 text-xs text-[#09090B] placeholder:text-[#71717A] focus:border-[#6D28D9] focus:bg-[#FFFFFF] focus:outline-none"
             />
           </div>
 
-          {/* Columna Derecha: Inspector Técnico CAD + Agente 03 sin scroll */}
-          <aside className="ios-card-lg col-span-12 lg:col-span-3 flex h-full min-h-0 flex-col justify-between overflow-hidden p-3">
-            <div className="flex shrink-0 items-center justify-between gap-2 pb-2">
-              <div className="flex items-center gap-2">
-                <Wrench className="h-4 w-4 text-[#6D28D9]" />
-                <h2 className="text-xs font-bold text-[#09090B]">Inspector Técnico CAD</h2>
+          <div className="flex-1 min-h-0 space-y-1.5 overflow-y-auto pr-1">
+            {loadingParts && treeItems.length === 0 ? (
+              <div className="flex items-center justify-center py-10 text-xs text-[#52525B]">
+                <Loader2 className="mr-2 h-4 w-4 animate-spin text-[#6D28D9]" />
+                Cargando piezas OEM...
               </div>
-              <IosSegmentedTabs
-                value={inspectorTab}
-                onChange={setInspectorTab}
-                tabs={[
-                  { id: 'ficha', label: 'Ficha' },
-                  { id: 'agente', label: 'Compatibilidad' },
-                ]}
-              />
+            ) : groupedTree.length === 0 ? (
+              <p className="py-6 text-center text-xs text-[#52525B]">
+                No se encontraron piezas con ese filtro.
+              </p>
+            ) : (
+              groupedTree.map(([systemLabel, items]) => {
+                const isOpen = expandedSystems.has(systemLabel) || Boolean(treeSearch.trim());
+                return (
+                  <div
+                    key={systemLabel}
+                    className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-[#FFFFFF]"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleToggleSystem(systemLabel)}
+                      className="flex w-full items-center justify-between gap-2 bg-[#F5F5F7]/75 px-2.5 py-2 text-left text-[11px] font-bold text-[#09090B] hover:bg-[#F3E8FF]/60"
+                    >
+                      <span className="truncate">{systemLabel}</span>
+                      <span className="flex shrink-0 items-center gap-1 text-[#52525B]">
+                        <span className="font-mono-tech text-[10px]">{items.length}</span>
+                        {isOpen ? (
+                          <ChevronDown className="h-3.5 w-3.5" />
+                        ) : (
+                          <ChevronRight className="h-3.5 w-3.5" />
+                        )}
+                      </span>
+                    </button>
+
+                    {isOpen && (
+                      <div className="divide-y divide-[#F4F4F5]">
+                        {items.map((item) => {
+                          const isSelected = activeSelection?.key === item.key;
+                          return (
+                            <button
+                              key={item.key}
+                              type="button"
+                              onClick={() => handleSelectTreeItem(item)}
+                              className={`flex w-full flex-col gap-0.5 px-2.5 py-2 text-left transition ${
+                                isSelected
+                                  ? 'bg-[#F3E8FF] text-[#6D28D9]'
+                                  : 'bg-[#FFFFFF] text-[#18181B] hover:bg-[#F5F5F7]'
+                              }`}
+                            >
+                              <span className="truncate text-[11px] font-semibold leading-tight">
+                                {item.name}
+                              </span>
+                              <span className="truncate font-mono-tech text-[10px] text-[#52525B]">
+                                {item.oemCode}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+
+        {/* Columna Centro: Visor 3D Interactivo (Yamaha YZ450F) o Vitrina Técnica Visual */}
+        <div className="flex min-h-0 flex-col lg:col-span-6">
+          {activeBike.hasInteractive3D ? (
+            <OemAssemblyViewer3D
+              title={`${activeBike.brand} ${activeBike.model}`}
+              model3DAsset={activeBike.model3d_asset || null}
+              candidateGlbUrls={DEFAULT_STAR_GLB_CANDIDATES}
+              selectedMeshNodeId={
+                activeSelection?.key && !String(activeSelection.key).startsWith('part-')
+                  ? activeSelection.key
+                  : null
+              }
+              selectedPart={matchedDbPart}
+              hideHeaderBar
+              hideSideInspector
+              renderModeProp={renderMode}
+              onRenderModeChange={setRenderMode}
+              resetSignal={resetSignal}
+              onMeshesLoaded={(nodes) => {
+                setGlbNodes(nodes);
+                if (nodes.length > 0 && !selectedNodeMeta) {
+                  setSelectedNodeMeta(nodes[0]);
+                }
+              }}
+              onSelectNode={(nodeMeta) => {
+                setSelectedNodeMeta(nodeMeta);
+                setSelectedCatalogPartId(null);
+                setAssistantError('');
+              }}
+              viewportHeightClass="flex-1 min-h-0"
+              className="h-full"
+            />
+          ) : (
+            <div className="ios-card-lg flex h-full min-h-0 flex-col overflow-hidden">
+              <div
+                className={`relative flex flex-1 min-h-0 flex-col items-center justify-center p-5 transition-colors ${nonGlbStageBackdrop}`}
+              >
+                <span className="pointer-events-none absolute left-3.5 top-3.5 rounded-xl border border-[#E5E7EB] bg-white/95 px-3 py-1 font-mono-tech text-[11px] font-bold text-[#6D28D9] shadow-xs backdrop-blur-md">
+                  Vista de Estudio · {activeBike.brand} {activeBike.model}
+                </span>
+
+                <div
+                  className={`aspect-[16/10] w-full max-w-xl overflow-hidden rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] shadow-lg transition-all ${nonGlbPhotoFilter}`}
+                >
+                  <PartImage
+                    src={activeBike.photoSrc}
+                    isMotorcycle
+                    brand={activeBike.brand}
+                    model={activeBike.model}
+                    alt={`${activeBike.brand} ${activeBike.model}`}
+                    className="h-full w-full border-0"
+                  />
+                </div>
+
+                <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-[11px] text-[#52525B]">
+                  <span className="rounded-full border border-[#E5E7EB] bg-white/90 px-3 py-1 font-medium text-[#09090B]">
+                    {activeBike.engine_cc} cc · {activeBike.category}
+                  </span>
+                  <span className="rounded-full border border-[#E5E7EB] bg-white/90 px-3 py-1 font-medium">
+                    {activeBike.subtitle}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[#E5E7EB] bg-[#FFFFFF] px-4 py-2.5">
+                <p className="text-xs text-[#52525B]">
+                  Explora las piezas de la columna izquierda o abre el modelo 3D completo de Yamaha YZ450F.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const yamahaBike = showcaseBikes.find((b) => b.hasInteractive3D);
+                    if (yamahaBike) handleSelectBike(yamahaBike);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#6D28D9] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#5B21B6]"
+                >
+                  <Box className="h-3.5 w-3.5" />
+                  Ver Yamaha YZ450F en 3D
+                </button>
+              </div>
             </div>
+          )}
+        </div>
 
-            {selectedNodeMeta ? (
-              <div className="flex flex-1 min-h-0 flex-col justify-between gap-2.5 overflow-hidden">
-                {inspectorTab === 'ficha' ? (
-                  <div className="flex flex-1 min-h-0 flex-col justify-between gap-2 overflow-hidden">
-                    <div className="rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] p-3 space-y-1">
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="font-mono-tech text-[11px] font-bold text-[#6D28D9]">
-                          {selectedNodeMeta.oemCode || matchedCatalogPart?.oem_code}
-                        </span>
-                        <span className="rounded-full bg-[#F3E8FF] px-2 py-0.5 text-[10px] font-bold text-[#6D28D9]">
-                          {selectedNodeMeta.category}
-                        </span>
-                      </div>
-                      <h3 className="truncate text-sm font-bold text-[#09090B]">
-                        {selectedNodeMeta.name}
-                      </h3>
-                      <p className="truncate text-[11px] font-medium text-[#52525B]">
-                        {selectedNodeMeta.systemName}
-                      </p>
+        {/* Columna Derecha: Inspector Técnico OEM */}
+        <div className="ios-card flex min-h-0 flex-col overflow-hidden p-3.5 lg:col-span-3">
+          <div className="mb-2.5 flex shrink-0 items-center justify-between gap-2 border-b border-[#E5E7EB] pb-2">
+            <div className="flex items-center gap-1.5">
+              <Wrench className="h-4 w-4 text-[#6D28D9]" />
+              <h2 className="text-xs font-bold text-[#09090B]">Inspector Técnico OEM</h2>
+            </div>
+            <span className="rounded-full bg-[#F3E8FF] px-2 py-0.5 text-[10px] font-bold text-[#6D28D9]">
+              Oficial
+            </span>
+          </div>
+
+          <div className="flex-1 min-h-0 space-y-3 overflow-y-auto pr-1">
+            {activeSelection ? (
+              <>
+                <div className="h-28 w-full overflow-hidden rounded-xl border border-[#E5E7EB]">
+                  <PartImage
+                    src={matchedDbPart?.image_url || activeSelection.imageUrl || ''}
+                    brand={activeBike.brand}
+                    model={activeBike.model}
+                    systemName={activeSelection.systemName}
+                    partName={activeSelection.name}
+                    alt={activeSelection.name}
+                    className="h-full w-full border-0"
+                  />
+                </div>
+
+                <div>
+                  <span className="font-mono-tech text-[11px] font-bold text-[#6D28D9]">
+                    {matchedDbPart?.oem_code || activeSelection.oemCode}
+                  </span>
+                  <h3 className="mt-0.5 text-sm font-bold leading-snug text-[#09090B]">
+                    {activeSelection.name}
+                  </h3>
+                  <p className="mt-1 text-xs leading-relaxed text-[#52525B]">
+                    {activeSelection.functionDesc}
+                  </p>
+                </div>
+
+                <div className="space-y-1.5 rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] p-2.5 text-[11px]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[#52525B]">Sistema:</span>
+                    <span className="truncate font-semibold text-[#09090B]">
+                      {activeSelection.systemName}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[#52525B]">Especificación:</span>
+                    <span className="truncate font-semibold text-[#09090B]">
+                      {activeSelection.material}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[#52525B]">Par / Ajuste:</span>
+                    <span className="truncate font-semibold text-[#09090B]">
+                      {activeSelection.torqueNm}
+                    </span>
+                  </div>
+                  {(matchedDbPart?.reference_usd || activeSelection.referenceUsd) && (
+                    <div className="flex items-center justify-between gap-2 border-t border-[#E5E7EB] pt-1.5">
+                      <span className="text-[#52525B]">Referencia OEM:</span>
+                      <span className="font-mono-tech font-bold text-[#6D28D9]">
+                        {formatUsd(matchedDbPart?.reference_usd || activeSelection.referenceUsd)}
+                      </span>
                     </div>
+                  )}
+                </div>
 
-                    <div className="grid grid-cols-1 gap-1.5 text-[11px]">
-                      <div className="rounded-xl border border-[#E5E7EB] bg-white px-3 py-2">
-                        <span className="text-[10px] text-[#52525B]">Material Inferido / OEM</span>
-                        <div className="truncate font-semibold text-[#09090B]">
-                          {selectedNodeMeta.material}
-                        </div>
-                      </div>
-
-                      <div className="rounded-xl border border-[#E5E7EB] bg-white px-3 py-2">
-                        <span className="text-[10px] text-[#52525B]">Torque Recomendado</span>
-                        <div className="truncate font-mono-tech font-bold text-[#6D28D9]">
-                          {selectedNodeMeta.torqueNm}
-                        </div>
-                      </div>
-
-                      <div className="rounded-xl border border-[#E5E7EB] bg-white px-3 py-2">
-                        <span className="text-[10px] text-[#52525B]">Descripción Técnica</span>
-                        <p className="mt-0.5 line-clamp-3 leading-snug text-[#18181B]">
-                          {selectedNodeMeta.functionDesc}
-                        </p>
-                      </div>
-                    </div>
+                {matchedDbPart?.id ? (
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <Link
+                      to={`/comprador/piezas/${matchedDbPart.id}`}
+                      className="inline-flex items-center justify-center rounded-xl bg-[#09090B] px-2.5 py-2 text-[11px] font-semibold text-white transition hover:bg-[#27272A]"
+                    >
+                      Ver Ofertas
+                    </Link>
+                    <Link
+                      to={`/comprador/catalogo?motorcycle_id=${activeBike.id || ''}&q=${encodeURIComponent(
+                        matchedDbPart.oem_code || activeSelection.oemCode
+                      )}`}
+                      className="inline-flex items-center justify-center rounded-xl border border-[#E5E7EB] bg-[#FFFFFF] px-2.5 py-2 text-[11px] font-semibold text-[#09090B] transition hover:border-[#6D28D9]/45"
+                    >
+                      En Catálogo
+                    </Link>
                   </div>
                 ) : (
-                  <div className="flex flex-1 min-h-0 flex-col gap-2 overflow-hidden">
-                    <div className="rounded-xl border border-[#6D28D9]/25 bg-[#F3E8FF]/45 p-3 text-xs space-y-2 overflow-y-auto flex-1 min-h-0">
-                      <div className="flex items-center justify-between font-bold text-[#6D28D9]">
-                        <span>Compatibilidad y Montaje</span>
-                        {agent3Result && (
-                          <span className="font-mono-tech text-[10px]">
-                            {agent3Result.latency_ms ?? 0}ms
-                          </span>
-                        )}
-                      </div>
-                      {agent3Error && (
-                        <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-2.5 text-xs text-red-800">
-                          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-600" />
-                          <span>{agent3Error}</span>
-                        </div>
-                      )}
-                      {agent3Result ? (
-                        <>
-                          <p className="leading-relaxed text-[#18181B]">{agent3Result.summary}</p>
-                          {Array.isArray(agent3Result.sources_cited) &&
-                            agent3Result.sources_cited.length > 0 && (
-                              <div className="flex items-center gap-1 text-[10px] text-[#52525B]">
-                                <CheckCircle2 className="h-3 w-3 shrink-0 text-[#6D28D9]" />
-                                <span>{agent3Result.sources_cited.join(' · ')}</span>
-                              </div>
-                            )}
-                        </>
-                      ) : (
-                        <p className="text-[11px] text-[#52525B]">
-                          Presiona &quot;Consultar compatibilidad y montaje&quot; para validar el ajuste OEM y especificaciones técnicas de{' '}
-                          <span className="font-semibold text-[#09090B]">
-                            {selectedNodeMeta.name}
-                          </span>{' '}
-                          (<span className="font-mono-tech font-bold text-[#6D28D9]">{selectedNodeMeta.oemCode}</span>).
-                        </p>
-                      )}
-                    </div>
-                  </div>
+                  <Link
+                    to={`/comprador/catalogo?motorcycle_id=${activeBike.id || ''}&q=${encodeURIComponent(
+                      activeSelection.oemCode || ''
+                    )}`}
+                    className="ios-btn-secondary w-full py-2 text-xs"
+                  >
+                    Buscar en Catálogo OEM
+                  </Link>
                 )}
 
-                <div className="shrink-0 space-y-1.5 pt-1">
+                <div className="space-y-2 border-t border-[#E5E7EB] pt-2.5">
                   <button
                     type="button"
-                    onClick={handleConsultAgent3}
-                    disabled={agent3Loading}
+                    onClick={handleConsultCompatibility}
+                    disabled={assistantLoading}
                     className="ios-btn-primary w-full py-2 text-xs"
                   >
-                    {agent3Loading ? (
+                    {assistantLoading ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     ) : (
                       <Cpu className="h-3.5 w-3.5" />
                     )}
-                    {agent3Loading
-                      ? 'Consultando compatibilidad...'
-                      : 'Consultar compatibilidad y montaje'}
+                    {assistantLoading
+                      ? 'Verificando compatibilidad...'
+                      : 'Consultar Compatibilidad'}
                   </button>
 
-                  <Link
-                    to={
-                      matchedCatalogPart?.id
-                        ? `/comprador/piezas/${matchedCatalogPart.id}`
-                        : '/comprador/catalogo?q=Yamaha'
-                    }
+                  <button
+                    type="button"
+                    onClick={() => setTutorialsOpen(true)}
                     className="ios-btn-secondary w-full py-2 text-xs"
                   >
-                    <Box className="h-3.5 w-3.5 text-[#6D28D9]" />
-                    Comparar Precios en Costa Rica
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </Link>
+                    <Youtube className="h-3.5 w-3.5 text-red-600" />
+                    Ver Tutoriales de Instalación
+                  </button>
+
+                  {assistantError && (
+                    <div className="mt-2 flex items-start gap-1.5 rounded-xl border border-red-200 bg-red-50 p-2.5 text-[11px] text-red-800">
+                      <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-red-600" />
+                      <span>{assistantError}</span>
+                    </div>
+                  )}
+
+                  {assistantResult && (
+                    <div className="mt-2 space-y-1.5 rounded-xl border border-[#6D28D9]/25 bg-[#F3E8FF]/50 p-2.5 text-[11px]">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1 font-bold text-[#6D28D9]">
+                          <Sparkles className="h-3 w-3" />
+                          Asistente Técnico APEX
+                        </span>
+                        <span className="font-mono-tech text-[10px] text-[#52525B]">
+                          {assistantResult.latency_ms ?? 0}ms
+                        </span>
+                      </div>
+                      <p className="leading-relaxed text-[#18181B]">{assistantResult.summary}</p>
+                      {Array.isArray(assistantResult.sources_cited) &&
+                        assistantResult.sources_cited.length > 0 && (
+                          <div className="flex items-center gap-1 text-[10px] text-[#52525B]">
+                            <CheckCircle2 className="h-3 w-3 text-[#6D28D9]" />
+                            <span className="truncate">
+                              Fuentes: {assistantResult.sources_cited.join(' · ')}
+                            </span>
+                          </div>
+                        )}
+                    </div>
+                  )}
                 </div>
-              </div>
+              </>
             ) : (
-              <div className="flex flex-1 items-center justify-center p-4 text-center text-xs text-[#52525B]">
-                Haz clic en cualquier pieza del modelo 3D para inspeccionar su código OEM, material y torque.
+              <div className="py-10 text-center text-xs text-[#52525B]">
+                Selecciona una pieza del listado izquierdo o directamente en el visor para ver sus especificaciones OEM.
               </div>
             )}
-          </aside>
+          </div>
         </div>
-      )}
+      </div>
 
-      {/* Modal Apple: Cambiar Moto / Catálogo */}
-      <IosModal
-        open={catalogModalOpen}
-        onClose={() => setCatalogModalOpen(false)}
-        title="Cambiar Moto / Catálogo OEM"
-        subtitle="Modelo 3D CAD Activo Full HD y motocicletas en proceso de digitalización"
-        maxWidth="max-w-4xl"
-      >
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {/* Tarjeta Estrella Yamaha */}
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedVehicleId(starYamahaVehicle?.id || 'yamaha-star');
-              setCatalogModalOpen(false);
-            }}
-            className={`ios-card flex flex-col justify-between p-4 text-left transition sm:col-span-2 lg:col-span-3 ${
-              !selectedOtherVehicle
-                ? 'border-[#6D28D9] bg-[#F3E8FF]/35 ring-2 ring-[#9D00FF]/20'
-                : 'hover:border-[#6D28D9]/50'
-            }`}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-3.5">
-                <PartImage
-                  isMotorcycle
-                  brand="Yamaha"
-                  model={starYamahaVehicle?.model || 'YZ450F'}
-                  src={starYamahaVehicle?.image_url}
-                  showBrandBadge={false}
-                  className="h-20 w-32 shrink-0 rounded-xl border border-[#E5E7EB]"
-                />
-                <div>
-                  <span className="ios-pill bg-[#6D28D9] text-white">
-                    <Sparkles className="h-3 w-3" />
-                    Modelo 3D CAD Activo · Full HD
-                  </span>
-                  <h3 className="mt-2 text-lg font-bold text-[#09090B]">
-                    Yamaha YZ450F / {starYamahaVehicle?.model || 'YZ250F'}
-                  </h3>
-                  <p className="text-xs text-[#52525B]">
-                    {starYamahaVehicle
-                      ? `${starYamahaVehicle.year} · ${starYamahaVehicle.version} (${starYamahaVehicle.engine_cc}cc)`
-                      : '4T DOHC · Culata Invertida · Suspensión KYB'}
-                  </p>
-                </div>
-              </div>
-              <span className="ios-btn-primary py-1.5 px-3 text-xs">
-                Abrir Visor 3D
-                <ArrowRight className="h-3.5 w-3.5" />
-              </span>
-            </div>
-          </button>
-
-          {/* Otras Motos del Catálogo */}
-          {loadingVehicles ? (
-            [1, 2, 3].map((s) => <div key={s} className="ios-card h-28 animate-pulse p-4" />)
-          ) : (
-            otherVehicles.map((moto) => {
-              const isSelected = Number(selectedVehicleId) === Number(moto.id);
-              return (
-                <div
-                  key={moto.id}
-                  className={`ios-card flex flex-col justify-between p-0 overflow-hidden transition ${
-                    isSelected
-                      ? 'border-[#6D28D9] bg-[#F5F5F7]'
-                      : 'hover:border-[#6D28D9]/30'
-                  }`}
-                >
-                  <PartImage
-                    isMotorcycle
-                    brand={moto.brand}
-                    model={moto.model}
-                    src={moto.image_url}
-                    showBrandBadge={false}
-                    className="h-28 w-full shrink-0"
-                  />
-
-                  <div className="p-3.5 flex flex-1 flex-col justify-between">
-                    <div>
-                      <span className="inline-block rounded-full bg-[#F5F5F7] px-2 py-0.5 text-[10px] font-semibold text-[#52525B]">
-                        Digitalización 3D en curso
-                      </span>
-                      <h4 className="mt-1.5 text-sm font-bold text-[#09090B]">
-                        {moto.brand} {moto.model}
-                      </h4>
-                      <p className="font-mono-tech text-[11px] text-[#52525B]">
-                        {moto.year} · {moto.engine_cc}cc · {moto.category}
-                      </p>
-                    </div>
-
-                    <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#E5E7EB] pt-2">
-                      <Link
-                        to={`/comprador/catalogo?motorcycle_id=${moto.id}`}
-                        onClick={() => setCatalogModalOpen(false)}
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#6D28D9] hover:text-[#9D00FF]"
-                      >
-                        Repuestos OEM
-                        <ArrowRight className="h-3 w-3" />
-                      </Link>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedVehicleId(moto.id);
-                          setCatalogModalOpen(false);
-                        }}
-                        className="rounded-lg border border-[#E5E7EB] px-2 py-0.5 text-[11px] font-medium text-[#18181B] hover:bg-[#F5F5F7]"
-                      >
-                        Ver Ficha
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })
-          )}
-        </div>
-      </IosModal>
+      <YouTubeTutorialsModal
+        open={tutorialsOpen}
+        onClose={() => setTutorialsOpen(false)}
+        query={`${activeBike.brand} ${activeBike.model} ${activeSelection?.name || ''}`.trim()}
+        subtitle={`${activeBike.brand} ${activeBike.model} · ${activeSelection?.name || 'Mantenimiento OEM'}`}
+      />
     </div>
   );
 }

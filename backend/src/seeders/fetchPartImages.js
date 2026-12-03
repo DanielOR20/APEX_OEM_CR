@@ -49,7 +49,13 @@ const MOTO_ASSET_SPECS = [
     title: 'Husqvarna FE 350',
     subtitle: '4T Enduro Pro · WP XPLOR',
     accent: '#1E3A8A',
-    searchQueries: ['Husqvarna FE 350 motorcycle', 'Husqvarna enduro motocross'],
+    searchQueries: [
+      'Husqvarna FE',
+      'Husqvarna TE 300',
+      'Husqvarna enduro',
+      'Husqvarna motocross',
+      'Husqvarna motorcycle dirt',
+    ],
   },
   {
     slug: 'gasgas-ec300',
@@ -344,7 +350,7 @@ async function tryDownloadWikimediaPhoto(targetDir, slug, searchQueries = []) {
     try {
       const apiUrl = `${WIKIMEDIA_API}?action=query&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(
         query
-      )}&gsrlimit=4&prop=imageinfo&iiprop=url|mime|size&iiurlwidth=640&format=json`;
+      )}&gsrlimit=8&prop=imageinfo&iiprop=url|mime|size&iiurlwidth=640&format=json`;
       const metaRes = await fetchWithTimeout(apiUrl, 'application/json');
       if (!metaRes.ok) continue;
 

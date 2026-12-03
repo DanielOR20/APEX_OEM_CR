@@ -1,0 +1,132 @@
+{
+  "name": "APEX OEM CR · Bot Inteligente WhatsApp + n8n",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "apex-whatsapp-incoming",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "node-wa-webhook-in",
+      "name": "Webhook WhatsApp Entrante",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "wa-phone",
+              "name": "phone",
+              "value": "={{ $json.body.entry?.[0]?.changes?.[0]?.value?.messages?.[0]?.from || $json.body.phone || '50680002739' }}",
+              "type": "string"
+            },
+            {
+              "id": "wa-text",
+              "name": "message",
+              "value": "={{ $json.body.entry?.[0]?.changes?.[0]?.value?.messages?.[0]?.text?.body || $json.body.message || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "wa-sender",
+              "name": "sender_name",
+              "value": "={{ $json.body.entry?.[0]?.changes?.[0]?.value?.contacts?.[0]?.profile?.name || $json.body.sender_name || 'Cliente APEX CR' }}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "id": "node-wa-normalize",
+      "name": "Normalizar Payload Meta / n8n",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.APEX_API_URL || 'http://localhost:4000' }}/api/v1/integrations/whatsapp/webhook",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-n8n-secret",
+              "value": "={{ $env.N8N_WEBHOOK_SECRET }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ phone: $json.phone, sender_name: $json.sender_name, message: $json.message, channel: 'n8n_workflow' }) }}"
+      },
+      "id": "node-wa-apex-bot",
+      "name": "Consultar Catálogo OEM + BCCR",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.data) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "node-wa-respond",
+      "name": "Responder Webhook WhatsApp",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [920, 300]
+    }
+  ],
+  "connections": {
+    "Webhook WhatsApp Entrante": {
+      "main": [
+        [
+          {
+            "node": "Normalizar Payload Meta / n8n",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar Payload Meta / n8n": {
+      "main": [
+        [
+          {
+            "node": "Consultar Catálogo OEM + BCCR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar Catálogo OEM + BCCR": {
+      "main": [
+        [
+          {
+            "node": "Responder Webhook WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}

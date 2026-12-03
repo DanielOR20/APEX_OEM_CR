@@ -25,6 +25,13 @@ import {
 } from '../config/constants.js';
 
 export const operationsRepository = {
+  async findUserBasicById(userId, { transaction } = {}) {
+    return User.findByPk(userId, {
+      attributes: ['id', 'full_name', 'email', 'phone'],
+      transaction,
+    });
+  },
+
   // --- Talleres ---
   async findWorkshopByUserId(userId, { transaction } = {}) {
     return Workshop.findOne({

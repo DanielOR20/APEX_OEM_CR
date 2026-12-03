@@ -7,6 +7,7 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
+    "migrate": "node src/migrations/runMigrations.js",
     "seed": "node src/seeders/initialSeed.js",
     "seed:catalog": "node src/seeders/massiveOemCatalogSeeder.js",
     "seed:images": "node src/seeders/fetchPartImages.js",

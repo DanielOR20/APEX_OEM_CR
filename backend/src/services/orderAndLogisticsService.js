@@ -17,6 +17,8 @@ import { assertSafeEvidenceOrExternalUrl } from '../utils/ssrfGuard.js';
 import { catalogRepository } from '../repositories/catalogRepository.js';
 import { operationsRepository } from '../repositories/operationsRepository.js';
 import { auditRepository } from '../repositories/auditRepository.js';
+import { integrationRepository } from '../repositories/integrationRepository.js';
+import { gmailClient, renderOrderConfirmationHtml } from '../integrations/gmailClient.js';
 import { pricingService } from './pricingService.js';
 
 const createPartRequestSchema = z.object({
@@ -88,7 +90,9 @@ export function createOrderAndLogisticsService({
   operationsRepo = operationsRepository,
   catalogRepo = catalogRepository,
   auditRepo = auditRepository,
+  integrationRepo = integrationRepository,
   comparatorPricingService = pricingService,
+  emailClient = gmailClient,
   runInTransaction = defaultRunInTransaction,
 } = {}) {
   return {
@@ -148,7 +152,7 @@ export function createOrderAndLogisticsService({
         );
       }
 
-      return runInTransaction(async (transaction) => {
+      const orderResult = await runInTransaction(async (transaction) => {
         let resolvedPartId = data.oem_part_id ?? null;
         let resolvedBasePriceUsd = data.part_price_usd ?? null;
         let resolvedLocalCrcPrice;
@@ -319,8 +323,64 @@ export function createOrderAndLogisticsService({
           quantity: data.quantity,
           trackingEvents: [initialEvent],
           pricing_breakdown: pricing,
+          _mailContext: {
+            partName: lockedInventoryItem?.oemPart?.name || 'Repuesto OEM Verificado',
+            oemCode: lockedInventoryItem?.oemPart?.oem_code || 'OEM-CR',
+            workshopName: workshop.business_name,
+          },
         };
       });
+
+      const mailCtx = orderResult._mailContext || {};
+      delete orderResult._mailContext;
+
+      if (emailClient && typeof emailClient.sendEmail === 'function') {
+        try {
+          const buyer = operationsRepo.findUserBasicById
+            ? await operationsRepo.findUserBasicById(buyerId).catch(() => null)
+            : null;
+          const buyerEmail = buyer?.email || null;
+          if (buyerEmail) {
+            const html = renderOrderConfirmationHtml({
+              orderCode: orderResult.order_code,
+              buyerName: buyer?.full_name || 'Cliente APEX',
+              partName: mailCtx.partName,
+              oemCode: mailCtx.oemCode,
+              workshopName: mailCtx.workshopName,
+              acquisitionMode: orderResult.acquisition_mode,
+              totalUsd: orderResult.total_usd,
+              totalCrc: orderResult.total_crc,
+              exchangeRate: orderResult.exchange_rate_used,
+            });
+            const mailRes = await emailClient.sendEmail({
+              to: buyerEmail,
+              subject: `Confirmación de Orden ${orderResult.order_code} · APEX OEM CR`,
+              html,
+            });
+            if (integrationRepo && typeof integrationRepo.logExternalIntegration === 'function') {
+              await integrationRepo
+                .logExternalIntegration({
+                  actor_id: buyerId,
+                  actor_role: USER_ROLES.COMPRADOR,
+                  provider: 'GMAIL',
+                  status: mailRes?.ok ? 'exitoso' : 'error',
+                  latency_ms: mailRes?.latency_ms || 0,
+                  entity_id: String(orderResult.id || orderResult.order_code),
+                  summary: {
+                    order_code: orderResult.order_code,
+                    to: buyerEmail,
+                    simulated: Boolean(mailRes?.simulated),
+                  },
+                })
+                .catch(() => {});
+            }
+          }
+        } catch {
+          // Notificación Gmail no bloqueante: nunca revierte una orden confirmada
+        }
+      }
+
+      return orderResult;
     },
 
     async addTrackingMilestone(actorUser, rawOrderId, payload) {

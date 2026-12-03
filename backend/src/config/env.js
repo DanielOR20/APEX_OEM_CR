@@ -28,13 +28,15 @@ function parseCorsOrigins(rawValue) {
 export const env = Object.freeze({
   nodeEnv: process.env.NODE_ENV || 'development',
   port: parsePositiveInt(process.env.PORT, 4000),
-  corsOrigins: parseCorsOrigins(process.env.CORS_ORIGINS),
+  corsOrigins: parseCorsOrigins(process.env.CORS_ORIGIN || process.env.CORS_ORIGINS),
   db: Object.freeze({
     host: process.env.DB_HOST || 'localhost',
     port: parsePositiveInt(process.env.DB_PORT, 3306),
     name: process.env.DB_NAME || 'apex_oem_cr',
     user: process.env.DB_USER || 'root',
     password: process.env.DB_PASSWORD ?? '',
+    ssl: process.env.DB_SSL === 'true',
+    sslRejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED === 'true',
     sync: process.env.DB_SYNC === 'true',
     logging: process.env.DB_LOGGING === 'true',
   }),
@@ -55,6 +57,29 @@ export const env = Object.freeze({
     hacienda: Object.freeze({
       apiUrl: process.env.HACIENDA_API_URL || 'https://api.hacienda.go.cr/fe/ae',
       timeoutMs: parsePositiveInt(process.env.HACIENDA_TIMEOUT_MS, 6000),
+    }),
+    whatsapp: Object.freeze({
+      accessToken: process.env.WHATSAPP_ACCESS_TOKEN || '',
+      phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID || '',
+      verifyToken: process.env.WHATSAPP_VERIFY_TOKEN || 'apex_oem_cr_wa_verify_2026',
+      appSecret: process.env.WHATSAPP_APP_SECRET || '',
+      businessNumber: process.env.WHATSAPP_BUSINESS_NUMBER || '50680002739',
+      apiVersion: process.env.WHATSAPP_API_VERSION || 'v20.0',
+      timeoutMs: parsePositiveInt(process.env.WHATSAPP_TIMEOUT_MS, 6000),
+    }),
+    gmail: Object.freeze({
+      user: process.env.GMAIL_USER || '',
+      appPassword: process.env.GMAIL_APP_PASSWORD || '',
+      clientId: process.env.GMAIL_CLIENT_ID || '',
+      clientSecret: process.env.GMAIL_CLIENT_SECRET || '',
+      refreshToken: process.env.GMAIL_REFRESH_TOKEN || '',
+      accessToken: process.env.GMAIL_ACCESS_TOKEN || '',
+      fromName: process.env.GMAIL_FROM_NAME || 'APEX OEM CR',
+      timeoutMs: parsePositiveInt(process.env.GMAIL_TIMEOUT_MS, 8000),
+    }),
+    youtube: Object.freeze({
+      apiKey: process.env.YOUTUBE_API_KEY || '',
+      timeoutMs: parsePositiveInt(process.env.YOUTUBE_TIMEOUT_MS, 6000),
     }),
   }),
   ai: Object.freeze({

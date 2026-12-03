@@ -5,6 +5,14 @@ import { pricingService } from '../services/pricingService.js';
 import { integrationRepository } from '../repositories/integrationRepository.js';
 import { catalogRepository } from '../repositories/catalogRepository.js';
 import { nhtsaClient } from '../integrations/nhtsaClient.js';
+import {
+  gmailClient,
+  renderOrderConfirmationHtml,
+  renderPrivacyBackupHtml,
+  renderQuoteEmailHtml,
+} from '../integrations/gmailClient.js';
+import { youtubeClient } from '../integrations/youtubeClient.js';
+import { Order, User } from '../models/index.js';
 import { runDailyBccrSync } from '../jobs/bccrSyncJob.js';
 import { parseSchema } from '../middlewares/validateMiddleware.js';
 import { AppError } from '../middlewares/errorHandler.js';
@@ -162,6 +170,143 @@ export async function decodeVehicleVin(req, res, next) {
         displacement_cc: result.displacement_cc,
         vehicle_type: result.vehicle_type,
       },
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+const gmailSendSchema = z.object({
+  template_type: z
+    .enum(['order_confirmation', 'quote_summary', 'privacy_arco_backup'])
+    .default('order_confirmation'),
+  to: z.string().trim().email('Correo destino inválido.').optional(),
+  order_id: z.coerce.number().int().positive().optional(),
+  part_name: z.string().trim().max(180).optional(),
+  oem_code: z.string().trim().max(80).optional(),
+  workshop_name: z.string().trim().max(180).optional(),
+  total_usd: z.coerce.number().nonnegative().optional(),
+  total_crc: z.coerce.number().nonnegative().optional(),
+  request_id: z.union([z.string(), z.number()]).optional(),
+});
+
+export async function sendGmailConfirmation(req, res, next) {
+  try {
+    const data = parseSchema(gmailSendSchema, req.body);
+    let recipientEmail = data.to || null;
+    let buyerName = 'Cliente APEX';
+
+    if (!recipientEmail && req.user?.id) {
+      const userRecord = await User.findByPk(req.user.id, {
+        attributes: ['id', 'full_name', 'email'],
+      });
+      if (userRecord) {
+        recipientEmail = userRecord.email;
+        buyerName = userRecord.full_name;
+      }
+    }
+
+    if (!recipientEmail) {
+      throw new AppError(
+        'Debes indicar un correo electrónico destino o iniciar sesión con una cuenta válida.',
+        400,
+        'MISSING_EMAIL_RECIPIENT'
+      );
+    }
+
+    let subject = 'Comprobante Oficial APEX OEM CR';
+    let html = '';
+
+    if (data.template_type === 'order_confirmation') {
+      let orderData = null;
+      if (data.order_id) {
+        orderData = await Order.findByPk(data.order_id, {
+          attributes: [
+            'id',
+            'order_code',
+            'acquisition_mode',
+            'total_usd',
+            'total_crc',
+            'exchange_rate_used',
+          ],
+        });
+      }
+      const orderCode = orderData?.order_code || `APEX-${data.order_id || 'CONFIRM'}`;
+      subject = `Confirmación de Orden ${orderCode} · APEX OEM CR`;
+      html = renderOrderConfirmationHtml({
+        orderCode,
+        buyerName,
+        partName: data.part_name || 'Repuesto OEM Verificado',
+        oemCode: data.oem_code || 'OEM-CR',
+        workshopName: data.workshop_name || 'Taller Autorizado APEX CR',
+        acquisitionMode: orderData?.acquisition_mode || 'logistica_integral',
+        totalUsd: orderData?.total_usd ?? data.total_usd ?? 0,
+        totalCrc: orderData?.total_crc ?? data.total_crc ?? 0,
+        exchangeRate: orderData?.exchange_rate_used ?? 512.8,
+      });
+    } else if (data.template_type === 'quote_summary') {
+      const oemCode = data.oem_code || 'OEM-CR';
+      subject = `Cotización OEM ${oemCode} · APEX OEM CR`;
+      html = renderQuoteEmailHtml({
+        buyerName,
+        partName: data.part_name || 'Repuesto OEM Solicitado',
+        oemCode,
+        workshopName: data.workshop_name || 'Taller Autorizado CR',
+        totalUsd: data.total_usd ?? 0,
+        totalCrc: data.total_crc ?? 0,
+      });
+    } else {
+      subject = 'Respaldo de Privacidad Ley N.° 8968 · APEX OEM CR';
+      html = renderPrivacyBackupHtml({
+        fullName: buyerName,
+        email: recipientEmail,
+        requestId: data.request_id || `ARCO-${Date.now()}`,
+      });
+    }
+
+    const sendResult = await gmailClient.sendEmail({
+      to: recipientEmail,
+      subject,
+      html,
+    });
+
+    await integrationRepository
+      .logExternalIntegration({
+        actor_id: req.user?.id || null,
+        actor_role: req.user?.role || 'system',
+        provider: 'GMAIL',
+        status: sendResult.ok ? 'exitoso' : 'error',
+        latency_ms: sendResult.latency_ms || 0,
+        entity_id: recipientEmail,
+        summary: {
+          template_type: data.template_type,
+          provider_mode: sendResult.provider,
+          simulated: Boolean(sendResult.simulated),
+          subject,
+        },
+      })
+      .catch(() => {});
+
+    return res.status(200).json({
+      success: true,
+      data: sendResult,
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function getYoutubeTutorials(req, res, next) {
+  try {
+    const q = String(req.query?.q || 'Yamaha YZ450F maintenance').trim().slice(0, 120);
+    const maxResults = Number.parseInt(req.query?.maxResults ?? '6', 10);
+    const result = await youtubeClient.searchTutorials(q, {
+      maxResults: Number.isNaN(maxResults) ? 6 : maxResults,
+    });
+
+    return res.status(200).json({
+      success: true,
+      data: result,
     });
   } catch (error) {
     return next(error);

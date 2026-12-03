@@ -54,256 +54,215 @@ export function resolveBackendAssetUrl(rawUrl) {
  * Diccionario maestro Yamaha YZ450F (especificaciones reales OEM + mapeo espacial).
  */
 const YAMAHA_YZ450F_SPECS = [
-  // Motor y Cilindro
+  // Ruedas y Frenos (diferenciación exacta por diámetro/grosor: neumático vs aro vs disco)
   {
-    key: 'engine_block',
-    systemName: 'Motor y Cilindro',
-    category: 'Motor DOHC 4T',
-    name: 'Bloque Motor y Cárter Central',
-    oemCode: 'B2W-15100-00-00',
-    material: 'Aluminio Fundido a Presión A356-T6',
-    torqueNm: 'Pernos Cárter M6/M8 · 10 - 24 Nm',
-    functionDesc: 'Conjunto estructural inferior que aloja el cigüeñal, eje balanceador y tren de transmisión de 5 velocidades.',
-    preferredNodeKeys: ['Part1', 'Part7', 'Part8'],
+    key: 'front_wheel_tire',
+    systemName: 'Ruedas y Frenos',
+    category: 'Tren Delantero 21"',
+    name: 'Rueda Delantera 21" y Disco 270mm',
+    oemCode: 'B2W-25111-00-00',
+    material: 'Compuesto MX + Aro Aluminio DID',
+    torqueNm: 'Eje Delantero · 105 Nm',
+    functionDesc: 'Conjunto delantero de 21 pulgadas con neumático de competición off-road y alta tracción direccional.',
     spatialScore: (s) =>
-      (s.coreBias * 3.0) +
-      (s.isLowerCore ? 1.8 : 0) +
-      (s.isLargeMass ? 1.2 : 0) -
-      (s.isBluePlastic ? 3 : 0),
+      (s.ny < 0.38 && s.nz > 0.55 && s.isWheelShape ? 5.5 : -3.0) +
+      (s.sizeY > 0.65 ? 3.5 : s.sizeY > 0.45 ? 1.0 : -2.0),
   },
   {
-    key: 'cylinder_head',
-    systemName: 'Motor y Cilindro',
-    category: 'Culata Invertida',
-    name: 'Culata Invertida DOHC 4V',
-    oemCode: 'B2W-11101-00-00',
-    material: 'Aleación Aluminio Silicio Tratada',
-    torqueNm: 'Espárragos Culata · 35 Nm',
-    functionDesc: 'Cámara de combustión de admisión frontal invertida con 4 válvulas de titanio y doble árbol de levas.',
-    preferredNodeKeys: ['Part2', 'Part1_1'],
+    key: 'front_rim_hub',
+    systemName: 'Ruedas y Frenos',
+    category: 'Aro y Buje 21"',
+    name: 'Aro Delantero 21" DID y Radios',
+    oemCode: 'B2W-25117-00-00',
+    material: 'Aluminio 7050-T6 Anodizado + Acero',
+    torqueNm: 'Niples 4.5 Nm / Eje 105 Nm',
+    functionDesc: 'Aro Excel/DID de aluminio reforzado con 36 radios templados y buje delantero CNC.',
     spatialScore: (s) =>
-      (s.coreBias * 2.8) +
-      (s.vertCoord > -0.05 && s.vertCoord < 0.42 ? 1.8 : 0) +
-      (s.frontPos > -0.15 ? 0.6 : 0) -
-      (s.isBluePlastic ? 3 : 0),
+      (s.ny < 0.38 && s.nz > 0.55 && s.isWheelShape ? 5.2 : -3.0) +
+      (s.sizeY >= 0.45 && s.sizeY <= 0.65 ? 3.2 : -1.0),
   },
   {
-    key: 'cylinder_piston',
-    systemName: 'Motor y Cilindro',
-    category: 'Grupo Térmico',
-    name: 'Cilindro y Pistón Forjado',
-    oemCode: 'B2W-11311-00-00',
-    material: 'Aluminio con Recubrimiento Nikasil',
-    torqueNm: 'Base Cilindro M10 · 30 Nm',
-    functionDesc: 'Cilindro inclinado hacia atrás para centralización de masas con recubrimiento cerámico Nikasil y pistón forjado.',
-    preferredNodeKeys: ['Part3', 'Part4'],
+    key: 'front_brake_disc',
+    systemName: 'Ruedas y Frenos',
+    category: 'Freno Delantero',
+    name: 'Disco de Freno Delantero 270mm',
+    oemCode: 'B2W-2581T-00-00',
+    material: 'Acero Inoxidable Templado SUS420',
+    torqueNm: 'Pernos Disco M6 · 14 Nm',
+    functionDesc: 'Rotor delantero flotante sobredimensionado de 270 mm para disipación térmica y mordida progresiva.',
     spatialScore: (s) =>
-      (s.coreBias * 2.6) +
-      (s.vertCoord > -0.15 && s.vertCoord < 0.3 ? 1.5 : 0) +
-      (s.metalness > 0.3 ? 0.6 : 0),
+      (s.ny < 0.38 && s.nz > 0.55 && s.sizeY < 0.36 && s.sizeX < 0.04 ? 6.5 : -3.0),
   },
   {
-    key: 'clutch_cover',
-    systemName: 'Motor y Cilindro',
-    category: 'Embrague y Cárter',
-    name: 'Tapa de Embrague y Transmisión',
-    oemCode: 'B2W-15411-00-00',
-    material: 'Aleación de Magnesio Inyectado',
-    torqueNm: 'Pernos Tapa M6 · 10 Nm',
-    functionDesc: 'Cubierta ligera de magnesio que protege la campana de embrague hidráulico/mecánico y bomba de aceite.',
-    preferredNodeKeys: ['Part5', 'Part6'],
+    key: 'rear_wheel_tire',
+    systemName: 'Ruedas y Frenos',
+    category: 'Tren Trasero 19"',
+    name: 'Rueda Trasera 19" y Corona 49T',
+    oemCode: 'B2W-25311-00-00',
+    material: 'Compuesto MX + Aro 7050 + Corona Acero',
+    torqueNm: 'Eje Trasero · 125 Nm',
+    functionDesc: 'Conjunto trasero de 19 pulgadas de gran huella motriz para tracción máxima en aceleración.',
     spatialScore: (s) =>
-      (s.coreBias * 2.2) +
-      (s.latAbs > 0.12 ? 1.4 : 0) +
-      (s.vertCoord < 0.15 ? 1.0 : 0),
+      (s.ny < 0.38 && s.nz < 0.45 && s.isWheelShape ? 5.5 : -3.0) +
+      (s.sizeY > 0.62 ? 3.5 : s.sizeY > 0.45 ? 1.0 : -2.0),
   },
-
-  // Suspensión y Dirección
+  {
+    key: 'rear_rim_sprocket',
+    systemName: 'Ruedas y Frenos',
+    category: 'Aro y Transmisión Final',
+    name: 'Aro Trasero 19" y Corona 49T',
+    oemCode: 'B2W-25449-00-00',
+    material: 'Aluminio 7050-T6 + Acero C45',
+    torqueNm: 'Pernos Corona M8 · 42 Nm',
+    functionDesc: 'Aro trasero 19" de perfil ancho con maza amortiguada, radios y corona trasera 49 dientes.',
+    spatialScore: (s) =>
+      (s.ny < 0.38 && s.nz < 0.45 && s.isWheelShape ? 5.2 : -3.0) +
+      (s.sizeY >= 0.42 && s.sizeY <= 0.62 ? 3.2 : -1.0),
+  },
+  {
+    key: 'rear_brake',
+    systemName: 'Ruedas y Frenos',
+    category: 'Freno Trasero OEM',
+    name: 'Freno Trasero y Pedal',
+    oemCode: 'B2W-2582W-00-00',
+    material: 'Acero Inoxidable SUS420 + Aluminio',
+    torqueNm: 'Pernos Disco M6 · 14 Nm',
+    functionDesc: 'Disco trasero ranurado de 240 mm con pinza Nissin y varilla de accionamiento.',
+    spatialScore: (s) =>
+      (s.nz < 0.45 && s.ny < 0.38 && s.isWheelShape && s.sizeY < 0.34 ? 7.5 : -3.0) +
+      (s.sizeX < 0.02 ? 1.0 : 0),
+  },
+  // Puesto de control superior y frontales
+  {
+    key: 'handlebar',
+    systemName: 'Suspensión y Dirección',
+    category: 'Puesto de Control',
+    name: 'Manillar Renthal Fatbar y Tijas',
+    oemCode: 'B2W-26111-00-00',
+    material: 'Aluminio Cónico 7075-T6',
+    torqueNm: 'Torretas M8 · 22 Nm',
+    functionDesc: 'Manillar cónico de alta resistencia sin barra transversal con abrazaderas superiores.',
+    spatialScore: (s) =>
+      (s.ny > 0.74 && s.nz > 0.5 ? 4.2 : -3.0) +
+      (s.relX > 0.9 ? 3.5 : s.relX > 0.65 ? 1.5 : -1.0),
+  },
+  {
+    key: 'controls_levers',
+    systemName: 'Suspensión y Dirección',
+    category: 'Mandos y Maniguetas',
+    name: 'Maniguetas, Puños y Controles',
+    oemCode: 'B2W-26241-00-00',
+    material: 'Aluminio Forjado + Elastómero Grip',
+    torqueNm: 'Abrazaderas Mandos M6 · 9 Nm',
+    functionDesc: 'Puños ergonómicos Yamaha Racing, bomba de freno delantero Brembo/Nissin y leva de embrague.',
+    spatialScore: (s) =>
+      (s.ny > 0.74 && s.nz > 0.5 ? 4.0 : -3.0) +
+      (s.relX >= 0.7 && s.relX <= 0.9 ? 3.0 : -0.5),
+  },
+  {
+    key: 'upper_clamp_mount',
+    systemName: 'Suspensión y Dirección',
+    category: 'Tija Superior CNC',
+    name: 'Tija Superior CNC y Amortiguador Monoshock KYB',
+    oemCode: 'B2W-22210-00-00',
+    material: 'Aluminio Billet Mecanizado',
+    torqueNm: 'Tuerca Vástago · 145 Nm',
+    functionDesc: 'Abrazadera superior triple clamp CNC y anclaje de dirección y suspensión KYB.',
+    spatialScore: (s) =>
+      (s.ny > 0.74 && s.nz >= 0.5 && s.nz <= 0.65 && s.relX < 0.3 ? 6.2 : -2.5),
+  },
+  {
+    key: 'front_fender',
+    systemName: 'Chasis, Escape y Carrocería',
+    category: 'Carrocería Racing',
+    name: 'Guardabarros Delantero YZ',
+    oemCode: 'B2W-21511-00-00',
+    material: 'Polipropileno Flex Racing Blue',
+    torqueNm: 'Pernos M6 · 7 Nm',
+    functionDesc: 'Portanúmeros frontal y guardabarros aerodinámico para protección contra barro e impactos.',
+    spatialScore: (s) =>
+      (s.nz > 0.65 && s.ny > 0.5 ? 6.4 : -2.5) +
+      (s.relY > 0.15 && s.relX < 0.45 ? 1.5 : 0),
+  },
   {
     key: 'front_fork',
     systemName: 'Suspensión y Dirección',
     category: 'Horquilla KYB SSS',
-    name: 'Horquilla Delantera Invertida KYB',
+    name: 'Horquilla Delantera Invertida KYB 48mm',
     oemCode: 'B2W-23102-00-00',
     material: 'Aluminio Anodizado + Barra Cromada',
     torqueNm: 'Tija Sup. 17 Nm / Inf. 12 Nm',
-    functionDesc: 'Suspensión invertida KYB Speed-Sensitive System de 48 mm con cartucho hidráulico cerrado.',
-    preferredNodeKeys: ['Part4', 'Part9'],
+    functionDesc: 'Suspensión delantera invertida KYB Speed-Sensitive System de 48 mm con cartucho cerrado.',
     spatialScore: (s) =>
-      (s.frontPos > 0.18 ? 2.6 : -1.5) +
-      (s.tallSpan ? 1.8 : 0) +
-      (s.vertCoord > -0.25 && s.vertCoord < 0.5 ? 1.1 : 0) -
-      (s.isDarkRubber ? 2.5 : 0),
+      (s.nz > 0.55 && s.ny >= 0.36 && s.ny <= 0.76 && !s.isWheelShape ? 5.2 : -2.5) +
+      (s.relY > 0.5 ? 2.0 : 0),
   },
+  // Zona posterior: Escape, Basculante, Cadena y Colín
   {
-    key: 'rear_shock',
-    systemName: 'Suspensión y Dirección',
-    category: 'Monoshock KYB',
-    name: 'Amortiguador Trasero Monoshock KYB',
-    oemCode: 'B2W-22210-00-00',
-    material: 'Aluminio Piggyback + Resorte Acero',
-    torqueNm: 'Pernos Anclaje M10 · 44 Nm',
-    functionDesc: 'Amortiguador trasero presurizado con depósito piggyback y ajuste de compresión alta/baja velocidad.',
-    preferredNodeKeys: ['Part8', 'Part10'],
+    key: 'titanium_exhaust',
+    systemName: 'Chasis, Escape y Carrocería',
+    category: 'Escape Racing',
+    name: 'Sistema de Escape y Silenciador Titanio',
+    oemCode: 'B2W-14610-00-00',
+    material: 'Titanio Grado 5 + Fibra Cerámica',
+    torqueNm: 'Brida 12 Nm / Soporte 22 Nm',
+    functionDesc: 'Colector envolvente y silenciador corto de titanio con centralización de masa trasera.',
     spatialScore: (s) =>
-      (s.frontPos > -0.45 && s.frontPos < 0.05 ? 2.0 : -0.5) +
-      (s.vertCoord > -0.2 && s.vertCoord < 0.35 ? 1.4 : 0) +
-      (s.latAbs < 0.25 ? 0.9 : 0),
+      (s.isExhaustShape && s.nz < 0.62 && s.ny > 0.4 ? 5.8 : -2.0) +
+      (s.relY > 0.15 && s.relY < 0.45 ? 1.5 : 0),
   },
   {
     key: 'swingarm',
     systemName: 'Suspensión y Dirección',
     category: 'Basculante OEM',
-    name: 'Basculante Trasero de Aluminio',
+    name: 'Basculante de Aluminio y Bieletas',
     oemCode: 'B2W-22110-00-00',
     material: 'Aluminio Extruido y Forjado 7003',
     torqueNm: 'Eje Pivote Principal · 85 Nm',
-    functionDesc: 'Basculante bilateral calibrado en rigidez torsional para máxima tracción y estabilidad en saltos.',
-    preferredNodeKeys: ['Part7', 'Part11'],
+    functionDesc: 'Brazo oscilante trasero de aluminio con sistema progresivo de bieletas para máxima tracción.',
     spatialScore: (s) =>
-      (s.frontPos < -0.15 ? 2.4 : -1.2) +
-      (s.vertCoord < 0.05 && s.vertCoord > -0.55 ? 1.6 : 0) -
-      (s.isDarkRubber ? 2.5 : 0),
+      (s.nz >= 0.18 && s.nz <= 0.46 && s.ny >= 0.2 && s.ny <= 0.42 && !s.isWheelShape ? 5.5 : -3.0) +
+      (s.sizeX >= 0.02 ? 1.0 : 0),
   },
   {
-    key: 'handlebar',
+    key: 'rear_drivetrain',
     systemName: 'Suspensión y Dirección',
-    category: 'Puesto de Control',
-    name: 'Manillar Fatbar 28.6mm y Tijas',
-    oemCode: 'B2W-26111-00-00',
-    material: 'Aluminio Cónico 7075-T6',
-    torqueNm: 'Torretas M8 · 22 Nm',
-    functionDesc: 'Conjunto superior de dirección con tijas forjadas y manillar cónico de 28.6 mm sin barra transversal.',
-    preferredNodeKeys: ['Part6', 'Part12'],
-    spatialScore: (s) =>
-      (s.vertCoord > 0.32 ? 2.5 : -2.0) +
-      (s.frontPos > 0.0 ? 1.8 : -0.8) +
-      (s.wideSpan ? 1.2 : 0),
-  },
-
-  // Ruedas y Frenos
-  {
-    key: 'front_wheel',
-    systemName: 'Ruedas y Frenos',
-    category: 'Tren Delantero 21"',
-    name: 'Rueda Delantera 21" y Disco 270mm',
-    oemCode: 'B2W-25111-00-00',
-    material: 'Aro Aluminio DID + Acero SUS420',
-    torqueNm: 'Eje 105 Nm / Disco 14 Nm',
-    functionDesc: 'Rueda delantera 21 pulgadas con buje mecanizado, neumático MX y rotor flotante sobredimensionado de 270 mm.',
-    preferredNodeKeys: ['Part2', 'Part12_1'],
-    spatialScore: (s) =>
-      (s.frontPos > 0.35 ? 3.2 : -3.0) +
-      (s.vertCoord < -0.05 ? 1.8 : -1.2) +
-      (s.isDarkRubber ? 1.5 : 0),
-  },
-  {
-    key: 'rear_wheel',
-    systemName: 'Ruedas y Frenos',
-    category: 'Tren Trasero 19"',
-    name: 'Rueda Trasera 19" y Corona',
-    oemCode: 'B2W-25311-00-00',
-    material: 'Aro Aluminio 7050 + Acero Templado',
-    torqueNm: 'Eje 125 Nm / Corona 42 Nm',
-    functionDesc: 'Rueda trasera de 19 pulgadas armada con maza reforzada, corona anodizada y disco trasero de 240 mm.',
-    preferredNodeKeys: ['Part3', 'Part13_1'],
-    spatialScore: (s) =>
-      (s.frontPos < -0.35 ? 3.2 : -3.0) +
-      (s.vertCoord < -0.05 ? 1.8 : -1.2) +
-      (s.isDarkRubber ? 1.5 : 0),
-  },
-
-  // Chasis, Escape y Carrocería
-  {
-    key: 'perimeter_frame',
-    systemName: 'Chasis, Escape y Carrocería',
-    category: 'Bastidor Bilateral',
-    name: 'Chasis Perimetral Bilateral',
-    oemCode: 'B2W-21110-00-00',
-    material: 'Aluminio Hidroformado y Forjado',
-    torqueNm: 'Pernos Anclaje Motor · 45 Nm',
-    functionDesc: 'Bastidor bilateral Yamaha de aluminio diseñado para absorción lateral controlada y respuesta ágil en curva.',
-    preferredNodeKeys: ['Part1', 'Part10'],
-    spatialScore: (s) =>
-      (s.coreBias * 2.0) +
-      (s.isLargeMass ? 1.8 : 0) +
-      (s.metalness > 0.4 ? 1.0 : 0) +
-      (s.vertCoord > -0.15 && s.vertCoord < 0.45 ? 1.0 : 0),
-  },
-  {
-    key: 'subframe',
-    systemName: 'Chasis, Escape y Carrocería',
-    category: 'Subestructura',
-    name: 'Subchasis Trasero',
+    category: 'Transmisión y Basculante',
+    name: 'Subchasis Trasero de Aluminio y Cadena',
     oemCode: 'B2W-21190-00-00',
-    material: 'Aleación Aluminio Tubular Ligero',
-    torqueNm: 'Anclajes Subchasis M8 · 28 Nm',
-    functionDesc: 'Subestructura trasera desmontable de aluminio que soporta el asiento, guardabarros y silenciador.',
-    preferredNodeKeys: ['Part9', 'Part11'],
+    material: 'Acero O-Ring 520 + Aluminio',
+    torqueNm: 'Tensores Eje · 125 Nm',
+    functionDesc: 'Conjunto trasero de transmisión secundaria con guía de cadena y anclaje de basculante.',
     spatialScore: (s) =>
-      (s.frontPos < -0.1 ? 2.3 : -1.5) +
-      (s.vertCoord > 0.0 ? 1.6 : -1.0) -
-      (s.isBluePlastic ? 0.5 : 0),
+      (s.nz >= 0.18 && s.nz <= 0.46 && s.ny >= 0.2 && s.ny <= 0.42 && !s.isWheelShape && s.sizeZ > s.sizeY * 1.5 ? 6.2 : -3.0) +
+      (s.sizeX < 0.02 ? 1.5 : 0),
+  },
+  // Núcleo central: Chasis Perimetral / Carrocería / Bloque Motor DOHC
+  {
+    key: 'engine_block',
+    systemName: 'Motor y Cilindro',
+    category: 'Motor DOHC 4T',
+    name: 'Bloque Motor, Culata Invertida DOHC y Embrague',
+    oemCode: 'B2W-15100-00-00',
+    material: 'Aluminio A356-T6 + Culata Titanio',
+    torqueNm: 'Pernos Cárter M6/M8 · 10 - 24 Nm',
+    functionDesc: 'Bloque motriz 450cc de culata invertida DOHC, cilindro Nikasil, embrague y caja de 5 velocidades.',
+    spatialScore: (s) =>
+      (s.nz >= 0.38 && s.nz <= 0.64 && s.ny >= 0.24 && s.ny <= 0.64 && s.isLargeMass ? 4.8 : -2.0) +
+      (s.relX > 0.7 ? 1.8 : 0),
   },
   {
-    key: 'titanium_exhaust',
+    key: 'perimeter_frame_body',
     systemName: 'Chasis, Escape y Carrocería',
-    category: 'Escape Racing',
-    name: 'Sistema de Escape Titanio',
-    oemCode: 'B2W-14610-00-00',
-    material: 'Titanio Grado 5 + Fibra Cerámica',
-    torqueNm: 'Brida 12 Nm / Soporte 22 Nm',
-    functionDesc: 'Línea envolvente de escape y silenciador corto centrado en masa para optimizar torque en medio régimen.',
-    preferredNodeKeys: ['Part11', 'Part12'],
+    category: 'Chasis y Carrocería EFI',
+    name: 'Chasis Perimetral, Tanque EFI, Radiadores y Asiento',
+    oemCode: 'B2W-21110-00-00',
+    material: 'Aluminio Bilateral + Polipropileno',
+    torqueNm: 'Anclajes Motor 45 Nm / Asiento 12 Nm',
+    functionDesc: 'Bastidor bilateral de aluminio con depósito central EFI, radiadores dobles, asiento racing y colín trasero.',
     spatialScore: (s) =>
-      (s.frontPos < -0.05 ? 2.0 : -0.8) +
-      (s.vertCoord > -0.1 && s.vertCoord < 0.4 ? 1.2 : 0) +
-      (s.metalness > 0.4 ? 1.4 : 0),
-  },
-  {
-    key: 'radiators',
-    systemName: 'Chasis, Escape y Carrocería',
-    category: 'Refrigeración',
-    name: 'Radiadores Dobles de Aluminio',
-    oemCode: 'B2W-12461-00-00',
-    material: 'Núcleo Aluminio Soldado High-Flow',
-    torqueNm: 'Pernos Montaje M6 · 8 Nm',
-    functionDesc: 'Par de radiadores laterales inclinados de alta capacidad térmica con tapa presurizada de 1.8 bar.',
-    preferredNodeKeys: ['Part13', 'Part1_1'],
-    spatialScore: (s) =>
-      (s.frontPos > -0.05 && s.frontPos < 0.4 ? 2.2 : -0.8) +
-      (s.vertCoord > 0.0 && s.vertCoord < 0.45 ? 1.3 : 0) +
-      (s.latAbs > 0.12 ? 1.1 : 0),
-  },
-  {
-    key: 'fuel_tank',
-    systemName: 'Chasis, Escape y Carrocería',
-    category: 'Alimentación EFI',
-    name: 'Tanque de Combustible EFI',
-    oemCode: 'B2W-24110-00-00',
-    material: 'Polietileno Reticulado Alta Densidad',
-    torqueNm: 'Tapa Bomba EFI · 6 Nm',
-    functionDesc: 'Depósito ligero posicionado bajo el asiento para centrar el peso del combustible y alojar la bomba EFI.',
-    preferredNodeKeys: ['Part12_1', 'Part13'],
-    spatialScore: (s) =>
-      (s.vertCoord > 0.1 ? 1.8 : -1.0) +
-      (Math.abs(s.frontPos) < 0.35 ? 1.6 : 0) +
-      (s.latAbs < 0.3 ? 1.0 : 0),
-  },
-  {
-    key: 'plastics_seat',
-    systemName: 'Chasis, Escape y Carrocería',
-    category: 'Carrocería Racing',
-    name: 'Kit de Plásticos y Asiento Racing',
-    oemCode: 'B2W-21511-00-00',
-    material: 'Polipropileno Flex Racing Blue',
-    torqueNm: 'Fijación Rápida M6 · 7 Nm',
-    functionDesc: 'Conjunto ergonómico Yamaha Racing Blue: tapas laterales, shrouds de radiador, guardabarros y asiento antideslizante.',
-    preferredNodeKeys: ['Part13_1', 'Part12'],
-    spatialScore: (s) =>
-      (s.isBluePlastic ? 3.5 : 0) +
-      (s.vertCoord > 0.05 ? 1.6 : -0.5) +
-      (s.isLargeMass ? 1.0 : 0),
+      (s.isLargeMass && s.relZ > 0.7 && s.nz >= 0.38 && s.nz <= 0.64 ? 4.6 : -2.0) +
+      (s.relX <= 0.6 ? 1.5 : 0),
   },
 ];
 
@@ -312,92 +271,66 @@ function computeMeshSpatialProfile({
   normCentroid,
   meshSize,
   refSize,
-  longAxis,
-  frontSign,
   origMaterial,
 }) {
-  const { x: nx, y: ny, z: nz } = normCentroid;
-  const rawLong = longAxis === 'z' ? nz : nx;
-  const rawLat = longAxis === 'z' ? nx : nz;
-  const frontPos = rawLong * frontSign;
-  const latAbs = Math.abs(rawLat);
-  const vertCoord = ny;
+  const { nx, ny, nz } = normCentroid;
+  const sizeX = meshSize.x;
+  const sizeY = meshSize.y;
+  const sizeZ = meshSize.z;
+
+  const relX = sizeX / Math.max(refSize.x, 0.001);
+  const relY = sizeY / Math.max(refSize.y, 0.001);
+  const relZ = sizeZ / Math.max(refSize.z, 0.001);
 
   const metalness = Number(origMaterial?.metalness ?? 0.35);
-  const roughness = Number(origMaterial?.roughness ?? 0.5);
-  const colorObj = origMaterial?.color;
-  const lum = colorObj ? colorObj.r * 0.299 + colorObj.g * 0.587 + colorObj.b * 0.114 : 0.5;
-  const isBluePlastic = Boolean(
-    colorObj && colorObj.b > 0.32 && colorObj.b > colorObj.r * 1.3 && metalness < 0.45
-  );
-  const isDarkRubber = lum < 0.22 && roughness > 0.5;
-
-  const sizeX = meshSize.x / Math.max(refSize.x, 0.001);
-  const sizeY = meshSize.y / Math.max(refSize.y, 0.001);
-  const sizeZ = meshSize.z / Math.max(refSize.z, 0.001);
-  const latSize = longAxis === 'z' ? sizeX : sizeZ;
+  const maxYZ = Math.max(sizeY, sizeZ, 0.001);
+  const isWheelShape =
+    Math.abs(sizeY - sizeZ) < maxYZ * 0.25 && sizeX < maxYZ * 0.45 && maxYZ > 0.15;
+  const isExhaustShape = sizeZ > sizeY * 1.3 && !isWheelShape;
+  const isLargeMass = Math.max(relX, relY, relZ) > 0.45;
 
   return {
     nodeName,
-    frontPos,
-    vertCoord,
-    latAbs,
-    coreBias: Math.max(0, 1 - (Math.abs(frontPos) * 1.4 + latAbs * 0.8)),
-    isLowerCore: Math.abs(frontPos) < 0.32 && vertCoord < 0.08 && vertCoord > -0.5,
-    isLargeMass: Math.max(sizeX, sizeY, sizeZ) > 0.35,
-    tallSpan: sizeY > 0.32,
-    wideSpan: latSize > 0.38,
-    isBluePlastic,
-    isDarkRubber,
+    nx,
+    ny,
+    nz,
+    sizeX,
+    sizeY,
+    sizeZ,
+    relX,
+    relY,
+    relZ,
+    isWheelShape,
+    isExhaustShape,
+    isLargeMass,
     metalness,
   };
 }
 
 /**
- * Asigna a cada malla real del .glb su especificación oficial Yamaha YZ450F usando Box3.getCenter()
- * y el diccionario maestro, garantizando que nunca aparezcan identificadores PartX ni _Mat en la UI.
+ * Asigna a cada malla real del .glb su especificación física Yamaha YZ450F usando
+ * Box3 global normalizado (nx, ny, nz en [0, 1]) y proporciones geométricas 1-a-1.
  */
 function resolveYamahaGlbCatalogAssignments(meshRecords, refSize) {
   if (!Array.isArray(meshRecords) || meshRecords.length === 0) return new Map();
-
-  // Eje longitudinal (delante-atrás) y polaridad frontal mediante la elevación superior (manillar vs cola)
-  const longAxis = refSize.z >= refSize.x ? 'z' : 'x';
-  let posTallWeight = 0;
-  let negTallWeight = 0;
-
-  for (const rec of meshRecords) {
-    const longCoord = longAxis === 'z' ? rec.normCentroid.z : rec.normCentroid.x;
-    if (rec.normCentroid.y > 0.2) {
-      if (longCoord >= 0) posTallWeight += rec.normCentroid.y * (Math.abs(longCoord) + 0.2);
-      else negTallWeight += rec.normCentroid.y * (Math.abs(longCoord) + 0.2);
-    }
-  }
-  const frontSign = posTallWeight >= negTallWeight ? 1 : -1;
 
   const profiles = meshRecords.map((rec) =>
     computeMeshSpatialProfile({
       nodeName: rec.id,
       normCentroid: rec.normCentroid,
-      meshSize: rec.meshSize,
+      meshSize: rec.worldSize,
       refSize,
-      longAxis,
-      frontSign,
       origMaterial: rec.origMaterial,
     })
   );
 
-  // Matriz de afinidad espacial (malla x especificación Yamaha) para asignación óptima 1-a-1
+  // Emparejamiento óptimo 1-a-1 sin duplicados entre mallas visibles y especificaciones OEM
   const pairs = [];
   for (let mIdx = 0; mIdx < meshRecords.length; mIdx += 1) {
     const profile = profiles[mIdx];
-    const nodeKey = meshRecords[mIdx].id;
     for (let sIdx = 0; sIdx < YAMAHA_YZ450F_SPECS.length; sIdx += 1) {
       const spec = YAMAHA_YZ450F_SPECS[sIdx];
-      let score = spec.spatialScore(profile);
-      if (spec.preferredNodeKeys.some((k) => k.toLowerCase() === nodeKey.toLowerCase())) {
-        score += 0.65;
-      }
-      pairs.push({ mIdx, sIdx, score });
+      pairs.push({ mIdx, sIdx, score: spec.spatialScore(profile) });
     }
   }
 
@@ -412,13 +345,14 @@ function resolveYamahaGlbCatalogAssignments(meshRecords, refSize) {
     usedSpecs.add(candidate.sIdx);
   }
 
-  // Fallback limpio para cualquier malla adicional más allá de las 16 principales
+  const usedNames = new Set();
   const result = new Map();
   for (let mIdx = 0; mIdx < meshRecords.length; mIdx += 1) {
     const profile = profiles[mIdx];
     const matched = assignedByMeshIdx.get(mIdx);
 
-    if (matched) {
+    if (matched && !usedNames.has(matched.name)) {
+      usedNames.add(matched.name);
       result.set(meshRecords[mIdx].uuid, {
         systemName: matched.systemName,
         category: matched.category,
@@ -432,14 +366,16 @@ function resolveYamahaGlbCatalogAssignments(meshRecords, refSize) {
     }
 
     const fallbackSpec =
-      profile.frontPos > 0.25
-        ? YAMAHA_YZ450F_SPECS.find((s) => s.key === 'front_fork')
-        : profile.frontPos < -0.25
-        ? YAMAHA_YZ450F_SPECS.find((s) => s.key === 'subframe')
-        : profile.isLowerCore
-        ? YAMAHA_YZ450F_SPECS.find((s) => s.key === 'engine_block')
-        : YAMAHA_YZ450F_SPECS.find((s) => s.key === 'perimeter_frame');
+      profile.ny < 0.38 && profile.nz > 0.55
+        ? YAMAHA_YZ450F_SPECS[0]
+        : profile.ny < 0.38 && profile.nz < 0.45
+        ? YAMAHA_YZ450F_SPECS[1]
+        : profile.nz > 0.56
+        ? YAMAHA_YZ450F_SPECS[3]
+        : YAMAHA_YZ450F_SPECS[12];
 
+    const uniqueName = `${fallbackSpec.name} · Módulo ${mIdx + 1}`;
+    usedNames.add(uniqueName);
     result.set(meshRecords[mIdx].uuid, {
       systemName: fallbackSpec.systemName,
       category: 'Componente Auxiliar OEM',
@@ -447,7 +383,7 @@ function resolveYamahaGlbCatalogAssignments(meshRecords, refSize) {
       material: fallbackSpec.material,
       torqueNm: fallbackSpec.torqueNm,
       functionDesc: fallbackSpec.functionDesc,
-      meshLabel: `${fallbackSpec.name} · Complemento`,
+      meshLabel: uniqueName,
     });
   }
 
@@ -563,6 +499,7 @@ function ExternalGlbAssembly({
 
     const bikeNode = clone.getObjectByName('Yamaha_YZ_450F');
     const refBox = new THREE.Box3().setFromObject(bikeNode || clone);
+    const refMin = refBox.min.clone();
     const refCenter = refBox.getCenter(new THREE.Vector3());
     const refSize = refBox.getSize(new THREE.Vector3());
     const maxDim = Math.max(refSize.x, refSize.y, refSize.z, 0.001);
@@ -594,13 +531,13 @@ function ExternalGlbAssembly({
 
       const meshBox = new THREE.Box3().setFromObject(child);
       const meshWorldCenter = meshBox.getCenter(new THREE.Vector3());
-      const meshSize = meshBox.getSize(new THREE.Vector3()).multiplyScalar(scale);
+      const worldSize = meshBox.getSize(new THREE.Vector3());
 
       const relVec = meshWorldCenter.clone().sub(refCenter);
       const normCentroid = {
-        x: relVec.x / Math.max(refSize.x * 0.5, 0.001),
-        y: relVec.y / Math.max(refSize.y * 0.5, 0.001),
-        z: relVec.z / Math.max(refSize.z * 0.5, 0.001),
+        nx: THREE.MathUtils.clamp((meshWorldCenter.x - refMin.x) / Math.max(refSize.x, 0.001), 0, 1),
+        ny: THREE.MathUtils.clamp((meshWorldCenter.y - refMin.y) / Math.max(refSize.y, 0.001), 0, 1),
+        nz: THREE.MathUtils.clamp((meshWorldCenter.z - refMin.z) / Math.max(refSize.z, 0.001), 0, 1),
       };
 
       const radialDir = relVec.clone();
@@ -635,7 +572,7 @@ function ExternalGlbAssembly({
         uuid: child.uuid,
         ancestorPath,
         normCentroid,
-        meshSize,
+        worldSize,
         localRadialStep,
         radialDir,
         sceneFocusPos,
@@ -700,7 +637,7 @@ function ExternalGlbAssembly({
     }
   }, [detectedNodesList, onMeshesExtracted, onSceneReady]);
 
-  // Aplica los 4 modos CAD con resaltado morado sutil (emissiveIntensity: 0.22)
+  // Aplica los 4 modos visuales de estudio con resaltado morado sutil (emissiveIntensity: 0.22)
   useEffect(() => {
     const modeMaterialsToDispose = [];
 
@@ -924,7 +861,7 @@ export function OemAssemblyViewer3D({
   };
   const [hudMetrics, setHudMetrics] = useState({ distance: 6.8, explodePct: 0, level: 1 });
 
-  // Agente 03 Contextual 3D
+  // Asistente Contextual Técnico 3D
   const [agentLoading, setAgentLoading] = useState(false);
   const [agentError, setAgentError] = useState('');
   const [agentResult, setAgentResult] = useState(null);
@@ -1134,7 +1071,7 @@ export function OemAssemblyViewer3D({
             </div>
           </div>
 
-          {/* 4 Modos CAD + Reset */}
+          {/* 4 Modos de Visualización + Reset */}
           <div className="flex flex-wrap items-center gap-1.5">
             {RENDER_MODES.map((mode) => {
               const Icon = mode.icon;
@@ -1321,7 +1258,7 @@ export function OemAssemblyViewer3D({
             )}
           </div>
 
-          {/* Barra inferior Auto-Despiece God's Eye + Control Manual */}
+          {/* Barra inferior Auto-Despiece por Zoom + Control Manual */}
           <div className="shrink-0 border-t border-[#E5E7EB] bg-[#FFFFFF] px-4 py-2 space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
