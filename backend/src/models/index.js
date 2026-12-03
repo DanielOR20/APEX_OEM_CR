@@ -1,0 +1,179 @@
+import { sequelize } from '../config/database.js';
+import { User } from './User.js';
+import { LegalPolicy } from './LegalPolicy.js';
+import { UserConsent } from './UserConsent.js';
+import { DataDeletionRequest } from './DataDeletionRequest.js';
+import { Workshop } from './Workshop.js';
+import { MotorcycleCatalog } from './MotorcycleCatalog.js';
+import { UserGarage } from './UserGarage.js';
+import { Model3DAsset } from './Model3DAsset.js';
+import { OemPart } from './OemPart.js';
+import { WorkshopInventory } from './WorkshopInventory.js';
+import { PartRequest } from './PartRequest.js';
+import { WorkshopQuote } from './WorkshopQuote.js';
+import { Order } from './Order.js';
+import { OrderTrackingEvent } from './OrderTrackingEvent.js';
+import { WarrantyClaim } from './WarrantyClaim.js';
+import { ExchangeRateLog } from './ExchangeRateLog.js';
+import { AiExecutionLog } from './AiExecutionLog.js';
+import { AuditLog } from './AuditLog.js';
+import { WishlistAlert } from './WishlistAlert.js';
+import { MaintenanceKit } from './MaintenanceKit.js';
+import { RevokedToken } from './RevokedToken.js';
+import { PasswordResetToken } from './PasswordResetToken.js';
+
+// --- Privacidad, Consentimientos, Sesiones y Derechos ARCO ---
+User.hasMany(UserConsent, { foreignKey: 'user_id', as: 'consents', onDelete: 'CASCADE' });
+UserConsent.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
+
+LegalPolicy.hasMany(UserConsent, { foreignKey: 'policy_id', as: 'consents', onDelete: 'RESTRICT' });
+UserConsent.belongsTo(LegalPolicy, { foreignKey: 'policy_id', as: 'policy' });
+
+User.hasMany(DataDeletionRequest, { foreignKey: 'user_id', as: 'deletionRequests', onDelete: 'CASCADE' });
+DataDeletionRequest.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
+
+User.hasMany(DataDeletionRequest, { foreignKey: 'processed_by', as: 'processedDeletionRequests', onDelete: 'SET NULL' });
+DataDeletionRequest.belongsTo(User, { foreignKey: 'processed_by', as: 'processor' });
+
+User.hasMany(RevokedToken, { foreignKey: 'user_id', as: 'revokedTokens', onDelete: 'CASCADE' });
+RevokedToken.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
+
+User.hasMany(PasswordResetToken, { foreignKey: 'user_id', as: 'passwordResetTokens', onDelete: 'CASCADE' });
+PasswordResetToken.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
+
+// --- Talleres Colaboradores ---
+User.hasOne(Workshop, { foreignKey: 'user_id', as: 'workshop', onDelete: 'CASCADE' });
+Workshop.belongsTo(User, { foreignKey: 'user_id', as: 'owner' });
+
+// --- Catálogo de Motocicletas, Garaje, Kits y Modelos 3D ---
+User.hasMany(UserGarage, { foreignKey: 'user_id', as: 'garageVehicles', onDelete: 'CASCADE' });
+UserGarage.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
+
+MotorcycleCatalog.hasMany(UserGarage, { foreignKey: 'motorcycle_id', as: 'garageEntries', onDelete: 'RESTRICT' });
+UserGarage.belongsTo(MotorcycleCatalog, { foreignKey: 'motorcycle_id', as: 'motorcycle' });
+
+MotorcycleCatalog.hasMany(Model3DAsset, { foreignKey: 'motorcycle_id', as: 'models3D', onDelete: 'CASCADE' });
+Model3DAsset.belongsTo(MotorcycleCatalog, { foreignKey: 'motorcycle_id', as: 'motorcycle' });
+
+MotorcycleCatalog.hasMany(MaintenanceKit, { foreignKey: 'motorcycle_id', as: 'maintenanceKits', onDelete: 'CASCADE' });
+MaintenanceKit.belongsTo(MotorcycleCatalog, { foreignKey: 'motorcycle_id', as: 'motorcycle' });
+
+// --- Repuestos OEM, Lista de Deseos e Inventario de Talleres ---
+MotorcycleCatalog.hasMany(OemPart, { foreignKey: 'motorcycle_id', as: 'oemParts', onDelete: 'CASCADE' });
+OemPart.belongsTo(MotorcycleCatalog, { foreignKey: 'motorcycle_id', as: 'motorcycle' });
+
+Model3DAsset.hasMany(OemPart, { foreignKey: 'model_3d_id', as: 'oemParts', onDelete: 'SET NULL' });
+OemPart.belongsTo(Model3DAsset, { foreignKey: 'model_3d_id', as: 'model3DAsset' });
+
+User.hasMany(WishlistAlert, { foreignKey: 'user_id', as: 'wishlistAlerts', onDelete: 'CASCADE' });
+WishlistAlert.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
+
+OemPart.hasMany(WishlistAlert, { foreignKey: 'oem_part_id', as: 'wishlistAlerts', onDelete: 'CASCADE' });
+WishlistAlert.belongsTo(OemPart, { foreignKey: 'oem_part_id', as: 'oemPart' });
+
+Workshop.hasMany(WorkshopInventory, { foreignKey: 'workshop_id', as: 'inventoryItems', onDelete: 'CASCADE' });
+WorkshopInventory.belongsTo(Workshop, { foreignKey: 'workshop_id', as: 'workshop' });
+
+OemPart.hasMany(WorkshopInventory, { foreignKey: 'oem_part_id', as: 'workshopOffers', onDelete: 'CASCADE' });
+WorkshopInventory.belongsTo(OemPart, { foreignKey: 'oem_part_id', as: 'oemPart' });
+
+// --- Solicitudes de Repuestos y Cotizaciones ---
+User.hasMany(PartRequest, { foreignKey: 'buyer_id', as: 'partRequests', onDelete: 'CASCADE' });
+PartRequest.belongsTo(User, { foreignKey: 'buyer_id', as: 'buyer' });
+
+MotorcycleCatalog.hasMany(PartRequest, { foreignKey: 'motorcycle_id', as: 'partRequests', onDelete: 'RESTRICT' });
+PartRequest.belongsTo(MotorcycleCatalog, { foreignKey: 'motorcycle_id', as: 'motorcycle' });
+
+PartRequest.hasMany(WorkshopQuote, { foreignKey: 'request_id', as: 'quotes', onDelete: 'CASCADE' });
+WorkshopQuote.belongsTo(PartRequest, { foreignKey: 'request_id', as: 'partRequest' });
+
+Workshop.hasMany(WorkshopQuote, { foreignKey: 'workshop_id', as: 'quotes', onDelete: 'CASCADE' });
+WorkshopQuote.belongsTo(Workshop, { foreignKey: 'workshop_id', as: 'workshop' });
+
+// --- Órdenes, Logística y Garantías ---
+User.hasMany(Order, { foreignKey: 'buyer_id', as: 'orders', onDelete: 'RESTRICT' });
+Order.belongsTo(User, { foreignKey: 'buyer_id', as: 'buyer' });
+
+Workshop.hasMany(Order, { foreignKey: 'workshop_id', as: 'orders', onDelete: 'RESTRICT' });
+Order.belongsTo(Workshop, { foreignKey: 'workshop_id', as: 'workshop' });
+
+OemPart.hasMany(Order, { foreignKey: 'oem_part_id', as: 'orders', onDelete: 'SET NULL' });
+Order.belongsTo(OemPart, { foreignKey: 'oem_part_id', as: 'oemPart' });
+
+WorkshopQuote.hasOne(Order, { foreignKey: 'quote_id', as: 'order', onDelete: 'SET NULL' });
+Order.belongsTo(WorkshopQuote, { foreignKey: 'quote_id', as: 'quote' });
+
+Order.hasMany(OrderTrackingEvent, { foreignKey: 'order_id', as: 'trackingEvents', onDelete: 'CASCADE' });
+OrderTrackingEvent.belongsTo(Order, { foreignKey: 'order_id', as: 'order' });
+
+User.hasMany(OrderTrackingEvent, { foreignKey: 'updated_by', as: 'trackingUpdates', onDelete: 'SET NULL' });
+OrderTrackingEvent.belongsTo(User, { foreignKey: 'updated_by', as: 'updater' });
+
+Order.hasMany(WarrantyClaim, { foreignKey: 'order_id', as: 'warrantyClaims', onDelete: 'CASCADE' });
+WarrantyClaim.belongsTo(Order, { foreignKey: 'order_id', as: 'order' });
+
+User.hasMany(WarrantyClaim, { foreignKey: 'buyer_id', as: 'warrantyClaims', onDelete: 'RESTRICT' });
+WarrantyClaim.belongsTo(User, { foreignKey: 'buyer_id', as: 'buyer' });
+
+Workshop.hasMany(WarrantyClaim, { foreignKey: 'workshop_id', as: 'warrantyClaims', onDelete: 'RESTRICT' });
+WarrantyClaim.belongsTo(Workshop, { foreignKey: 'workshop_id', as: 'workshop' });
+
+// --- Trazabilidad IA y Auditoría ---
+User.hasMany(AiExecutionLog, { foreignKey: 'user_id', as: 'aiExecutions', onDelete: 'SET NULL' });
+AiExecutionLog.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
+
+User.hasMany(AuditLog, { foreignKey: 'actor_id', as: 'auditLogs', onDelete: 'SET NULL' });
+AuditLog.belongsTo(User, { foreignKey: 'actor_id', as: 'actor' });
+
+export const models = {
+  User,
+  LegalPolicy,
+  UserConsent,
+  DataDeletionRequest,
+  Workshop,
+  MotorcycleCatalog,
+  UserGarage,
+  Model3DAsset,
+  OemPart,
+  WorkshopInventory,
+  PartRequest,
+  WorkshopQuote,
+  Order,
+  OrderTrackingEvent,
+  WarrantyClaim,
+  ExchangeRateLog,
+  AiExecutionLog,
+  AuditLog,
+  WishlistAlert,
+  MaintenanceKit,
+  RevokedToken,
+  PasswordResetToken,
+};
+
+export {
+  sequelize,
+  User,
+  LegalPolicy,
+  UserConsent,
+  DataDeletionRequest,
+  Workshop,
+  MotorcycleCatalog,
+  UserGarage,
+  Model3DAsset,
+  OemPart,
+  WorkshopInventory,
+  PartRequest,
+  WorkshopQuote,
+  Order,
+  OrderTrackingEvent,
+  WarrantyClaim,
+  ExchangeRateLog,
+  AiExecutionLog,
+  AuditLog,
+  WishlistAlert,
+  MaintenanceKit,
+  RevokedToken,
+  PasswordResetToken,
+};
+
+export default models;
