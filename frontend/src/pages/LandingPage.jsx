@@ -22,6 +22,7 @@ import {
   IosSegmentedTabs,
   paginateItems,
 } from '../components/ui/IosUiControls';
+import { PartImage } from '../components/PartImage';
 
 const SUPPORTED_BRANDS = [
   { name: 'KTM', segment: 'Ready to Race · Enduro / MX', sampleQuery: 'KTM' },
@@ -433,83 +434,83 @@ export function LandingPage() {
               </div>
             ) : (
               <>
-                <div className="grid flex-1 min-h-0 gap-3 md:grid-cols-3 overflow-hidden">
+                <div className="grid flex-1 min-h-0 gap-3 md:grid-cols-3 auto-rows-min overflow-y-auto pr-1">
                   {pageItems.map((part) => (
                     <article
                       key={part.id}
-                      className="ios-card flex h-full flex-col justify-between p-4 overflow-hidden"
+                      className="ios-card flex h-full flex-col justify-between p-0 overflow-hidden"
                     >
-                      <div className="space-y-1.5">
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="ios-pill bg-[#F3E8FF] font-mono-tech text-[11px] text-[#6D28D9]">
-                            {part.oem_code}
-                          </span>
-                          <span className="truncate rounded-full border border-[#E5E7EB] bg-[#F5F5F7] px-2 py-0.5 text-[10px] font-medium text-[#52525B]">
-                            {part.system_name || 'Sistema OEM'}
-                          </span>
-                        </div>
+                      <PartImage
+                        src={part.image_url}
+                        brand={part.motorcycle?.brand}
+                        systemName={part.system_name}
+                        partName={part.name}
+                        alt={part.name}
+                        className="h-28 w-full shrink-0"
+                      />
 
-                        <h3 className="line-clamp-1 text-sm font-bold text-[#09090B]">{part.name}</h3>
-
-                        {part.motorcycle && (
-                          <p className="text-[11px] font-medium text-[#52525B]">
-                            {part.motorcycle.brand} {part.motorcycle.model} ·{' '}
-                            <span className="font-mono-tech">{part.motorcycle.year}</span>
-                          </p>
-                        )}
-
-                        {part.superseded_by_code && (
-                          <div className="rounded-lg bg-[#F3E8FF]/70 px-2.5 py-1 text-[10px] text-[#6D28D9]">
-                            Supersección:{' '}
-                            <span className="font-mono-tech font-semibold">
-                              {part.superseded_by_code}
+                      <div className="flex flex-1 flex-col justify-between p-3.5 space-y-2">
+                        <div className="space-y-1">
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="ios-pill bg-[#F3E8FF] font-mono-tech text-[10px] text-[#6D28D9]">
+                              {part.oem_code}
+                            </span>
+                            <span className="truncate rounded-full border border-[#E5E7EB] bg-[#F5F5F7] px-2 py-0.5 text-[10px] font-medium text-[#52525B]">
+                              {part.system_name || 'Sistema OEM'}
                             </span>
                           </div>
-                        )}
 
-                        <p className="line-clamp-2 text-[11px] leading-snug text-[#52525B]">
-                          {part.description || 'Componente original con especificación de fábrica.'}
-                        </p>
-                      </div>
+                          <h3 className="line-clamp-1 text-sm font-bold text-[#09090B]">{part.name}</h3>
 
-                      <div className="border-t border-[#E5E7EB] pt-2.5">
-                        <div className="flex items-baseline justify-between gap-2">
-                          <div>
+                          {part.motorcycle && (
+                            <p className="text-[11px] font-medium text-[#52525B]">
+                              {part.motorcycle.brand} {part.motorcycle.model} ·{' '}
+                              <span className="font-mono-tech">{part.motorcycle.year}</span>
+                            </p>
+                          )}
+
+                          <p className="line-clamp-1 text-[11px] text-[#52525B]">
+                            {part.description || 'Componente original con especificación de fábrica.'}
+                          </p>
+                        </div>
+
+                        <div className="border-t border-[#E5E7EB] pt-2">
+                          <div className="flex items-baseline justify-between gap-2">
                             <div className="flex items-baseline gap-1.5">
-                              <span className="font-mono-tech text-base font-bold text-[#09090B]">
+                              <span className="font-mono-tech text-sm font-bold text-[#09090B]">
                                 {formatUsd(part.reference_usd)}
                               </span>
-                              <span className="font-mono-tech text-[11px] text-[#52525B]">
+                              <span className="font-mono-tech text-[10px] text-[#52525B]">
                                 ({formatCrc(part.reference_crc)})
                               </span>
                             </div>
+
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                part.approved_offers_count > 0
+                                  ? 'bg-emerald-50 text-emerald-700'
+                                  : 'bg-[#F5F5F7] text-[#52525B]'
+                              }`}
+                            >
+                              {part.approved_offers_count > 0
+                                ? `${part.approved_offers_count} taller CR`
+                                : 'Importación'}
+                            </span>
                           </div>
 
-                          <span
-                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                              part.approved_offers_count > 0
-                                ? 'bg-emerald-50 text-emerald-700'
-                                : 'bg-[#F5F5F7] text-[#52525B]'
-                            }`}
-                          >
-                            {part.approved_offers_count > 0
-                              ? `${part.approved_offers_count} taller CR`
-                              : 'Importación'}
-                          </span>
-                        </div>
-
-                        <div className="mt-2 flex items-center justify-between text-[11px]">
-                          <span className="inline-flex items-center gap-1 text-[#52525B]">
-                            <CheckCircle2 className="h-3 w-3 text-[#6D28D9]" />
-                            {part.verification_level || 'verificado'}
-                          </span>
-                          <Link
-                            to={isAuthenticated ? dashboardPath : '/login'}
-                            className="inline-flex items-center gap-1 font-semibold text-[#6D28D9] hover:text-[#9D00FF]"
-                          >
-                            Ver en catálogo
-                            <ArrowRight className="h-3 w-3" />
-                          </Link>
+                          <div className="mt-1.5 flex items-center justify-between text-[11px]">
+                            <span className="inline-flex items-center gap-1 text-[#52525B]">
+                              <CheckCircle2 className="h-3 w-3 text-[#6D28D9]" />
+                              {part.verification_level || 'verificado'}
+                            </span>
+                            <Link
+                              to={isAuthenticated ? dashboardPath : '/login'}
+                              className="inline-flex items-center gap-1 font-semibold text-[#6D28D9] hover:text-[#9D00FF]"
+                            >
+                              Ver en catálogo
+                              <ArrowRight className="h-3 w-3" />
+                            </Link>
+                          </div>
                         </div>
                       </div>
                     </article>
@@ -529,7 +530,7 @@ export function LandingPage() {
         )}
 
         {activeTab === 'marcas' && (
-          <div className="grid flex-1 min-h-0 grid-cols-2 gap-3 sm:grid-cols-3">
+          <div className="grid flex-1 min-h-0 grid-cols-2 gap-3 sm:grid-cols-3 auto-rows-min overflow-y-auto pr-1">
             {SUPPORTED_BRANDS.map((brand) => {
               const isSelected = activeQuery.toLowerCase() === brand.sampleQuery.toLowerCase();
               return (
@@ -537,21 +538,30 @@ export function LandingPage() {
                   key={brand.name}
                   type="button"
                   onClick={() => handleQuickFilter(brand.sampleQuery)}
-                  className={`ios-card flex flex-col justify-between p-5 text-left transition ${
+                  className={`ios-card flex flex-col justify-between p-0 overflow-hidden text-left transition ${
                     isSelected
                       ? 'border-[#6D28D9] ring-2 ring-[#9D00FF]/20'
                       : 'hover:border-[#6D28D9]/40'
                   }`}
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="text-lg font-bold text-[#09090B]">{brand.name}</span>
-                    <span className="h-2.5 w-2.5 rounded-full bg-[#9D00FF]" />
+                  <PartImage
+                    isMotorcycle
+                    brand={brand.name}
+                    model={brand.segment}
+                    showBrandBadge={false}
+                    className="h-24 w-full shrink-0"
+                  />
+                  <div className="p-3.5 space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="text-base font-bold text-[#09090B]">{brand.name}</span>
+                      <span className="h-2 w-2 rounded-full bg-[#9D00FF]" />
+                    </div>
+                    <p className="truncate text-[11px] text-[#52525B]">{brand.segment}</p>
+                    <span className="inline-flex items-center gap-1 pt-0.5 text-xs font-semibold text-[#6D28D9]">
+                      Filtrar piezas OEM
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </span>
                   </div>
-                  <p className="text-xs leading-snug text-[#52525B]">{brand.segment}</p>
-                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#6D28D9]">
-                    Filtrar piezas OEM
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </span>
                 </button>
               );
             })}

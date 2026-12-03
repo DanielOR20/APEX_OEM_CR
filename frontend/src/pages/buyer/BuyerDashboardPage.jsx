@@ -23,6 +23,7 @@ import {
   IosSegmentedTabs,
   paginateItems,
 } from '../../components/ui/IosUiControls';
+import { PartImage } from '../../components/PartImage';
 
 function formatCrc(amount) {
   const num = Number(amount);
@@ -333,22 +334,32 @@ export function BuyerDashboardPage() {
                     <Link
                       key={item.id}
                       to={`/comprador/piezas/${item.oem_part_id}`}
-                      className="flex items-center justify-between rounded-xl border border-[#E5E7EB] bg-[#F5F5F7]/70 p-3 hover:border-[#6D28D9]/40 transition"
+                      className="flex items-center justify-between gap-2.5 rounded-xl border border-[#E5E7EB] bg-[#F5F5F7]/70 p-2.5 hover:border-[#6D28D9]/40 transition"
                     >
-                      <div className="min-w-0 pr-2">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-mono-tech text-[11px] font-bold text-[#6D28D9]">
-                            {item.oemPart?.oem_code || `OEM #${item.oem_part_id}`}
-                          </span>
-                          {item.has_local_stock && (
-                            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
-                              Stock CR
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <PartImage
+                          compact
+                          src={item.oemPart?.image_url}
+                          brand={item.oemPart?.motorcycle?.brand}
+                          systemName={item.oemPart?.system_name}
+                          partName={item.oemPart?.name}
+                          className="h-14 w-14 shrink-0 rounded-xl"
+                        />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono-tech text-[11px] font-bold text-[#6D28D9]">
+                              {item.oemPart?.oem_code || `OEM #${item.oem_part_id}`}
                             </span>
-                          )}
+                            {item.has_local_stock && (
+                              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                                Stock CR
+                              </span>
+                            )}
+                          </div>
+                          <p className="truncate text-xs font-semibold text-[#09090B]">
+                            {item.oemPart?.name || 'Repuesto OEM'}
+                          </p>
                         </div>
-                        <p className="truncate text-xs font-semibold text-[#09090B]">
-                          {item.oemPart?.name || 'Repuesto OEM'}
-                        </p>
                       </div>
 
                       <div className="shrink-0 text-right font-mono-tech">

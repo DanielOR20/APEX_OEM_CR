@@ -102,17 +102,31 @@ export const catalogRepository = {
 
   async searchParts({
     motorcycle_id,
+    brand,
+    model,
     system_name,
+    category,
     oem_code,
     q,
+    search,
     verification_level,
     page = 1,
     limit = 25,
   } = {}) {
     const where = {};
+    const effectiveSystem = system_name || category;
+    const effectiveQuery = q || search;
+
     if (motorcycle_id) where.motorcycle_id = Number(motorcycle_id);
-    if (system_name) where.system_name = { [Op.like]: `%${String(system_name).trim()}%` };
+    if (effectiveSystem) {
+      where.system_name = { [Op.like]: `%${String(effectiveSystem).trim()}%` };
+    }
     if (verification_level) where.verification_level = verification_level;
+
+    const motoWhere = {};
+    if (brand) motoWhere.brand = { [Op.like]: `%${String(brand).trim()}%` };
+    if (model) motoWhere.model = { [Op.like]: `%${String(model).trim()}%` };
+    const hasMotoFilter = Object.keys(motoWhere).length > 0;
 
     const andConditions = [];
     if (oem_code) {
@@ -124,14 +138,15 @@ export const catalogRepository = {
         ],
       });
     }
-    if (q) {
-      const textTerm = `%${String(q).trim()}%`;
+    if (effectiveQuery) {
+      const textTerm = `%${String(effectiveQuery).trim()}%`;
       andConditions.push({
         [Op.or]: [
           { name: { [Op.like]: textTerm } },
           { description: { [Op.like]: textTerm } },
           { oem_code: { [Op.like]: textTerm } },
           { superseded_by_code: { [Op.like]: textTerm } },
+          { system_name: { [Op.like]: textTerm } },
         ],
       });
     }
@@ -149,7 +164,9 @@ export const catalogRepository = {
         {
           model: MotorcycleCatalog,
           as: 'motorcycle',
-          attributes: ['id', 'brand', 'model', 'year', 'version', 'category'],
+          attributes: ['id', 'brand', 'model', 'year', 'version', 'category', 'image_url'],
+          where: hasMotoFilter ? motoWhere : undefined,
+          required: hasMotoFilter,
         },
         {
           model: Model3DAsset,
@@ -174,7 +191,9 @@ export const catalogRepository = {
         },
       ],
       distinct: true,
-      order: [['name', 'ASC']],
+      order: [
+        ['id', 'ASC'],
+      ],
       limit: safeLimit,
       offset,
     });
@@ -184,6 +203,7 @@ export const catalogRepository = {
       total: count,
       page: safePage,
       limit: safeLimit,
+      totalPages: Math.max(1, Math.ceil(count / safeLimit)),
     };
   },
 
@@ -251,8 +271,88 @@ export const catalogRepository = {
     return Model3DAsset.create(data, { transaction });
   },
 
+  async findVehiclesByIds(vehicleIds = [], { transaction } = {}) {
+    if (!Array.isArray(vehicleIds) || vehicleIds.length === 0) return [];
+    return MotorcycleCatalog.findAll({
+      where: { id: { [Op.in]: vehicleIds } },
+      transaction,
+    });
+  },
+
+  async findOrCreateVehicleBySpec(
+    {
+      brand,
+      model,
+      year,
+      version = 'Standard',
+      engine_cc = 250,
+      category = 'Motocicleta',
+    },
+    { transaction } = {}
+  ) {
+    const cleanBrand = String(brand || '').trim();
+    const cleanModel = String(model || '').trim();
+    const parsedYear = Number(year);
+
+    const existing = await MotorcycleCatalog.findOne({
+      where: {
+        brand: { [Op.like]: cleanBrand },
+        model: { [Op.like]: cleanModel },
+        year: parsedYear,
+      },
+      transaction,
+    });
+
+    if (existing) {
+      return existing;
+    }
+
+    const [created] = await MotorcycleCatalog.findOrCreate({
+      where: {
+        brand: cleanBrand,
+        model: cleanModel,
+        year: parsedYear,
+        version: String(version || 'Standard').trim() || 'Standard',
+      },
+      defaults: {
+        brand: cleanBrand,
+        model: cleanModel,
+        year: parsedYear,
+        version: String(version || 'Standard').trim() || 'Standard',
+        engine_cc: Number(engine_cc) > 0 ? Number(engine_cc) : 250,
+        category: String(category || 'Motocicleta').trim() || 'Motocicleta',
+      },
+      transaction,
+    });
+
+    return created;
+  },
+
   async createOemPart(data, { transaction } = {}) {
     return OemPart.create(data, { transaction });
+  },
+
+  async bulkCreateOemParts(rows = [], { transaction } = {}) {
+    if (!Array.isArray(rows) || rows.length === 0) return [];
+    return OemPart.bulkCreate(rows, {
+      ignoreDuplicates: true,
+      validate: true,
+      transaction,
+    });
+  },
+
+  async findOemPartsByVehicleAndCodes(pairs = [], { transaction } = {}) {
+    if (!Array.isArray(pairs) || pairs.length === 0) return [];
+    return OemPart.findAll({
+      where: {
+        [Op.or]: pairs.map((pair) => ({
+          motorcycle_id: Number(pair.motorcycle_id),
+          oem_code: String(pair.oem_code).trim(),
+        })),
+      },
+      order: [['id', 'ASC']],
+      transaction,
+    });
   },
 
   async listMaintenanceKits({ motorcycle_id } = {}) {
@@ -267,7 +367,7 @@ export const catalogRepository = {
         {
           model: MotorcycleCatalog,
           as: 'motorcycle',
-          attributes: ['id', 'brand', 'model', 'year', 'version', 'category'],
+          attributes: ['id', 'brand', 'model', 'year', 'version', 'category', 'image_url'],
         },
       ],
       order: [['name', 'ASC']],

@@ -20,6 +20,7 @@ import {
   IosSegmentedTabs,
   paginateItems,
 } from '../../components/ui/IosUiControls';
+import { PartImage } from '../../components/PartImage';
 
 function formatUsd(amount) {
   const num = Number(amount);
@@ -290,38 +291,50 @@ export function WorkshopInventoryPage() {
                   key={item.id}
                   className="ios-card flex h-full flex-col justify-between p-4 overflow-hidden"
                 >
-                  <div>
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="ios-pill bg-[#F3E8FF] font-mono-tech text-[11px] text-[#6D28D9]">
-                        {part.oem_code || `OEM #${item.oem_part_id}`}
-                      </span>
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono-tech text-[10px] font-bold ${
-                          item.moderation_status === 'aprobado_produccion'
-                            ? 'bg-emerald-50 text-emerald-700'
-                            : item.moderation_status === 'observado'
-                            ? 'bg-red-50 text-red-700'
-                            : 'bg-amber-50 text-amber-800'
-                        }`}
-                      >
-                        {item.moderation_status === 'pendiente_aprobacion' && (
-                          <Clock className="h-3 w-3" />
-                        )}
-                        {item.moderation_status === 'observado' && (
-                          <AlertTriangle className="h-3 w-3" />
-                        )}
-                        {item.moderation_status}
-                      </span>
-                    </div>
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <PartImage
+                        compact
+                        src={part.image_url}
+                        brand={part.motorcycle?.brand}
+                        systemName={part.system_name}
+                        partName={part.name}
+                        className="h-14 w-14 shrink-0 rounded-xl"
+                      />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="ios-pill bg-[#F3E8FF] font-mono-tech text-[10px] text-[#6D28D9]">
+                            {part.oem_code || `OEM #${item.oem_part_id}`}
+                          </span>
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono-tech text-[10px] font-bold ${
+                              item.moderation_status === 'aprobado_produccion'
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : item.moderation_status === 'observado'
+                                ? 'bg-red-50 text-red-700'
+                                : 'bg-amber-50 text-amber-800'
+                            }`}
+                          >
+                            {item.moderation_status === 'pendiente_aprobacion' && (
+                              <Clock className="h-3 w-3" />
+                            )}
+                            {item.moderation_status === 'observado' && (
+                              <AlertTriangle className="h-3 w-3" />
+                            )}
+                            {item.moderation_status}
+                          </span>
+                        </div>
 
-                    <h3 className="mt-2 truncate text-sm font-bold text-[#09090B]">
-                      {part.name || 'Repuesto OEM'}
-                    </h3>
-                    {part.motorcycle && (
-                      <p className="text-[11px] text-[#52525B]">
-                        {part.motorcycle.brand} {part.motorcycle.model} ({part.motorcycle.year})
-                      </p>
-                    )}
+                        <h3 className="mt-1 truncate text-sm font-bold text-[#09090B]">
+                          {part.name || 'Repuesto OEM'}
+                        </h3>
+                        {part.motorcycle && (
+                          <p className="truncate text-[11px] text-[#52525B]">
+                            {part.motorcycle.brand} {part.motorcycle.model} ({part.motorcycle.year})
+                          </p>
+                        )}
+                      </div>
+                    </div>
                   </div>
 
                   <div className="space-y-2">

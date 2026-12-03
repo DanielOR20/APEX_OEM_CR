@@ -65,3 +65,12 @@ export async function removeFromGarage(req, res, next) {
     return next(error);
   }
 }
+
+export async function bulkCreateOemParts(req, res, next) {
+  try {
+    const result = await catalogService.bulkCreateOemParts(req.user, req.body);
+    return res.status(201).json({ success: true, data: result });
+  } catch (error) {
+    return next(error);
+  }
+}

@@ -22,7 +22,7 @@ export const wishlistRepository = {
             {
               model: MotorcycleCatalog,
               as: 'motorcycle',
-              attributes: ['id', 'brand', 'model', 'year'],
+              attributes: ['id', 'brand', 'model', 'year', 'image_url'],
             },
             {
               model: WorkshopInventory,

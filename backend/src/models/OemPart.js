@@ -59,6 +59,10 @@ export const OemPart = sequelize.define(
       type: DataTypes.DECIMAL(12, 2),
       allowNull: true,
     },
+    image_url: {
+      type: DataTypes.STRING(500),
+      allowNull: true,
+    },
   },
   {
     tableName: 'oem_parts',
@@ -71,6 +75,10 @@ export const OemPart = sequelize.define(
       {
         name: 'idx_oem_parts_code',
         fields: ['oem_code'],
+      },
+      {
+        name: 'idx_oem_parts_system',
+        fields: ['system_name'],
       },
     ],
   }

@@ -8,6 +8,8 @@
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
     "seed": "node src/seeders/initialSeed.js",
+    "seed:catalog": "node src/seeders/massiveOemCatalogSeeder.js",
+    "seed:images": "node src/seeders/fetchPartImages.js",
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js"
   },
   "jest": {

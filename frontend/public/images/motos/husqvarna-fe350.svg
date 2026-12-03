@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" width="640" height="400">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F5F5F7"/>
+      <stop offset="100%" stop-color="#FFFFFF"/>
+    </linearGradient>
+    <linearGradient id="accentGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1E3A8A" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#6D28D9" stop-opacity="0.06"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="400" fill="url(#bg)"/>
+  <ellipse cx="320" cy="316" rx="220" ry="22" fill="#09090B" fill-opacity="0.08"/>
+  <circle cx="485" cy="245" r="78" fill="none" stroke="#18181B" stroke-width="18"/>
+  <circle cx="485" cy="245" r="56" fill="none" stroke="#D4D4D8" stroke-width="5"/>
+  <circle cx="485" cy="245" r="18" fill="#1E3A8A"/>
+  <circle cx="155" cy="248" r="72" fill="none" stroke="#18181B" stroke-width="20"/>
+  <circle cx="155" cy="248" r="50" fill="none" stroke="#D4D4D8" stroke-width="5"/>
+  <circle cx="155" cy="248" r="20" fill="#1E3A8A"/>
+  <g stroke="#9CA3AF" stroke-width="2.5">
+    <line x1="485" y1="189" x2="485" y2="301"/>
+    <line x1="429" y1="245" x2="541" y2="245"/>
+    <line x1="445" y1="205" x2="525" y2="285"/>
+    <line x1="525" y1="205" x2="445" y2="285"/>
+    <line x1="155" y1="198" x2="155" y2="298"/>
+    <line x1="105" y1="248" x2="205" y2="248"/>
+    <line x1="120" y1="213" x2="190" y2="283"/>
+    <line x1="190" y1="213" x2="120" y2="283"/>
+  </g>
+  <path d="M155 248 L295 232 L345 162 L238 148 Z" fill="none" stroke="#52525B" stroke-width="11" stroke-linejoin="round"/>
+  <path d="M295 232 L392 128" stroke="#18181B" stroke-width="14" stroke-linecap="round"/>
+  <path d="M392 128 L485 245" stroke="#D4D4D8" stroke-width="16" stroke-linecap="round"/>
+  <path d="M402 128 L475 215" stroke="#18181B" stroke-width="10" stroke-linecap="round"/>
+  <rect x="268" y="170" width="84" height="68" rx="12" fill="#27272A"/>
+  <rect x="282" y="182" width="38" height="36" rx="6" fill="#71717A"/>
+  <path d="M210 132 L338 134 L388 106 L230 108 Z" fill="#1E3A8A"/>
+  <path d="M98 146 L212 126 L236 142 L134 156 Z" fill="#1E3A8A" fill-opacity="0.9"/>
+  <path d="M430 144 Q492 132 544 154 L490 162 Z" fill="#1E3A8A"/>
+  <path d="M126 164 L224 148 L264 170 L172 184 Z" fill="#18181B"/>
+  <rect x="24" y="22" width="142" height="28" rx="14" fill="url(#accentGrad)" stroke="#1E3A8A" stroke-opacity="0.35"/>
+  <text x="95" y="40" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="11" font-weight="700" fill="#1E3A8A">OEM STUDIO SERIES</text>
+  <text x="320" y="362" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="20" font-weight="800" fill="#09090B">Husqvarna FE 350</text>
+  <text x="320" y="384" text-anchor="middle" font-family="JetBrains Mono,Consolas,monospace" font-size="11" font-weight="600" fill="#52525B">4T Enduro Pro · WP XPLOR</text>
+</svg>

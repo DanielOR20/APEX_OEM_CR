@@ -17,14 +17,36 @@ import {
   IosSegmentedTabs,
   paginateItems,
 } from '../../components/ui/IosUiControls';
+import { PartImage } from '../../components/PartImage';
 
-const SYSTEM_FILTERS = [
-  { id: 'all', label: 'Todos los Sistemas', paramSystem: '', paramQuery: '' },
-  { id: 'motor', label: 'Motor', paramSystem: 'Motor', paramQuery: '' },
-  { id: 'frenos', label: 'Frenos', paramSystem: 'Frenos', paramQuery: '' },
-  { id: 'suspension', label: 'Suspensión', paramSystem: 'Suspensión', paramQuery: '' },
-  { id: 'transmision', label: 'Transmisión', paramSystem: 'Transmisión', paramQuery: '' },
-  { id: 'inyeccion', label: 'Inyección', paramSystem: '', paramQuery: 'TPI' },
+const PARTS_PAGE_SIZE = 6;
+
+const QUICK_SYSTEM_FILTERS = [
+  { id: 'all', label: 'Todos', systemValue: '' },
+  { id: 'Motor, Cilindro y Pistón', label: 'Motor y Pistón', systemValue: 'Motor' },
+  { id: 'Culata, Válvulas y Distribución', label: 'Culata y Válvulas', systemValue: 'Culata' },
+  { id: 'Embrague y Transmisión', label: 'Embrague y Caja', systemValue: 'Embrague' },
+  { id: 'Suspensión Delantera', label: 'Suspensión', systemValue: 'Suspensión' },
+  { id: 'Sistema de Frenos Delantero y Trasero', label: 'Frenos', systemValue: 'Frenos' },
+  { id: 'Sistema Eléctrico, Encendido y Controles', label: 'Eléctrico', systemValue: 'Eléctrico' },
+];
+
+const ALL_SYSTEM_OPTIONS = [
+  { value: '', label: 'Todos los Sistemas Mecánicos (14)' },
+  { value: 'Motor, Cilindro y Pistón', label: '1. Motor, Cilindro y Pistón' },
+  { value: 'Culata, Válvulas y Distribución', label: '2. Culata, Válvulas y Distribución' },
+  { value: 'Cigüeñal, Biela y Balanceador', label: '3. Cigüeñal, Biela y Balanceador' },
+  { value: 'Embrague y Transmisión', label: '4. Embrague y Transmisión' },
+  { value: 'Admisión e Inyección', label: '5. Admisión e Inyección' },
+  { value: 'Sistema de Lubricación y Bomba de Aceite', label: '6. Lubricación y Bomba de Aceite' },
+  { value: 'Sistema de Refrigeración', label: '7. Sistema de Refrigeración' },
+  { value: 'Sistema de Escape', label: '8. Sistema de Escape' },
+  { value: 'Suspensión Delantera', label: '9. Suspensión Delantera' },
+  { value: 'Suspensión Trasera y Basculante', label: '10. Suspensión Trasera y Basculante' },
+  { value: 'Sistema de Frenos Delantero y Trasero', label: '11. Frenos Delantero y Trasero' },
+  { value: 'Ruedas, Bujes, Radios y Neumáticos', label: '12. Ruedas, Bujes, Radios y Neumáticos' },
+  { value: 'Chasis, Subchasis, Plásticos y Asiento', label: '13. Chasis, Subchasis, Plásticos y Asiento' },
+  { value: 'Sistema Eléctrico, Encendido y Controles', label: '14. Eléctrico, Encendido y Controles' },
 ];
 
 function formatUsd(amount) {
@@ -52,10 +74,12 @@ export function OemCatalogExplorerPage() {
   const [activeTab, setActiveTab] = useState(initialTab);
   const [queryText, setQueryText] = useState(initialQuery);
   const [selectedMotoId, setSelectedMotoId] = useState(initialMotoId);
-  const [selectedSystemId, setSelectedSystemId] = useState('all');
+  const [selectedSystem, setSelectedSystem] = useState('');
 
   const [garage, setGarage] = useState([]);
+  const [catalogVehicles, setCatalogVehicles] = useState([]);
   const [parts, setParts] = useState([]);
+  const [totalPartsCount, setTotalPartsCount] = useState(0);
   const [kits, setKits] = useState([]);
   const [exchangeRate, setExchangeRate] = useState(null);
   const [wishlistPartIds, setWishlistPartIds] = useState(new Set());
@@ -67,13 +91,20 @@ export function OemCatalogExplorerPage() {
   const [partsPage, setPartsPage] = useState(1);
   const [kitsPage, setKitsPage] = useState(1);
 
-  const fetchGarageAndWishlist = async () => {
-    const [garageRes, wishRes] = await Promise.allSettled([
+  const fetchGarageVehiclesAndWishlist = async () => {
+    const [garageRes, vehiclesRes, wishRes] = await Promise.allSettled([
       httpClient.get('/catalog/garage'),
+      httpClient.get('/catalog/vehicles', { params: { limit: 100 } }),
       httpClient.get('/wishlist'),
     ]);
     if (garageRes.status === 'fulfilled') {
       setGarage(Array.isArray(garageRes.value.data?.data) ? garageRes.value.data.data : []);
+    }
+    if (vehiclesRes.status === 'fulfilled') {
+      const list = Array.isArray(vehiclesRes.value.data?.data?.items)
+        ? vehiclesRes.value.data.data.items
+        : [];
+      setCatalogVehicles(list);
     }
     if (wishRes.status === 'fulfilled') {
       const items = Array.isArray(wishRes.value.data?.data) ? wishRes.value.data.data : [];
@@ -85,7 +116,8 @@ export function OemCatalogExplorerPage() {
     tab = activeTab,
     q = queryText,
     motoId = selectedMotoId,
-    sysId = selectedSystemId,
+    sys = selectedSystem,
+    page = partsPage,
   } = {}) => {
     setLoading(true);
     setErrorMsg('');
@@ -97,17 +129,16 @@ export function OemCatalogExplorerPage() {
         const { data } = await httpClient.get('/catalog/kits', { params });
         setKits(Array.isArray(data?.data) ? data.data : []);
       } else {
-        const sysFilter = SYSTEM_FILTERS.find((s) => s.id === sysId) || SYSTEM_FILTERS[0];
-        const params = { limit: 50, page: 1 };
+        const params = { limit: PARTS_PAGE_SIZE, page };
 
-        const effectiveQ = q.trim() || sysFilter.paramQuery;
-        if (effectiveQ) params.q = effectiveQ;
+        if (q.trim()) params.search = q.trim();
         if (motoId) params.motorcycle_id = motoId;
-        if (sysFilter.paramSystem) params.system_name = sysFilter.paramSystem;
+        if (sys) params.category = sys;
 
         const { data } = await httpClient.get('/catalog/parts', { params });
         const payload = data?.data || {};
         setParts(Array.isArray(payload.items) ? payload.items : []);
+        setTotalPartsCount(Number(payload.total ?? payload.items?.length ?? 0));
         setExchangeRate(payload.exchange_rate || null);
       }
     } catch (err) {
@@ -119,12 +150,13 @@ export function OemCatalogExplorerPage() {
   };
 
   useEffect(() => {
-    fetchGarageAndWishlist();
+    fetchGarageVehiclesAndWishlist();
     fetchCatalog({
       tab: initialTab,
       q: initialQuery,
       motoId: initialMotoId,
-      sysId: 'all',
+      sys: '',
+      page: 1,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -132,7 +164,7 @@ export function OemCatalogExplorerPage() {
   const handleSearchSubmit = (e) => {
     e.preventDefault();
     setPartsPage(1);
-    fetchCatalog();
+    fetchCatalog({ page: 1 });
   };
 
   const handleTabSwitch = (nextTab) => {
@@ -145,20 +177,25 @@ export function OemCatalogExplorerPage() {
       else next.delete('tab');
       return next;
     });
-    fetchCatalog({ tab: nextTab });
+    fetchCatalog({ tab: nextTab, page: 1 });
   };
 
-  const handleSystemSelect = (sysId) => {
-    setSelectedSystemId(sysId);
+  const handleSystemSelect = (nextSys) => {
+    setSelectedSystem(nextSys);
     setPartsPage(1);
-    fetchCatalog({ tab: 'parts', sysId });
+    fetchCatalog({ tab: 'parts', sys: nextSys, page: 1 });
   };
 
   const handleMotoSelect = (motoId) => {
     setSelectedMotoId(motoId);
     setPartsPage(1);
     setKitsPage(1);
-    fetchCatalog({ motoId });
+    fetchCatalog({ motoId, page: 1 });
+  };
+
+  const handlePartsPageChange = (nextPage) => {
+    setPartsPage(nextPage);
+    fetchCatalog({ tab: 'parts', page: nextPage });
   };
 
   const handleAddWishlist = async (part) => {
@@ -179,12 +216,10 @@ export function OemCatalogExplorerPage() {
     }
   };
 
-  const {
-    pageItems: pagedParts,
-    currentPage: safePartsPage,
-    totalPages: totalPartsPages,
-    totalItems: totalPartsItems,
-  } = paginateItems(parts, partsPage, 3);
+  const totalPartsPages = Math.max(1, Math.ceil(totalPartsCount / PARTS_PAGE_SIZE));
+  const safePartsPage = Math.min(Math.max(partsPage, 1), totalPartsPages);
+  const pagedParts = parts;
+  const totalPartsItems = totalPartsCount;
 
   const {
     pageItems: pagedKits,
@@ -196,7 +231,7 @@ export function OemCatalogExplorerPage() {
   return (
     <div className="flex h-full flex-col gap-3 overflow-hidden">
       {/* Header + Buscador + Filtros Compactos */}
-      <section className="ios-card-lg shrink-0 p-4 space-y-3">
+      <section className="ios-card-lg shrink-0 p-4 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <div className="flex flex-wrap items-center gap-2">
@@ -214,37 +249,65 @@ export function OemCatalogExplorerPage() {
             value={activeTab}
             onChange={handleTabSwitch}
             tabs={[
-              { id: 'parts', label: `Repuestos OEM (${parts.length})` },
+              { id: 'parts', label: `Repuestos OEM (${totalPartsCount.toLocaleString('es-CR')})` },
               { id: 'kits', label: `Kits Mantenimiento (${kits.length})` },
             ]}
           />
         </div>
 
-        {/* Barra de búsqueda y selector de moto del garaje */}
-        <form onSubmit={handleSearchSubmit} className="grid gap-2.5 lg:grid-cols-12">
-          <div className="relative lg:col-span-6">
+        {/* Barra de búsqueda, selector de moto y selector de los 14 sistemas */}
+        <form onSubmit={handleSearchSubmit} className="grid gap-2 lg:grid-cols-12">
+          <div className="relative lg:col-span-4">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#52525B]" />
             <input
               type="text"
               value={queryText}
               onChange={(e) => setQueryText(e.target.value)}
-              placeholder="Código OEM (ej. 5TA-11311-00-00), pieza o palabra clave..."
+              placeholder="Código OEM, pieza o palabra clave..."
               className="ios-input py-2 pl-10 text-xs"
             />
           </div>
 
-          <div className="lg:col-span-4">
+          <div className="lg:col-span-3">
             <select
               value={selectedMotoId}
               onChange={(e) => handleMotoSelect(e.target.value)}
-              aria-label="Filtrar por motocicleta de mi garaje"
+              aria-label="Filtrar por motocicleta"
               className="ios-input py-2 text-xs"
             >
-              <option value="">Todas las motocicletas del catálogo</option>
-              {garage.map((entry) => (
-                <option key={entry.id} value={entry.motorcycle_id}>
-                  Mi Garaje: {entry.motorcycle?.brand} {entry.motorcycle?.model} (
-                  {entry.motorcycle?.year})
+              <option value="">Todas las motocicletas ({catalogVehicles.length})</option>
+              {garage.length > 0 && (
+                <optgroup label="Mi Garaje">
+                  {garage.map((entry) => (
+                    <option key={`g-${entry.id}`} value={entry.motorcycle_id}>
+                      Mi Garaje: {entry.motorcycle?.brand} {entry.motorcycle?.model} ({entry.motorcycle?.year})
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {catalogVehicles.length > 0 && (
+                <optgroup label="Catálogo Completo">
+                  {catalogVehicles.map((v) => (
+                    <option key={`v-${v.id}`} value={v.id}>
+                      {v.brand} {v.model} ({v.year})
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+          </div>
+
+          <div className="lg:col-span-3">
+            <select
+              value={selectedSystem}
+              onChange={(e) => handleSystemSelect(e.target.value)}
+              aria-label="Filtrar por sistema mecánico"
+              disabled={activeTab === 'kits'}
+              className="ios-input py-2 text-xs disabled:opacity-50"
+            >
+              {ALL_SYSTEM_OPTIONS.map((opt) => (
+                <option key={opt.label} value={opt.value}>
+                  {opt.label}
                 </option>
               ))}
             </select>
@@ -258,23 +321,29 @@ export function OemCatalogExplorerPage() {
           </div>
         </form>
 
-        {/* Chips de Sistemas Mecánicos */}
+        {/* Chips rápidos de Sistemas Mecánicos */}
         {activeTab === 'parts' && (
           <div className="flex flex-wrap items-center gap-1.5">
-            {SYSTEM_FILTERS.map((sys) => (
-              <button
-                key={sys.id}
-                type="button"
-                onClick={() => handleSystemSelect(sys.id)}
-                className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
-                  selectedSystemId === sys.id
-                    ? 'bg-[#6D28D9] text-white shadow-sm'
-                    : 'border border-[#E5E7EB] bg-[#F5F5F7] text-[#18181B] hover:border-[#6D28D9]/40'
-                }`}
-              >
-                {sys.label}
-              </button>
-            ))}
+            {QUICK_SYSTEM_FILTERS.map((sys) => {
+              const isSelected =
+                sys.systemValue === ''
+                  ? selectedSystem === ''
+                  : selectedSystem === sys.id || selectedSystem === sys.systemValue;
+              return (
+                <button
+                  key={sys.id}
+                  type="button"
+                  onClick={() => handleSystemSelect(sys.systemValue === '' ? '' : sys.id)}
+                  className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+                    isSelected
+                      ? 'bg-[#6D28D9] text-white shadow-sm'
+                      : 'border border-[#E5E7EB] bg-[#F5F5F7] text-[#18181B] hover:border-[#6D28D9]/40'
+                  }`}
+                >
+                  {sys.label}
+                </button>
+              );
+            })}
 
             {exchangeRate && (
               <span className="ml-auto font-mono-tech text-[11px] text-[#52525B]">
@@ -398,94 +467,96 @@ export function OemCatalogExplorerPage() {
           </div>
         ) : (
           <>
-            <div className="grid flex-1 min-h-0 gap-3 md:grid-cols-3 overflow-hidden">
+            <div className="grid flex-1 min-h-0 gap-3 md:grid-cols-3 auto-rows-min overflow-y-auto pr-1">
               {pagedParts.map((part) => {
                 const inWishlist = wishlistPartIds.has(Number(part.id));
                 return (
                   <article
                     key={part.id}
-                    className="ios-card flex h-full flex-col justify-between p-4 overflow-hidden"
+                    className="ios-card flex h-full flex-col justify-between p-0 overflow-hidden"
                   >
-                    <div className="space-y-1.5">
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="ios-pill bg-[#F3E8FF] font-mono-tech text-[11px] text-[#6D28D9]">
-                          {part.oem_code}
-                        </span>
-                        <span className="truncate rounded-full border border-[#E5E7EB] bg-[#F5F5F7] px-2 py-0.5 text-[10px] font-medium text-[#52525B]">
-                          {part.system_name}
-                        </span>
+                    <PartImage
+                      src={part.image_url}
+                      brand={part.motorcycle?.brand}
+                      systemName={part.system_name}
+                      partName={part.name}
+                      alt={part.name}
+                      className="h-28 w-full shrink-0"
+                    />
+
+                    <div className="flex flex-1 flex-col justify-between p-3.5 space-y-2">
+                      <div className="space-y-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="ios-pill bg-[#F3E8FF] font-mono-tech text-[10px] text-[#6D28D9]">
+                            {part.oem_code}
+                          </span>
+                          <span className="truncate rounded-full border border-[#E5E7EB] bg-[#F5F5F7] px-2 py-0.5 text-[10px] font-medium text-[#52525B]">
+                            {part.system_name}
+                          </span>
+                        </div>
+
+                        <h2 className="line-clamp-1 text-sm font-bold text-[#09090B]">{part.name}</h2>
+
+                        {part.motorcycle && (
+                          <p className="text-[11px] font-medium text-[#52525B]">
+                            {part.motorcycle.brand} {part.motorcycle.model} ·{' '}
+                            <span className="font-mono-tech">{part.motorcycle.year}</span>
+                          </p>
+                        )}
+
+                        <p className="line-clamp-1 text-[11px] text-[#52525B]">
+                          {part.description || 'Repuesto original de fábrica.'}
+                        </p>
                       </div>
 
-                      <h2 className="line-clamp-1 text-sm font-bold text-[#09090B]">{part.name}</h2>
-
-                      {part.motorcycle && (
-                        <p className="text-[11px] font-medium text-[#52525B]">
-                          {part.motorcycle.brand} {part.motorcycle.model} ·{' '}
-                          <span className="font-mono-tech">{part.motorcycle.year}</span>
-                        </p>
-                      )}
-
-                      {part.superseded_by_code && (
-                        <div className="rounded-lg bg-[#F3E8FF]/75 px-2.5 py-1 text-[10px] font-medium text-[#6D28D9]">
-                          Supersección:{' '}
-                          <span className="font-mono-tech font-bold">{part.superseded_by_code}</span>
-                        </div>
-                      )}
-
-                      <p className="line-clamp-2 text-[11px] leading-snug text-[#52525B]">
-                        {part.description || 'Repuesto original de fábrica.'}
-                      </p>
-                    </div>
-
-                    <div className="border-t border-[#E5E7EB] pt-2.5 space-y-2.5">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <div>
+                      <div className="border-t border-[#E5E7EB] pt-2 space-y-2">
+                        <div className="flex items-baseline justify-between gap-2">
                           <div className="flex items-baseline gap-1.5">
-                            <span className="font-mono-tech text-base font-bold text-[#09090B]">
+                            <span className="font-mono-tech text-sm font-bold text-[#09090B]">
                               {formatUsd(part.reference_usd)}
                             </span>
-                            <span className="font-mono-tech text-[11px] text-[#52525B]">
+                            <span className="font-mono-tech text-[10px] text-[#52525B]">
                               ({formatCrc(part.reference_crc)})
                             </span>
                           </div>
+
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                              part.approved_offers_count > 0
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : 'bg-[#F5F5F7] text-[#52525B]'
+                            }`}
+                          >
+                            {part.approved_offers_count > 0
+                              ? `${part.approved_offers_count} oferta CR`
+                              : 'Importación'}
+                          </span>
                         </div>
 
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                            part.approved_offers_count > 0
-                              ? 'bg-emerald-50 text-emerald-700'
-                              : 'bg-[#F5F5F7] text-[#52525B]'
-                          }`}
-                        >
-                          {part.approved_offers_count > 0
-                            ? `${part.approved_offers_count} oferta CR`
-                            : 'Importación'}
-                        </span>
-                      </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleAddWishlist(part)}
+                            disabled={savingWishId === part.id || inWishlist}
+                            className={`inline-flex items-center justify-center gap-1 rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold transition ${
+                              inWishlist
+                                ? 'border-[#6D28D9]/30 bg-[#F3E8FF] text-[#6D28D9]'
+                                : 'border-[#E5E7EB] bg-white text-[#18181B] hover:border-[#6D28D9]/40'
+                            }`}
+                          >
+                            <Heart className={`h-3 w-3 ${inWishlist ? 'fill-[#6D28D9]' : ''}`} />
+                            {inWishlist ? 'Guardada' : 'Deseos'}
+                          </button>
 
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => handleAddWishlist(part)}
-                          disabled={savingWishId === part.id || inWishlist}
-                          className={`inline-flex items-center justify-center gap-1 rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold transition ${
-                            inWishlist
-                              ? 'border-[#6D28D9]/30 bg-[#F3E8FF] text-[#6D28D9]'
-                              : 'border-[#E5E7EB] bg-white text-[#18181B] hover:border-[#6D28D9]/40'
-                          }`}
-                        >
-                          <Heart className={`h-3 w-3 ${inWishlist ? 'fill-[#6D28D9]' : ''}`} />
-                          {inWishlist ? 'Guardada' : 'Deseos'}
-                        </button>
-
-                        <Link
-                          to={`/comprador/piezas/${part.id}`}
-                          className="ios-btn-primary flex-1 py-1.5 text-[11px]"
-                        >
-                          <Box className="h-3.5 w-3.5" />
-                          Ver 3D y Comparar
-                          <ArrowRight className="h-3 w-3" />
-                        </Link>
+                          <Link
+                            to={`/comprador/piezas/${part.id}`}
+                            className="ios-btn-primary flex-1 py-1.5 text-[11px]"
+                          >
+                            <Box className="h-3.5 w-3.5" />
+                            Ver 3D y Comparar
+                            <ArrowRight className="h-3 w-3" />
+                          </Link>
+                        </div>
                       </div>
                     </div>
                   </article>
@@ -498,7 +569,7 @@ export function OemCatalogExplorerPage() {
               totalPages={totalPartsPages}
               totalItems={totalPartsItems}
               itemLabel="piezas OEM"
-              onPageChange={setPartsPage}
+              onPageChange={handlePartsPageChange}
             />
           </>
         )}

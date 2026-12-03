@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { httpClient, extractApiError } from '../../api/httpClient';
 import { IosPagination, paginateItems } from '../../components/ui/IosUiControls';
+import { PartImage } from '../../components/PartImage';
 
 function formatUsd(amount) {
   const num = Number(amount);
@@ -139,16 +140,36 @@ export function BuyerWishlistPage() {
                 >
                   <div>
                     <div className="flex items-start justify-between gap-2">
-                      <span className="ios-pill bg-[#F3E8FF] font-mono-tech text-[11px] text-[#6D28D9]">
-                        {part.oem_code || `OEM #${item.oem_part_id}`}
-                      </span>
+                      <div className="flex min-w-0 items-center gap-3">
+                        <PartImage
+                          compact
+                          src={part.image_url}
+                          brand={part.motorcycle?.brand}
+                          systemName={part.system_name}
+                          partName={part.name}
+                          className="h-14 w-14 shrink-0 rounded-xl"
+                        />
+                        <div className="min-w-0">
+                          <span className="ios-pill bg-[#F3E8FF] font-mono-tech text-[10px] text-[#6D28D9]">
+                            {part.oem_code || `OEM #${item.oem_part_id}`}
+                          </span>
+                          <h2 className="mt-1 line-clamp-1 text-sm font-bold text-[#09090B]">
+                            {part.name || 'Repuesto OEM'}
+                          </h2>
+                          {part.motorcycle && (
+                            <p className="truncate text-[11px] text-[#52525B]">
+                              {part.motorcycle.brand} {part.motorcycle.model} ({part.motorcycle.year})
+                            </p>
+                          )}
+                        </div>
+                      </div>
 
                       <button
                         type="button"
                         onClick={() => handleRemove(item.id)}
                         disabled={deletingId === item.id}
                         title="Eliminar de Lista de Deseos"
-                        className="rounded-xl border border-[#E5E7EB] p-1.5 text-[#52525B] hover:border-red-200 hover:bg-red-50 hover:text-red-600 transition"
+                        className="shrink-0 rounded-xl border border-[#E5E7EB] p-1.5 text-[#52525B] hover:border-red-200 hover:bg-red-50 hover:text-red-600 transition"
                       >
                         {deletingId === item.id ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -157,15 +178,6 @@ export function BuyerWishlistPage() {
                         )}
                       </button>
                     </div>
-
-                    <h2 className="mt-2.5 line-clamp-1 text-sm font-bold text-[#09090B]">
-                      {part.name || 'Repuesto OEM'}
-                    </h2>
-                    {part.motorcycle && (
-                      <p className="mt-0.5 text-[11px] text-[#52525B]">
-                        {part.motorcycle.brand} {part.motorcycle.model} ({part.motorcycle.year})
-                      </p>
-                    )}
 
                     <div className="mt-3 space-y-1.5 rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] p-3 text-xs">
                       <div className="flex justify-between">

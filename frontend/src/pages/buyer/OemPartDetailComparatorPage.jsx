@@ -17,6 +17,7 @@ import {
   Loader2,
   Star,
   Box,
+  ZoomIn,
 } from 'lucide-react';
 import {
   DEFAULT_STAR_GLB_CANDIDATES,
@@ -24,10 +25,12 @@ import {
 } from '../../components/OemAssemblyViewer3D';
 import { httpClient, extractApiError } from '../../api/httpClient';
 import {
+  IosModal,
   IosPagination,
   IosSegmentedTabs,
   paginateItems,
 } from '../../components/ui/IosUiControls';
+import { PartImage } from '../../components/PartImage';
 
 function formatUsd(amount) {
   const num = Number(amount);
@@ -58,6 +61,7 @@ export function OemPartDetailComparatorPage() {
   const [savedToWishlist, setSavedToWishlist] = useState(false);
   const [activeTab, setActiveTab] = useState('visor');
   const [offersPage, setOffersPage] = useState(1);
+  const [zoomOpen, setZoomOpen] = useState(false);
 
   // Parámetros dinámicos para POST /integrations/pricing/calculate
   const [weightKg, setWeightKg] = useState(1.5);
@@ -359,6 +363,13 @@ export function OemPartDetailComparatorPage() {
                 <h2 className="text-xl font-bold text-[#09090B]">
                   Ficha Técnica OEM · {part.system_name}
                 </h2>
+                <PartImage
+                  isMotorcycle
+                  src={part.motorcycle?.image_url}
+                  brand={part.motorcycle?.brand}
+                  model={part.motorcycle?.model}
+                  className="h-36 w-full rounded-2xl border border-[#E5E7EB]"
+                />
                 <p className="text-xs leading-relaxed text-[#52525B]">
                   El modelo 3D interactivo para{' '}
                   <strong>
@@ -395,9 +406,28 @@ export function OemPartDetailComparatorPage() {
             </div>
           )}
 
-          {/* Derecha: Ficha Técnica OEM + Agente 04 */}
+          {/* Derecha: Galería de Estudio + Ficha Técnica OEM */}
           <div className="ios-card-lg xl:col-span-5 flex h-full min-h-0 flex-col justify-between gap-3 overflow-hidden p-5">
             <div className="space-y-3 overflow-y-auto pr-1 flex-1 min-h-0">
+              <div className="relative overflow-hidden rounded-2xl border border-[#E5E7EB]">
+                <PartImage
+                  src={part.image_url}
+                  brand={part.motorcycle?.brand}
+                  systemName={part.system_name}
+                  partName={part.name}
+                  alt={part.name}
+                  className="h-48 w-full border-b-0"
+                />
+                <button
+                  type="button"
+                  onClick={() => setZoomOpen(true)}
+                  className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 rounded-full border border-[#E5E7EB] bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-[#09090B] shadow-sm backdrop-blur-md transition hover:border-[#6D28D9]/45 hover:text-[#6D28D9]"
+                >
+                  <ZoomIn className="h-3.5 w-3.5 text-[#6D28D9]" />
+                  Vista ampliada
+                </button>
+              </div>
+
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-mono-tech text-xs font-semibold text-[#52525B]">
                   Sistema: <span className="text-[#09090B]">{part.system_name}</span>
@@ -677,6 +707,22 @@ export function OemPartDetailComparatorPage() {
           </div>
         </section>
       )}
+      <IosModal
+        open={zoomOpen}
+        onClose={() => setZoomOpen(false)}
+        title={part.name}
+        subtitle={`${part.motorcycle?.brand || ''} ${part.motorcycle?.model || ''} · Código OEM ${part.oem_code}`}
+        maxWidth="max-w-2xl"
+      >
+        <PartImage
+          src={part.image_url}
+          brand={part.motorcycle?.brand}
+          systemName={part.system_name}
+          partName={part.name}
+          alt={part.name}
+          className="h-80 w-full rounded-2xl border border-[#E5E7EB]"
+        />
+      </IosModal>
     </div>
   );
 }
@@ -811,6 +857,22 @@ function ModalitySideBySideCards({ offer, pricing, part, onSelectModality }) {
           <ArrowRight className="h-3.5 w-3.5" />
         </button>
       </div>
+      <IosModal
+        open={zoomOpen}
+        onClose={() => setZoomOpen(false)}
+        title={part.name}
+        subtitle={`${part.motorcycle?.brand || ''} ${part.motorcycle?.model || ''} · Código OEM ${part.oem_code}`}
+        maxWidth="max-w-2xl"
+      >
+        <PartImage
+          src={part.image_url}
+          brand={part.motorcycle?.brand}
+          systemName={part.system_name}
+          partName={part.name}
+          alt={part.name}
+          className="h-80 w-full rounded-2xl border border-[#E5E7EB]"
+        />
+      </IosModal>
     </div>
   );
 }

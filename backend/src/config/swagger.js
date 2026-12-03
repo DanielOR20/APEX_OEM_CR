@@ -263,6 +263,33 @@ export const swaggerSpec = {
     '/integrations/logs': {
       get: { tags: ['Integrations'], security: [{ BearerAuth: [] }], summary: 'Historial de integraciones externas', responses: { 200: { description: 'Bitácora' } } },
     },
+    '/integrations/vehicles/models': {
+      get: {
+        tags: ['Integrations'],
+        summary: 'Consulta modelos reales de motocicletas por marca y año (NHTSA vPIC)',
+        parameters: [
+          { name: 'make', in: 'query', required: true, schema: { type: 'string' } },
+          { name: 'year', in: 'query', required: true, schema: { type: 'integer' } },
+        ],
+        responses: { 200: { description: 'Modelos normalizados { make, model, year, displacement_cc }' } },
+      },
+    },
+    '/integrations/vehicles/vin/{vin}': {
+      get: {
+        tags: ['Integrations'],
+        summary: 'Decodificación de número de chasis (VIN) vía NHTSA vPIC',
+        parameters: [{ name: 'vin', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: { 200: { description: 'Marca, modelo, año y cilindraje' } },
+      },
+    },
+    '/oem-parts/bulk': {
+      post: {
+        tags: ['Catalog'],
+        security: [{ BearerAuth: [] }],
+        summary: 'Inserción masiva idempotente de repuestos OEM (admin / taller)',
+        responses: { 201: { description: 'Lote procesado con Sequelize bulkCreate' }, 403: { description: 'Sin permisos' } },
+      },
+    },
     '/ai/agents': {
       get: { tags: ['AI'], security: [{ BearerAuth: [] }], summary: 'Catálogo de los 16 agentes especializados', responses: { 200: { description: 'Lista de agentes' } } },
     },

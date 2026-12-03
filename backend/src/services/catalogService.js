@@ -23,9 +23,13 @@ const vehicleFilterSchema = z.object({
 
 const partFilterSchema = z.object({
   motorcycle_id: z.coerce.number().int().positive().optional(),
+  brand: z.string().trim().optional(),
+  model: z.string().trim().optional(),
   system_name: z.string().trim().optional(),
+  category: z.string().trim().optional(),
   oem_code: z.string().trim().optional(),
   q: z.string().trim().optional(),
+  search: z.string().trim().optional(),
   verification_level: z
     .enum([PART_VERIFICATION_LEVELS.VERIFICADO, PART_VERIFICATION_LEVELS.ORIENTATIVO])
     .optional(),
@@ -33,11 +37,53 @@ const partFilterSchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(25),
 });
 
-const addGarageSchema = z.object({
-  motorcycle_id: z.coerce.number().int().positive('Debes seleccionar una motocicleta válida.'),
-  nickname: z.string().trim().max(100).optional().nullable(),
-  vin_optional: z.string().trim().max(50).optional().nullable(),
-});
+const addGarageSchema = z
+  .object({
+    motorcycle_id: z.coerce.number().int().positive().optional().nullable(),
+    brand: z.string().trim().min(1).max(80).optional().nullable(),
+    model: z.string().trim().min(1).max(120).optional().nullable(),
+    year: z.coerce.number().int().min(1970).max(2100).optional().nullable(),
+    engine_cc: z.coerce.number().int().positive().optional().nullable(),
+    version: z.string().trim().max(80).optional().nullable(),
+    category: z.string().trim().max(80).optional().nullable(),
+    nickname: z.string().trim().max(100).optional().nullable(),
+    vin_optional: z.string().trim().max(50).optional().nullable(),
+  })
+  .refine((val) => Boolean(val.motorcycle_id || (val.brand && val.model && val.year)), {
+    message: 'Debes seleccionar una motocicleta o ingresar Marca, Modelo y Año.',
+  });
+
+const bulkOemPartItemSchema = z
+  .object({
+    motorcycle_id: z.coerce.number().int().positive().optional().nullable(),
+    brand: z.string().trim().min(1).max(80).optional().nullable(),
+    model: z.string().trim().min(1).max(120).optional().nullable(),
+    year: z.coerce.number().int().min(1970).max(2100).optional().nullable(),
+    engine_cc: z.coerce.number().int().positive().optional().nullable(),
+    model_3d_id: z.coerce.number().int().positive().optional().nullable(),
+    mesh_node_id: z.string().trim().max(120).optional().nullable(),
+    system_name: z.string().trim().min(2).max(120).optional().nullable(),
+    category: z.string().trim().min(2).max(120).optional().nullable(),
+    oem_code: z.string().trim().min(2).max(80),
+    superseded_by_code: z.string().trim().max(80).optional().nullable(),
+    name: z.string().trim().min(2).max(180),
+    description: z.string().trim().optional().nullable(),
+    verification_level: z
+      .enum([PART_VERIFICATION_LEVELS.VERIFICADO, PART_VERIFICATION_LEVELS.ORIENTATIVO])
+      .optional(),
+    reference_usd: z.coerce.number().positive().optional().nullable(),
+  })
+  .refine((val) => Boolean(val.motorcycle_id || (val.brand && val.model && val.year)), {
+    message: 'Cada repuesto OEM debe incluir motorcycle_id o (brand, model, year).',
+  })
+  .refine((val) => Boolean(val.system_name || val.category), {
+    message: 'Cada repuesto OEM debe incluir system_name o category.',
+  });
+
+const bulkOemPartsSchema = z
+  .array(bulkOemPartItemSchema)
+  .min(1, 'Debes enviar al menos un repuesto OEM en el arreglo.')
+  .max(200, 'Se permiten máximo 200 repuestos OEM por lote.');
 
 const adminVehicleEntrySchema = z.object({
   entry_type: z.literal('vehicle'),
@@ -107,6 +153,13 @@ async function defaultRunInTransaction(callback) {
   return sequelize.transaction(callback);
 }
 
+function inferDisplacementCcFromModelName(modelName = '') {
+  const match = String(modelName).match(
+    /(?<![0-9])(1290|1200|1100|1000|900|890|850|790|750|700|690|650|600|500|450|400|350|300|250|200|150|125|110|85|65|50)(?![0-9])/
+  );
+  return match ? Number.parseInt(match[1], 10) : 250;
+}
+
 export function createCatalogService({
   catalogRepo = catalogRepository,
   auditRepo = auditRepository,
@@ -126,14 +179,32 @@ export function createCatalogService({
 
     async addMotorcycleToGarage(userId, payload) {
       const data = parseSchema(addGarageSchema, payload);
-      const vehicle = await catalogRepo.findVehicleById(data.motorcycle_id);
-      if (!vehicle) {
-        throw new AppError('La motocicleta especificada no existe en el catálogo.', 404, 'VEHICLE_NOT_FOUND');
+      let vehicle = null;
+
+      if (data.motorcycle_id) {
+        vehicle = await catalogRepo.findVehicleById(data.motorcycle_id);
+        if (!vehicle) {
+          throw new AppError(
+            'La motocicleta especificada no existe en el catálogo.',
+            404,
+            'VEHICLE_NOT_FOUND'
+          );
+        }
+      } else {
+        const inferredCc = data.engine_cc || inferDisplacementCcFromModelName(data.model);
+        vehicle = await catalogRepo.findOrCreateVehicleBySpec({
+          brand: data.brand,
+          model: data.model,
+          year: data.year,
+          version: data.version || 'Standard',
+          engine_cc: inferredCc,
+          category: data.category || 'Motocicleta',
+        });
       }
 
       return catalogRepo.addGarageEntry({
         user_id: userId,
-        motorcycle_id: data.motorcycle_id,
+        motorcycle_id: vehicle.id,
         nickname: data.nickname ?? null,
         vin_optional: data.vin_optional ?? null,
       });
@@ -159,8 +230,13 @@ export function createCatalogService({
 
     async searchOemParts(filters = {}) {
       const parsed = parseSchema(partFilterSchema, filters);
+      const normalizedQuery = {
+        ...parsed,
+        system_name: parsed.system_name || parsed.category || undefined,
+        q: parsed.q || parsed.search || undefined,
+      };
       const [searchResult, currentRate] = await Promise.all([
-        catalogRepo.searchParts(parsed),
+        catalogRepo.searchParts(normalizedQuery),
         rateService.getCurrentRate(),
       ]);
 
@@ -396,6 +472,131 @@ export function createCatalogService({
 
       return expanded;
     },
+
+    async bulkCreateOemParts(actorUser, rawPayload) {
+      const itemsInput = Array.isArray(rawPayload) ? rawPayload : rawPayload?.parts;
+      if (!Array.isArray(itemsInput)) {
+        throw new AppError(
+          'El cuerpo debe ser un arreglo JSON de repuestos OEM o { parts: [...] }.',
+          400,
+          'VALIDATION_ERROR'
+        );
+      }
+
+      const validatedItems = parseSchema(bulkOemPartsSchema, itemsInput);
+      const defaultVerification =
+        actorUser?.role === 'admin'
+          ? PART_VERIFICATION_LEVELS.VERIFICADO
+          : PART_VERIFICATION_LEVELS.ORIENTATIVO;
+
+      return runInTransaction(async (transaction) => {
+        const explicitVehicleIds = [
+          ...new Set(
+            validatedItems
+              .map((item) => item.motorcycle_id)
+              .filter((id) => Number.isInteger(id) && id > 0)
+          ),
+        ];
+
+        if (explicitVehicleIds.length > 0) {
+          const foundVehicles = await catalogRepo.findVehiclesByIds(explicitVehicleIds, {
+            transaction,
+          });
+          const foundSet = new Set(foundVehicles.map((v) => Number(v.id)));
+          const missingId = explicitVehicleIds.find((id) => !foundSet.has(Number(id)));
+          if (missingId) {
+            throw new AppError(
+              `La motocicleta destino #${missingId} no existe en el catálogo.`,
+              404,
+              'VEHICLE_NOT_FOUND'
+            );
+          }
+        }
+
+        const preparedRows = [];
+        for (const item of validatedItems) {
+          let targetMotorcycleId = item.motorcycle_id;
+          if (!targetMotorcycleId) {
+            const vehicle = await catalogRepo.findOrCreateVehicleBySpec(
+              {
+                brand: item.brand,
+                model: item.model,
+                year: item.year,
+                engine_cc: item.engine_cc || inferDisplacementCcFromModelName(item.model),
+                category: 'Motocicleta',
+              },
+              { transaction }
+            );
+            targetMotorcycleId = vehicle.id;
+          }
+
+          preparedRows.push({
+            motorcycle_id: Number(targetMotorcycleId),
+            model_3d_id: item.model_3d_id ?? null,
+            mesh_node_id: item.mesh_node_id ?? null,
+            system_name: String(item.system_name || item.category).trim(),
+            oem_code: item.oem_code.trim(),
+            superseded_by_code: item.superseded_by_code ?? null,
+            name: item.name.trim(),
+            description: item.description ?? null,
+            verification_level: item.verification_level || defaultVerification,
+            reference_usd:
+              item.reference_usd !== undefined && item.reference_usd !== null
+                ? Number(item.reference_usd)
+                : null,
+          });
+        }
+
+        const dedupedRows = [];
+        const seenKeys = new Set();
+        for (const row of preparedRows) {
+          const key = `${row.motorcycle_id}::${row.oem_code.toLowerCase()}`;
+          if (!seenKeys.has(key)) {
+            seenKeys.add(key);
+            dedupedRows.push(row);
+          }
+        }
+
+        const existingBefore = await catalogRepo.findOemPartsByVehicleAndCodes(dedupedRows, {
+          transaction,
+        });
+        const existingBeforeCount = existingBefore.length;
+
+        await catalogRepo.bulkCreateOemParts(dedupedRows, { transaction });
+
+        const persistedAfter = await catalogRepo.findOemPartsByVehicleAndCodes(dedupedRows, {
+          transaction,
+        });
+
+        const insertedCount = Math.max(0, persistedAfter.length - existingBeforeCount);
+        const ignoredDuplicates = Math.max(0, dedupedRows.length - insertedCount);
+
+        await auditRepo.logAction(
+          {
+            actor_id: actorUser?.id ?? null,
+            actor_role: actorUser?.role ?? 'system',
+            action: 'OEM_PARTS_BULK_CREATED',
+            entity_type: 'OemPart',
+            entity_id: `batch_${dedupedRows.length}`,
+            details: {
+              submitted_count: validatedItems.length,
+              unique_count: dedupedRows.length,
+              inserted_count: insertedCount,
+              ignored_duplicates: ignoredDuplicates,
+            },
+          },
+          { transaction }
+        );
+
+        return {
+          submitted_count: validatedItems.length,
+          unique_count: dedupedRows.length,
+          inserted_count: insertedCount,
+          ignored_duplicates: ignoredDuplicates,
+          items: persistedAfter,
+        };
+      });
+    },
   };
 }
 
@@ -409,3 +610,4 @@ export const searchOemParts = (...args) => catalogService.searchOemParts(...args
 export const getPartDetailAndOffers = (...args) => catalogService.getPartDetailAndOffers(...args);
 export const createAdminCatalogEntry = (...args) => catalogService.createAdminCatalogEntry(...args);
 export const listMaintenanceKits = (...args) => catalogService.listMaintenanceKits(...args);
+export const bulkCreateOemParts = (...args) => catalogService.bulkCreateOemParts(...args);

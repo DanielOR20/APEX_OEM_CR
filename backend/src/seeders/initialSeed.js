@@ -39,6 +39,8 @@ import {
   AiExecutionLog,
   AuditLog,
 } from '../models/index.js';
+import { seedMassiveOemCatalog } from './massiveOemCatalogSeeder.js';
+import { getMotoImageUrl, getPartImageUrl } from './imageManifest.js';
 
 const SALT_ROUNDS = 10;
 const SEED_EXCHANGE_RATE = 512.8;
@@ -265,6 +267,7 @@ async function seedCatalogGarageAnd3D(buyerUser) {
 
   const vehicles = {};
   for (const spec of vehiclesSpec) {
+    const imageUrl = getMotoImageUrl(spec.brand, spec.model);
     const [moto] = await MotorcycleCatalog.findOrCreate({
       where: {
         brand: spec.brand,
@@ -272,8 +275,14 @@ async function seedCatalogGarageAnd3D(buyerUser) {
         year: spec.year,
         version: spec.version,
       },
-      defaults: spec,
+      defaults: {
+        ...spec,
+        image_url: imageUrl,
+      },
     });
+    if (!moto.image_url) {
+      await moto.update({ image_url: imageUrl });
+    }
     vehicles[`${spec.brand}_${spec.model}`] = moto;
   }
 
@@ -281,6 +290,7 @@ async function seedCatalogGarageAnd3D(buyerUser) {
   const yamahaMoto = vehicles['Yamaha_YZ250F'];
   const husqMoto = vehicles['Husqvarna_FE 350'];
   const hondaMoto = vehicles['Honda_CRF450R'];
+  const kawasakiMoto = vehicles['Kawasaki_KX250'];
   const gasgasMoto = vehicles['GasGas_EC 300'];
 
   // Garaje del comprador Daniel: 2 motos registradas
@@ -349,11 +359,11 @@ async function seedCatalogGarageAnd3D(buyerUser) {
     assets[key] = asset;
   }
 
-  return { vehicles, ktmMoto, yamahaMoto, husqMoto, hondaMoto, gasgasMoto, assets };
+  return { vehicles, ktmMoto, yamahaMoto, husqMoto, hondaMoto, kawasakiMoto, gasgasMoto, assets };
 }
 
 async function seedPartsAndInventory(catalogCtx, workshops) {
-  const { ktmMoto, yamahaMoto, husqMoto, hondaMoto, gasgasMoto, assets } = catalogCtx;
+  const { ktmMoto, yamahaMoto, husqMoto, hondaMoto, kawasakiMoto, gasgasMoto, assets } = catalogCtx;
   const { motoAsap, enduroEscazu } = workshops;
 
   const partsSpec = [
@@ -646,6 +656,7 @@ async function seedPartsAndInventory(catalogCtx, workshops) {
 
   for (const spec of partsSpec) {
     const { offers, ...partData } = spec;
+    const partImageUrl = getPartImageUrl(partData.system_name, partData.name);
     const [part] = await OemPart.findOrCreate({
       where: {
         motorcycle_id: partData.motorcycle_id,
@@ -654,8 +665,12 @@ async function seedPartsAndInventory(catalogCtx, workshops) {
       defaults: {
         ...partData,
         verification_level: PART_VERIFICATION_LEVELS.VERIFICADO,
+        image_url: partImageUrl,
       },
     });
+    if (!part.image_url) {
+      await part.update({ image_url: partImageUrl });
+    }
     partsMap[partData.oem_code] = part;
 
     for (const offer of offers) {
@@ -683,6 +698,447 @@ async function seedPartsAndInventory(catalogCtx, workshops) {
       });
       offersCount += 1;
     }
+  }
+
+  // Enriquecimiento del catálogo maestro con repuestos OEM reales (total >= 35 registros)
+  const enrichedOemPartsSpec = [
+    // Yamaha YZ250F / WR
+    {
+      motorcycle_id: yamahaMoto.id,
+      system_name: 'Motor',
+      oem_code: 'B2W-11311-00-00',
+      name: 'Cilindro Oficial Culata Invertida YZ250F',
+      description: 'Cilindro de aleación de aluminio con tratamiento Nikasil OEM Yamaha serie B2W.',
+      reference_usd: 575.0,
+      defaultWorkshop: enduroEscazu,
+      availability: AVAILABILITY_TYPES.IMPORTACION,
+      deliveryDays: 8,
+    },
+    {
+      motorcycle_id: yamahaMoto.id,
+      system_name: 'Motor',
+      oem_code: '5XC-14451-00-00',
+      name: 'Elemento Filtro de Aire Espuma Doble Etapa',
+      description: 'Elemento filtrante OEM Yamaha diseñado para admisión superior sin restricción.',
+      reference_usd: 28.5,
+      defaultWorkshop: enduroEscazu,
+      availability: AVAILABILITY_TYPES.INMEDIATO_CR,
+      deliveryDays: 1,
+    },
+    {
+      motorcycle_id: yamahaMoto.id,
+      system_name: 'Transmisión',
+      oem_code: 'B7B-16321-00-00',
+      name: 'Juego Discos de Fricción Embrague YZ250F',
+      description: 'Discos de fricción OEM Yamaha tratados térmicamente para motocross.',
+      reference_usd: 112.0,
+      defaultWorkshop: motoAsap,
+      availability: AVAILABILITY_TYPES.INMEDIATO_CR,
+      deliveryDays: 1,
+    },
+    {
+      motorcycle_id: yamahaMoto.id,
+      system_name: 'Suspensión',
+      oem_code: 'B7B-23145-00-00',
+      name: 'Kit Retenes de Horquilla KYB SSS 48mm',
+      description: 'Sellos de aceite y guardapolvos originales KYB/Yamaha para horquilla invertida.',
+      reference_usd: 46.0,
+      defaultWorkshop: enduroEscazu,
+      availability: AVAILABILITY_TYPES.INMEDIATO_CR,
+      deliveryDays: 1,
+    },
+    {
+      motorcycle_id: yamahaMoto.id,
+      system_name: 'Eléctrico',
+      oem_code: 'B7B-85510-00-00',
+      name: 'Estator Magneto de Encendido YZ250F',
+      description: 'Conjunto estator OEM Yamaha para generación eléctrica e inyección EFI.',
+      reference_usd: 235.0,
+      defaultWorkshop: enduroEscazu,
+      availability: AVAILABILITY_TYPES.IMPORTACION,
+      deliveryDays: 7,
+    },
+    {
+      motorcycle_id: yamahaMoto.id,
+      system_name: 'Frenos',
+      oem_code: '5XC-2582W-00-00',
+      name: 'Disco Freno Trasero 245mm Yamaha OEM',
+      description: 'Disco sólido trasero acero inoxidable OEM Yamaha YZ/WR.',
+      reference_usd: 110.0,
+      defaultWorkshop: motoAsap,
+      availability: AVAILABILITY_TYPES.INMEDIATO_CR,
+      deliveryDays: 1,
+    },
+    // Honda CRF450R
+    {
+      motorcycle_id: hondaMoto.id,
+      system_name: 'Motor',
+      oem_code: '15410-MEN-A01',
+      name: 'Filtro de Aceite OEM Honda CRF450R',
+      description: 'Elemento filtrante original Honda HRC para lubricación de alta presión.',
+      reference_usd: 11.5,
+      defaultWorkshop: enduroEscazu,
+      availability: AVAILABILITY_TYPES.INMEDIATO_CR,
+      deliveryDays: 1,
+    },
+    {
+      motorcycle_id: hondaMoto.id,
+      system_name: 'Motor',
+      oem_code: '13101-MKE-A70',
+      name: 'Pistón OEM Std Honda CRF450R',
+      description: 'Pistón forjado original Honda 96mm para cámara de combustión Unicam.',
+      reference_usd: 179.0,
+      defaultWorkshop: enduroEscazu,
+      availability: AVAILABILITY_TYPES.PEDIDO_LOCAL,
+      deliveryDays: 4,
+    },
+    {
+      motorcycle_id: hondaMoto.id,
+      system_name: 'Frenos',
+      oem_code: '06455-KRN-405',
+      name: 'Pastillas Freno Delantero Honda CRF',
+      description: 'Juego de pastillas sinterizadas OEM Honda/Nissin de alto mordiente.',
+      reference_usd: 48.0,
+      defaultWorkshop: enduroEscazu,
+      availability: AVAILABILITY_TYPES.INMEDIATO_CR,
+      deliveryDays: 1,
+    },
+    {
+      motorcycle_id: hondaMoto.id,
+      system_name: 'Frenos',
+      oem_code: '45120-MKE-A01',
+      name: 'Disco Freno Delantero 260mm CRF450R',
+      description: 'Disco flotante delantero OEM Honda Wave de disipación rápida.',
+      reference_usd: 138.0,
+      defaultWorkshop: enduroEscazu,
+      availability: AVAILABILITY_TYPES.IMPORTACION,
+      deliveryDays: 7,
+    },
+    {
+      motorcycle_id: hondaMoto.id,
+      system_name: 'Suspensión',
+      oem_code: '51490-MKE-A01',
+      name: 'Kit Sellos y Guardapolvos Horquilla Showa 49mm',
+      description: 'Juego completo de retenes originales Showa para suspensión delantera CRF.',
+      reference_usd: 54.0,
+      defaultWorkshop: enduroEscazu,
+      availability: AVAILABILITY_TYPES.INMEDIATO_CR,
+      deliveryDays: 1,
+    },
+    {
+      motorcycle_id: hondaMoto.id,
+      system_name: 'Transmisión',
+      oem_code: '22201-MKE-A00',
+      name: 'Discos Fricción Embrague CRF450R',
+      description: 'Placas de fricción originales Honda para embrague hidráulico.',
+      reference_usd: 118.0,
+      defaultWorkshop: enduroEscazu,
+      availability: AVAILABILITY_TYPES.PEDIDO_LOCAL,
+      deliveryDays: 3,
+    },
+    {
+      motorcycle_id: hondaMoto.id,
+      system_name: 'Eléctrico',
+      oem_code: '31120-MKE-A71',
+      name: 'Estator Alternador OEM Honda CRF450R',
+      description: 'Bobinado estator de encendido original Honda PGM-FI.',
+      reference_usd: 248.0,
+      defaultWorkshop: enduroEscazu,
+      availability: AVAILABILITY_TYPES.IMPORTACION,
+      deliveryDays: 8,
+    },
+    // KTM 300 EXC TPI
+    {
+      motorcycle_id: ktmMoto.id,
+      system_name: 'Motor',
+      oem_code: '55430007000I',
+      name: 'Kit Pistón Grado I KTM 300 EXC TPI',
+      description: 'Kit completo con pistón Elko/OEM KTM, dos anillos, bulón y circlips.',
+      reference_usd: 245.0,
+      defaultWorkshop: motoAsap,
+      availability: AVAILABILITY_TYPES.INMEDIATO_CR,
+      deliveryDays: 1,
+    },
+    {
+      motorcycle_id: ktmMoto.id,
+      system_name: 'Frenos',
+      oem_code: '79013030000',
+      name: 'Pastillas Freno Delantero Brembo Sinterizadas',
+      description: 'Pastillas delanteras originales Brembo/KTM para enduro húmedo y barro.',
+      reference_usd: 52.0,
+      defaultWorkshop: motoAsap,
+      availability: AVAILABILITY_TYPES.INMEDIATO_CR,
+      deliveryDays: 1,
+    },
+    {
+      motorcycle_id: ktmMoto.id,
+      system_name: 'Suspensión',
+      oem_code: '48601799S1',
+      name: 'Resorte Horquilla WP XPLOR 4.4 N/mm',
+      description: 'Par de resortes calibrados WP Suspension OEM para terreno técnico enduro.',
+      reference_usd: 142.0,
+      defaultWorkshop: motoAsap,
+      availability: AVAILABILITY_TYPES.PEDIDO_LOCAL,
+      deliveryDays: 4,
+    },
+    {
+      motorcycle_id: ktmMoto.id,
+      system_name: 'Eléctrico',
+      oem_code: '55440001000',
+      name: 'Motor de Arranque Eléctrico KTM 300',
+      description: 'Motor de arranque original Mitsuba/KTM de alto torque para 250/300 2T.',
+      reference_usd: 289.0,
+      defaultWorkshop: motoAsap,
+      availability: AVAILABILITY_TYPES.INMEDIATO_CR,
+      deliveryDays: 1,
+    },
+    // Kawasaki KX250
+    {
+      motorcycle_id: kawasakiMoto.id,
+      system_name: 'Motor',
+      oem_code: '11005-0688',
+      name: 'Cilindro Electrofusionado Kawasaki KX250',
+      description: 'Cilindro OEM Kawasaki KX250 con revestimiento compuesto de níquel.',
+      reference_usd: 590.0,
+      defaultWorkshop: enduroEscazu,
+      availability: AVAILABILITY_TYPES.IMPORTACION,
+      deliveryDays: 9,
+    },
+    {
+      motorcycle_id: kawasakiMoto.id,
+      system_name: 'Motor',
+      oem_code: '13001-0798',
+      name: 'Pistón Std OEM Kawasaki KX250',
+      description: 'Pistón bridged-box original Kawasaki de competición 4 tiempos.',
+      reference_usd: 164.0,
+      defaultWorkshop: enduroEscazu,
+      availability: AVAILABILITY_TYPES.PEDIDO_LOCAL,
+      deliveryDays: 4,
+    },
+    {
+      motorcycle_id: kawasakiMoto.id,
+      system_name: 'Motor',
+      oem_code: '52010-1053',
+      name: 'Filtro de Aceite OEM Kawasaki KX250',
+      description: 'Cartucho filtrante de aceite genuino Kawasaki Heavy Industries.',
+      reference_usd: 12.8,
+      defaultWorkshop: enduroEscazu,
+      availability: AVAILABILITY_TYPES.INMEDIATO_CR,
+      deliveryDays: 1,
+    },
+    {
+      motorcycle_id: kawasakiMoto.id,
+      system_name: 'Frenos',
+      oem_code: '41080-0687',
+      name: 'Disco Freno Delantero Pétalo 270mm KX250',
+      description: 'Disco sobredimensionado Braking OEM Kawasaki de 270 mm.',
+      reference_usd: 149.0,
+      defaultWorkshop: enduroEscazu,
+      availability: AVAILABILITY_TYPES.INMEDIATO_CR,
+      deliveryDays: 1,
+    },
+    {
+      motorcycle_id: kawasakiMoto.id,
+      system_name: 'Suspensión',
+      oem_code: '92049-0797',
+      name: 'Kit Retenes Horquilla KYB 48mm KX250',
+      description: 'Juego de retenes OEM Kawasaki/KYB resistentes a fricción y polvo.',
+      reference_usd: 49.0,
+      defaultWorkshop: enduroEscazu,
+      availability: AVAILABILITY_TYPES.INMEDIATO_CR,
+      deliveryDays: 1,
+    },
+    {
+      motorcycle_id: kawasakiMoto.id,
+      system_name: 'Transmisión',
+      oem_code: '13088-0591',
+      name: 'Placas de Fricción Embrague KX250',
+      description: 'Juego de discos de embrague OEM Kawasaki con especificación de fábrica.',
+      reference_usd: 108.0,
+      defaultWorkshop: enduroEscazu,
+      availability: AVAILABILITY_TYPES.PEDIDO_LOCAL,
+      deliveryDays: 3,
+    },
+    {
+      motorcycle_id: kawasakiMoto.id,
+      system_name: 'Eléctrico',
+      oem_code: '21003-0185',
+      name: 'Estator de Encendido KX250 EFI',
+      description: 'Generador estator original Kawasaki para sistema dual injector.',
+      reference_usd: 228.0,
+      defaultWorkshop: enduroEscazu,
+      availability: AVAILABILITY_TYPES.IMPORTACION,
+      deliveryDays: 8,
+    },
+    // Husqvarna FE 350
+    {
+      motorcycle_id: husqMoto.id,
+      system_name: 'Motor',
+      oem_code: '79236034000',
+      name: 'Cadena Distribución Motor FE 350',
+      description: 'Cadena de distribución silenciosa OEM Husqvarna DOHC 350cc.',
+      reference_usd: 84.0,
+      defaultWorkshop: motoAsap,
+      availability: AVAILABILITY_TYPES.INMEDIATO_CR,
+      deliveryDays: 1,
+    },
+    {
+      motorcycle_id: husqMoto.id,
+      system_name: 'Motor',
+      oem_code: '79238015000',
+      name: 'Filtro de Aceite OEM Husqvarna 350',
+      description: 'Elemento filtrante original con malla sintética para servicio de 15 horas.',
+      reference_usd: 13.5,
+      defaultWorkshop: motoAsap,
+      availability: AVAILABILITY_TYPES.INMEDIATO_CR,
+      deliveryDays: 1,
+    },
+    {
+      motorcycle_id: husqMoto.id,
+      system_name: 'Frenos',
+      oem_code: '79013090000',
+      name: 'Pastillas Freno Trasero Brembo Husqvarna',
+      description: 'Juego trasero OEM Brembo/Husqvarna para pinza flotante.',
+      reference_usd: 46.0,
+      defaultWorkshop: motoAsap,
+      availability: AVAILABILITY_TYPES.INMEDIATO_CR,
+      deliveryDays: 1,
+    },
+    {
+      motorcycle_id: husqMoto.id,
+      system_name: 'Eléctrico',
+      oem_code: '79240001000',
+      name: 'Regulador de Voltaje / Rectificador OEM',
+      description: 'Módulo regulador-rectificador OEM Husqvarna FE para carga de batería.',
+      reference_usd: 126.0,
+      defaultWorkshop: motoAsap,
+      availability: AVAILABILITY_TYPES.PEDIDO_LOCAL,
+      deliveryDays: 4,
+    },
+    {
+      motorcycle_id: husqMoto.id,
+      system_name: 'Transmisión',
+      oem_code: '79232016000',
+      name: 'Cilindro Esclavo Embrague Hidráulico',
+      description: 'Actuador hidráulico Brembo OEM para sistema de embrague FE 350.',
+      reference_usd: 156.0,
+      defaultWorkshop: motoAsap,
+      availability: AVAILABILITY_TYPES.IMPORTACION,
+      deliveryDays: 7,
+    },
+    // GasGas EC 300
+    {
+      motorcycle_id: gasgasMoto.id,
+      system_name: 'Motor',
+      oem_code: '55430030000',
+      name: 'Kit Empaques Top-End GasGas EC 300',
+      description: 'Juego completo de empaques y o-rings de culata y cilindro OEM GasGas.',
+      reference_usd: 68.0,
+      defaultWorkshop: motoAsap,
+      availability: AVAILABILITY_TYPES.INMEDIATO_CR,
+      deliveryDays: 1,
+    },
+    {
+      motorcycle_id: gasgasMoto.id,
+      system_name: 'Frenos',
+      oem_code: 'A54013060000',
+      name: 'Disco Freno Delantero Braktec 260mm EC 300',
+      description: 'Rotor de freno delantero OEM GasGas Enduro de acero templado.',
+      reference_usd: 122.0,
+      defaultWorkshop: motoAsap,
+      availability: AVAILABILITY_TYPES.INMEDIATO_CR,
+      deliveryDays: 1,
+    },
+    {
+      motorcycle_id: gasgasMoto.id,
+      system_name: 'Transmisión',
+      oem_code: '50310051048',
+      name: 'Piñón de Ataque Delantero 13T CNC',
+      description: 'Piñón de salida 13 dientes acero endurecido OEM GasGas EC 300.',
+      reference_usd: 32.0,
+      defaultWorkshop: motoAsap,
+      availability: AVAILABILITY_TYPES.INMEDIATO_CR,
+      deliveryDays: 1,
+    },
+    {
+      motorcycle_id: gasgasMoto.id,
+      system_name: 'Suspensión',
+      oem_code: '50181503000',
+      name: 'Kit Reparación Bieleta y Basculante EC 300',
+      description: 'Rodamientos de agujas, bujes y retenes originales para bieleta GasGas.',
+      reference_usd: 114.0,
+      defaultWorkshop: motoAsap,
+      availability: AVAILABILITY_TYPES.PEDIDO_LOCAL,
+      deliveryDays: 5,
+    },
+    {
+      motorcycle_id: gasgasMoto.id,
+      system_name: 'Eléctrico',
+      oem_code: '55439004000',
+      name: 'Estator Encendido Inyección 2T GasGas EC 300',
+      description: 'Conjunto bobina estator 12V OEM GasGas para arranque e inyección.',
+      reference_usd: 219.0,
+      defaultWorkshop: motoAsap,
+      availability: AVAILABILITY_TYPES.IMPORTACION,
+      deliveryDays: 8,
+    },
+  ];
+
+  const bulkPartRows = enrichedOemPartsSpec.map((item) => ({
+    motorcycle_id: item.motorcycle_id,
+    model_3d_id: null,
+    mesh_node_id: null,
+    system_name: item.system_name,
+    oem_code: item.oem_code,
+    superseded_by_code: null,
+    name: item.name,
+    description: item.description,
+    verification_level: PART_VERIFICATION_LEVELS.VERIFICADO,
+    reference_usd: item.reference_usd,
+    image_url: getPartImageUrl(item.system_name, item.name),
+  }));
+
+  await OemPart.bulkCreate(bulkPartRows, { ignoreDuplicates: true });
+
+  const allParts = await OemPart.findAll();
+  for (const part of allParts) {
+    partsMap[part.oem_code] = part;
+  }
+
+  const existingOffers = await WorkshopInventory.findAll({
+    attributes: ['workshop_id', 'oem_part_id'],
+  });
+  const existingOfferKeys = new Set(
+    existingOffers.map((row) => `${row.workshop_id}::${row.oem_part_id}`)
+  );
+
+  const missingInventoryRows = [];
+  for (const spec of enrichedOemPartsSpec) {
+    const partRecord = partsMap[spec.oem_code];
+    if (!partRecord || !spec.defaultWorkshop) continue;
+    const key = `${spec.defaultWorkshop.id}::${partRecord.id}`;
+    if (existingOfferKeys.has(key)) continue;
+
+    existingOfferKeys.add(key);
+    const offerUsd = Math.round(spec.reference_usd * 1.04 * 100) / 100;
+    missingInventoryRows.push({
+      workshop_id: spec.defaultWorkshop.id,
+      oem_part_id: partRecord.id,
+      price_usd: offerUsd,
+      price_crc: Math.round(offerUsd * SEED_EXCHANGE_RATE * 100) / 100,
+      stock_qty: spec.availability === AVAILABILITY_TYPES.INMEDIATO_CR ? 6 : 2,
+      availability_type: spec.availability,
+      delivery_days: spec.deliveryDays,
+      warranty_days: 90,
+      evidence_url: `/uploads/evidences/seed-${spec.oem_code.toLowerCase()}.pdf`,
+      moderation_status: MODERATION_STATUSES.APROBADO_PRODUCCION,
+      moderation_notes: 'Verificado en producción con respaldo de distribuidor oficial.',
+    });
+  }
+
+  if (missingInventoryRows.length > 0) {
+    await WorkshopInventory.bulkCreate(missingInventoryRows);
+    offersCount += missingInventoryRows.length;
   }
 
   return { partsMap, offersCount };
@@ -992,19 +1448,59 @@ export async function runInitialSeed({ sync = true } = {}) {
   const exchangeRate = await seedInitialExchangeRate();
   await seedHistoricalOperations(usersMap, workshops, catalogCtx, partsMap);
 
+  let finalPartsCount = Object.keys(partsMap).length;
+  let finalOffersCount = offersCount;
+  const currentTotalParts = await OemPart.count();
+  if (currentTotalParts < 3000) {
+    const massiveSummary = await seedMassiveOemCatalog({ sync: false, verbose: false });
+    finalPartsCount = massiveSummary.totalPartsCount;
+    finalOffersCount = massiveSummary.totalOffersCount;
+  }
+
   return {
     usersCount: Object.keys(usersMap).length,
     policiesCount: policies.length,
     workshopsCount: 3,
     motorcyclesCount: Object.keys(catalogCtx.vehicles).length,
-    partsCount: Object.keys(partsMap).length,
-    inventoryOffersCount: offersCount,
+    partsCount: finalPartsCount,
+    inventoryOffersCount: finalOffersCount,
     maintenanceKitsCount: 3,
     exchangeRate: {
       buy: Number(exchangeRate.buy_rate),
       sell: Number(exchangeRate.sell_rate),
       effective_date: exchangeRate.effective_date,
     },
+  };
+}
+
+export async function ensureInitialCatalogSeeded({ minOemParts = 3000 } = {}) {
+  const [partsCount, b2wPart, kxCylinder] = await Promise.all([
+    OemPart.count(),
+    OemPart.findOne({ where: { oem_code: 'B2W-11311-00-00' } }),
+    OemPart.findOne({ where: { oem_code: '11005-0688' } }),
+  ]);
+
+  if (partsCount >= minOemParts && b2wPart && kxCylinder) {
+    return {
+      seeded: false,
+      reason: 'already_populated',
+      partsCount,
+    };
+  }
+
+  if (partsCount < 35 || !b2wPart || !kxCylinder) {
+    const summary = await runInitialSeed({ sync: false });
+    return {
+      seeded: true,
+      ...summary,
+    };
+  }
+
+  const massiveSummary = await seedMassiveOemCatalog({ sync: false, verbose: false });
+  return {
+    seeded: true,
+    partsCount: massiveSummary.totalPartsCount,
+    inventoryOffersCount: massiveSummary.totalOffersCount,
   };
 }
 

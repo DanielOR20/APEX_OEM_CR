@@ -34,6 +34,10 @@ export const MotorcycleCatalog = sequelize.define(
       type: DataTypes.STRING(80),
       allowNull: false,
     },
+    image_url: {
+      type: DataTypes.STRING(500),
+      allowNull: true,
+    },
   },
   {
     tableName: 'motorcycle_catalog',

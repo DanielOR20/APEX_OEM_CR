@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Bike,
@@ -12,6 +12,7 @@ import {
   Search,
   Loader2,
   ArrowRight,
+  WifiOff,
 } from 'lucide-react';
 import { httpClient, extractApiError } from '../../api/httpClient';
 import {
@@ -20,15 +21,46 @@ import {
   paginateItems,
 } from '../../components/ui/IosUiControls';
 
+const POPULAR_BRANDS = [
+  'Yamaha',
+  'KTM',
+  'Honda',
+  'Kawasaki',
+  'Husqvarna',
+  'GasGas',
+  'Suzuki',
+  'BMW',
+  'Triumph',
+  'Ducati',
+  'Beta',
+];
+
+const YEAR_OPTIONS = Array.from({ length: 32 }, (_, idx) => 2026 - idx);
+
 export function BuyerGaragePage() {
   const [garage, setGarage] = useState([]);
   const [vehicles, setVehicles] = useState([]);
   const [catalogParts, setCatalogParts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
+  const [modalErrorMsg, setModalErrorMsg] = useState('');
 
-  // Form para agregar motocicleta
-  const [selectedVehicleId, setSelectedVehicleId] = useState('');
+  // Form dinámico para agregar motocicleta (VIN + Marca + Año + Modelo oficial o texto libre)
+  const [vinSearchInput, setVinSearchInput] = useState('');
+  const [vinSearching, setVinSearching] = useState(false);
+  const [vinFeedback, setVinFeedback] = useState(null);
+
+  const [selectedBrand, setSelectedBrand] = useState('Yamaha');
+  const [customBrand, setCustomBrand] = useState('');
+  const [selectedYear, setSelectedYear] = useState(2023);
+  const [modelOptions, setModelOptions] = useState([]);
+  const [selectedModel, setSelectedModel] = useState('');
+  const [manualModelMode, setManualModelMode] = useState(false);
+  const [customModelText, setCustomModelText] = useState('');
+  const [detectedDisplacementCc, setDetectedDisplacementCc] = useState(null);
+  const [loadingModels, setLoadingModels] = useState(false);
+  const [modelsNotice, setModelsNotice] = useState('');
+
   const [nickname, setNickname] = useState('');
   const [vinOptional, setVinOptional] = useState('');
   const [adding, setAdding] = useState(false);
@@ -36,9 +68,22 @@ export function BuyerGaragePage() {
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [page, setPage] = useState(1);
 
-  // Estado Agente 02 en Modal dedicado para evitar desbordamiento vertical
+  const pendingVinModelRef = useRef('');
+
+  // Estado Validación Cruzada en Modal dedicado para evitar desbordamiento vertical
   const [activeAgentEntry, setActiveAgentEntry] = useState(null);
   const [agentStates, setAgentStates] = useState({});
+
+  const effectiveBrand =
+    selectedBrand === '__other__' ? customBrand.trim() : selectedBrand.trim();
+
+  const brandSelectOptions = useMemo(() => {
+    const merged = new Set(POPULAR_BRANDS);
+    vehicles.forEach((v) => {
+      if (v.brand) merged.add(v.brand);
+    });
+    return Array.from(merged).sort((a, b) => a.localeCompare(b, 'es'));
+  }, [vehicles]);
 
   const loadData = async () => {
     setLoading(true);
@@ -47,7 +92,7 @@ export function BuyerGaragePage() {
       const [garageRes, vehiclesRes, partsRes] = await Promise.all([
         httpClient.get('/catalog/garage'),
         httpClient.get('/catalog/vehicles', { params: { limit: 100 } }),
-        httpClient.get('/catalog/parts', { params: { limit: 50 } }),
+        httpClient.get('/catalog/parts', { params: { limit: 100 } }),
       ]);
 
       const garageList = Array.isArray(garageRes.data?.data) ? garageRes.data.data : [];
@@ -61,10 +106,6 @@ export function BuyerGaragePage() {
       setGarage(garageList);
       setVehicles(vehicleList);
       setCatalogParts(partsList);
-
-      if (vehicleList.length > 0 && !selectedVehicleId) {
-        setSelectedVehicleId(String(vehicleList[0].id));
-      }
     } catch (err) {
       const apiErr = extractApiError(err);
       setErrorMsg(apiErr.message || 'No fue posible cargar tu garaje y el catálogo maestro.');
@@ -78,28 +119,256 @@ export function BuyerGaragePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Consulta automática de modelos oficiales al seleccionar Marca y Año dentro del modal
+  useEffect(() => {
+    if (!addModalOpen) return undefined;
+    if (!effectiveBrand || effectiveBrand.length < 2 || !selectedYear) {
+      setModelOptions([]);
+      return undefined;
+    }
+
+    let active = true;
+    const timer = setTimeout(async () => {
+      setLoadingModels(true);
+      setModelsNotice('');
+
+      try {
+        const { data } = await httpClient.get('/integrations/vehicles/models', {
+          params: {
+            make: effectiveBrand,
+            year: Number(selectedYear),
+          },
+        });
+
+        if (!active) return;
+
+        const payload = data?.data || {};
+        const remoteModels = Array.isArray(payload.models) ? payload.models : [];
+
+        // Integra también modelos ya registrados localmente para esa marca y año
+        const mergedMap = new Map();
+        vehicles
+          .filter(
+            (v) =>
+              String(v.brand || '').toLowerCase() === effectiveBrand.toLowerCase() &&
+              Number(v.year) === Number(selectedYear)
+          )
+          .forEach((v) => {
+            mergedMap.set(String(v.model).toLowerCase(), {
+              make: v.brand,
+              model: v.model,
+              year: v.year,
+              displacement_cc: v.engine_cc ?? null,
+            });
+          });
+
+        remoteModels.forEach((item) => {
+          if (!item?.model) return;
+          const key = String(item.model).toLowerCase();
+          if (!mergedMap.has(key)) {
+            mergedMap.set(key, item);
+          }
+        });
+
+        const mergedList = Array.from(mergedMap.values()).sort((a, b) =>
+          a.model.localeCompare(b.model, 'es')
+        );
+        setModelOptions(mergedList);
+
+        const vinTargetModel = pendingVinModelRef.current;
+        if (vinTargetModel) {
+          pendingVinModelRef.current = '';
+          const foundInList = mergedList.find(
+            (m) => m.model.toLowerCase() === vinTargetModel.toLowerCase()
+          );
+          if (foundInList) {
+            setManualModelMode(false);
+            setSelectedModel(foundInList.model);
+            setCustomModelText('');
+            if (foundInList.displacement_cc) {
+              setDetectedDisplacementCc(foundInList.displacement_cc);
+            }
+          } else {
+            setManualModelMode(true);
+            setCustomModelText(vinTargetModel);
+            setSelectedModel('');
+          }
+          return;
+        }
+
+        if (payload.offline_fallback) {
+          setModelsNotice(
+            mergedList.length > 0
+              ? 'Catálogo en línea temporalmente no disponible; mostrando referencias guardadas o texto libre.'
+              : 'Catálogo en línea no disponible sin conexión. Escribe tu modelo manualmente.'
+          );
+          if (mergedList.length === 0) {
+            setManualModelMode(true);
+            setSelectedModel('');
+          } else {
+            setSelectedModel((prev) =>
+              mergedList.some((m) => m.model === prev) ? prev : mergedList[0].model
+            );
+          }
+          return;
+        }
+
+        if (mergedList.length === 0) {
+          setManualModelMode(true);
+          setSelectedModel('');
+          setModelsNotice(
+            `No se encontraron modelos listados para ${effectiveBrand} (${selectedYear}). Puedes escribirlo manualmente.`
+          );
+        } else {
+          setManualModelMode(false);
+          setSelectedModel((prev) =>
+            mergedList.some((m) => m.model === prev) ? prev : mergedList[0].model
+          );
+        }
+      } catch {
+        if (!active) return;
+        setModelOptions([]);
+        setManualModelMode(true);
+        setModelsNotice(
+          'Sin conexión al catálogo oficial en este momento. Escribe el modelo de tu motocicleta manualmente.'
+        );
+      } finally {
+        if (active) setLoadingModels(false);
+      }
+    }, 220);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [addModalOpen, effectiveBrand, selectedYear, vehicles]);
+
+  const handleSearchVin = async () => {
+    const cleanVin = vinSearchInput.trim().toUpperCase();
+    if (!cleanVin) return;
+
+    setVinSearching(true);
+    setVinFeedback(null);
+    setModalErrorMsg('');
+
+    try {
+      const { data } = await httpClient.get(
+        `/integrations/vehicles/vin/${encodeURIComponent(cleanVin)}`
+      );
+      const info = data?.data || {};
+      setVinOptional(cleanVin);
+
+      if (!info.found || (!info.make && !info.model)) {
+        setVinFeedback({
+          type: 'error',
+          text: 'No encontramos datos vehiculares para ese número de serie. Completa marca, año y modelo manualmente.',
+        });
+        return;
+      }
+
+      if (info.make) {
+        const matchedBrand = brandSelectOptions.find(
+          (b) => b.toLowerCase() === String(info.make).toLowerCase()
+        );
+        if (matchedBrand) {
+          setSelectedBrand(matchedBrand);
+          setCustomBrand('');
+        } else {
+          setSelectedBrand('__other__');
+          setCustomBrand(info.make);
+        }
+      }
+
+      if (info.year) {
+        setSelectedYear(Number(info.year));
+      }
+
+      if (info.displacement_cc) {
+        setDetectedDisplacementCc(Number(info.displacement_cc));
+      }
+
+      if (info.model) {
+        pendingVinModelRef.current = info.model;
+        setSelectedModel(info.model);
+        setCustomModelText(info.model);
+      }
+
+      setVinFeedback({
+        type: 'success',
+        text: `Identificada: ${[info.make, info.model, info.year, info.displacement_cc ? `${info.displacement_cc}cc` : null]
+          .filter(Boolean)
+          .join(' · ')}`,
+      });
+    } catch (err) {
+      const apiErr = extractApiError(err);
+      setVinFeedback({
+        type: 'error',
+        text:
+          apiErr.message ||
+          'No fue posible consultar el número de serie en este momento. Puedes ingresar los datos manualmente.',
+      });
+    } finally {
+      setVinSearching(false);
+    }
+  };
+
+  const finalModelValue = manualModelMode ? customModelText.trim() : selectedModel.trim();
+
   const handleAddMotorcycle = async (e) => {
     e.preventDefault();
-    if (!selectedVehicleId) return;
+    if (!effectiveBrand || !finalModelValue || !selectedYear) {
+      setModalErrorMsg('Completa Marca, Año y Modelo antes de guardar.');
+      return;
+    }
+
     setAdding(true);
+    setModalErrorMsg('');
     setErrorMsg('');
 
     try {
-      const { data } = await httpClient.post('/catalog/garage', {
-        motorcycle_id: Number(selectedVehicleId),
-        nickname: nickname.trim() || undefined,
-        vin_optional: vinOptional.trim() || undefined,
-      });
+      const matchedCatalogVehicle = vehicles.find(
+        (v) =>
+          String(v.brand || '').toLowerCase() === effectiveBrand.toLowerCase() &&
+          String(v.model || '').toLowerCase() === finalModelValue.toLowerCase() &&
+          Number(v.year) === Number(selectedYear)
+      );
+
+      const selectedModelObj = modelOptions.find(
+        (m) => m.model.toLowerCase() === finalModelValue.toLowerCase()
+      );
+
+      const payload = matchedCatalogVehicle
+        ? {
+            motorcycle_id: Number(matchedCatalogVehicle.id),
+            nickname: nickname.trim() || undefined,
+            vin_optional: vinOptional.trim() || undefined,
+          }
+        : {
+            brand: effectiveBrand,
+            model: finalModelValue,
+            year: Number(selectedYear),
+            engine_cc:
+              detectedDisplacementCc || selectedModelObj?.displacement_cc || undefined,
+            nickname: nickname.trim() || undefined,
+            vin_optional: vinOptional.trim() || undefined,
+          };
+
+      const { data } = await httpClient.post('/catalog/garage', payload);
       if (data?.data) {
         setGarage((prev) => [data.data, ...prev]);
         setNickname('');
         setVinOptional('');
+        setVinSearchInput('');
+        setVinFeedback(null);
+        setCustomModelText('');
+        setDetectedDisplacementCc(null);
         setPage(1);
         setAddModalOpen(false);
+        loadData();
       }
     } catch (err) {
       const apiErr = extractApiError(err);
-      setErrorMsg(apiErr.message || 'No se pudo agregar la motocicleta al garaje.');
+      setModalErrorMsg(apiErr.message || 'No se pudo agregar la motocicleta al garaje.');
     } finally {
       setAdding(false);
     }
@@ -342,32 +611,198 @@ export function BuyerGaragePage() {
       {/* Modal Apple: Agregar Motocicleta */}
       <IosModal
         open={addModalOpen}
-        onClose={() => setAddModalOpen(false)}
+        onClose={() => {
+          setAddModalOpen(false);
+          setModalErrorMsg('');
+        }}
         title="Agregar Motocicleta al Garaje"
-        subtitle="Selecciona un vehículo del catálogo maestro oficial de Costa Rica"
+        subtitle="Busca por número de serie (VIN) o selecciona marca, año y modelo oficial"
         maxWidth="max-w-xl"
       >
         <form onSubmit={handleAddMotorcycle} className="space-y-4">
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-[#18181B]">
-              Marca, Modelo, Año y Versión
-            </label>
-            <select
-              value={selectedVehicleId}
-              onChange={(e) => setSelectedVehicleId(e.target.value)}
-              required
-              className="ios-input text-xs"
+          {/* Autocompletar con número de serie (VIN) */}
+          <div className="rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-3.5 space-y-2">
+            <label
+              htmlFor="garage-vin-search"
+              className="block text-xs font-bold text-[#09090B]"
             >
-              {vehicles.length === 0 ? (
-                <option value="">Cargando catálogo maestro...</option>
-              ) : (
-                vehicles.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.brand} {v.model} ({v.year}) — {v.version} ({v.engine_cc}cc)
+              Autocompletar con número de serie (VIN)
+            </label>
+            <div className="flex gap-2">
+              <input
+                id="garage-vin-search"
+                type="text"
+                value={vinSearchInput}
+                onChange={(e) => {
+                  const val = e.target.value.toUpperCase();
+                  setVinSearchInput(val);
+                  setVinOptional(val);
+                }}
+                placeholder="Ej. JYACG40C0PA004819 (opcional)"
+                className="ios-input py-2 font-mono-tech text-xs"
+              />
+              <button
+                type="button"
+                onClick={handleSearchVin}
+                disabled={vinSearching || !vinSearchInput.trim()}
+                className="ios-btn-primary shrink-0 px-4 py-2 text-xs"
+              >
+                {vinSearching ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Search className="h-3.5 w-3.5" />
+                )}
+                Buscar
+              </button>
+            </div>
+
+            {vinFeedback && (
+              <div
+                className={`flex items-start gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px] font-medium ${
+                  vinFeedback.type === 'success'
+                    ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                    : 'bg-amber-50 text-amber-800 border border-amber-200'
+                }`}
+              >
+                {vinFeedback.type === 'success' ? (
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                ) : (
+                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+                )}
+                <span>{vinFeedback.text}</span>
+              </div>
+            )}
+          </div>
+
+          {modalErrorMsg && (
+            <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-2.5 text-xs text-red-800">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+              <span>{modalErrorMsg}</span>
+            </div>
+          )}
+
+          {/* Selector Marca y Año */}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-[#18181B]">
+                Marca
+              </label>
+              <select
+                value={selectedBrand}
+                onChange={(e) => {
+                  setSelectedBrand(e.target.value);
+                  setDetectedDisplacementCc(null);
+                }}
+                className="ios-input text-xs"
+              >
+                {brandSelectOptions.map((brand) => (
+                  <option key={brand} value={brand}>
+                    {brand}
                   </option>
-                ))
+                ))}
+                <option value="__other__">Otra marca...</option>
+              </select>
+
+              {selectedBrand === '__other__' && (
+                <input
+                  type="text"
+                  value={customBrand}
+                  onChange={(e) => setCustomBrand(e.target.value)}
+                  placeholder="Escribe la marca (ej. Beta)"
+                  required
+                  className="ios-input mt-2 text-xs"
+                />
               )}
-            </select>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-[#18181B]">
+                Año
+              </label>
+              <select
+                value={selectedYear}
+                onChange={(e) => {
+                  setSelectedYear(Number(e.target.value));
+                  setDetectedDisplacementCc(null);
+                }}
+                className="ios-input font-mono-tech text-xs"
+              >
+                {YEAR_OPTIONS.map((yr) => (
+                  <option key={yr} value={yr}>
+                    {yr}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Selector dinámico de Modelo oficial + Opción de texto libre */}
+          <div>
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <label className="text-xs font-semibold text-[#18181B]">
+                Modelo
+                {loadingModels && (
+                  <span className="ml-2 inline-flex items-center gap-1 font-normal text-[#6D28D9]">
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                    Cargando modelos...
+                  </span>
+                )}
+              </label>
+
+              <button
+                type="button"
+                onClick={() => setManualModelMode((prev) => !prev)}
+                className="text-[11px] font-semibold text-[#6D28D9] hover:underline"
+              >
+                {manualModelMode && modelOptions.length > 0
+                  ? 'Elegir de lista oficial'
+                  : 'Escribir modelo manualmente'}
+              </button>
+            </div>
+
+            {!manualModelMode && modelOptions.length > 0 ? (
+              <select
+                value={selectedModel}
+                onChange={(e) => {
+                  if (e.target.value === '__manual__') {
+                    setManualModelMode(true);
+                    setSelectedModel('');
+                    return;
+                  }
+                  setSelectedModel(e.target.value);
+                  const found = modelOptions.find((m) => m.model === e.target.value);
+                  if (found?.displacement_cc) {
+                    setDetectedDisplacementCc(found.displacement_cc);
+                  }
+                }}
+                required
+                className="ios-input text-xs"
+              >
+                {modelOptions.map((item) => (
+                  <option key={item.model} value={item.model}>
+                    {item.model}
+                    {item.displacement_cc ? ` (${item.displacement_cc}cc)` : ''}
+                  </option>
+                ))}
+                <option value="__manual__">Otro modelo (escribir manualmente)...</option>
+              </select>
+            ) : (
+              <input
+                type="text"
+                value={customModelText}
+                onChange={(e) => setCustomModelText(e.target.value)}
+                placeholder="Ej. YZ250F, CRF450R, 300 EXC TPI..."
+                required
+                className="ios-input text-xs"
+              />
+            )}
+
+            {modelsNotice && (
+              <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-[#52525B]">
+                <WifiOff className="h-3.5 w-3.5 shrink-0 text-[#6D28D9]" />
+                <span>{modelsNotice}</span>
+              </p>
+            )}
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
@@ -391,7 +826,7 @@ export function BuyerGaragePage() {
               <input
                 type="text"
                 value={vinOptional}
-                onChange={(e) => setVinOptional(e.target.value)}
+                onChange={(e) => setVinOptional(e.target.value.toUpperCase())}
                 placeholder="VBK..."
                 className="ios-input font-mono-tech text-xs"
               />
@@ -401,14 +836,17 @@ export function BuyerGaragePage() {
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
-              onClick={() => setAddModalOpen(false)}
+              onClick={() => {
+                setAddModalOpen(false);
+                setModalErrorMsg('');
+              }}
               className="ios-btn-secondary py-2 px-4 text-xs"
             >
               Cancelar
             </button>
             <button
               type="submit"
-              disabled={adding || !selectedVehicleId}
+              disabled={adding || !effectiveBrand || !finalModelValue}
               className="ios-btn-primary py-2 px-5 text-xs"
             >
               <Plus className="h-4 w-4" />

@@ -2,6 +2,7 @@ import { env } from './config/env.js';
 import { API_PREFIX } from './config/constants.js';
 import { connectDatabase, sequelize } from './config/database.js';
 import './models/index.js';
+import { ensureInitialCatalogSeeded } from './seeders/initialSeed.js';
 import { app } from './app.js';
 
 let server;
@@ -13,6 +14,12 @@ async function startServer() {
     console.log(
       `[DB] Conectado a MySQL (${dbStatus.database} en ${dbStatus.host}:${dbStatus.port}) | sync=${dbStatus.synced}`
     );
+    const seedResult = await ensureInitialCatalogSeeded();
+    if (seedResult.seeded) {
+      console.log(
+        `[Seed] Catálogo OEM enriquecido automáticamente al iniciar (${seedResult.partsCount} repuestos OEM disponibles).`
+      );
+    }
   } catch (error) {
     console.error(`[DB] Advertencia de arranque: ${error.message}`);
     console.error(

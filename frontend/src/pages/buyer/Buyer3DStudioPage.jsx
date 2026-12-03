@@ -22,6 +22,7 @@ import {
   RENDER_MODES,
 } from '../../components/OemAssemblyViewer3D';
 import { IosModal, IosSegmentedTabs } from '../../components/ui/IosUiControls';
+import { PartImage } from '../../components/PartImage';
 import { extractApiError, httpClient } from '../../api/httpClient';
 
 function isYamahaVehicle(vehicle) {
@@ -60,7 +61,7 @@ export function Buyer3DStudioPage() {
       setLoadingVehicles(true);
       const [vehRes, partsRes] = await Promise.allSettled([
         httpClient.get('/catalog/vehicles', { params: { limit: 50 } }),
-        httpClient.get('/catalog/parts', { params: { limit: 100 } }),
+        httpClient.get('/catalog/parts', { params: { brand: 'Yamaha', limit: 100 } }),
       ]);
 
       if (!active) return;
@@ -347,15 +348,17 @@ export function Buyer3DStudioPage() {
                                 key={node.id}
                                 type="button"
                                 onClick={() => setSelectedNodeMeta(node)}
-                                className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1 text-left text-[11px] transition ${
+                                className={`flex w-full flex-col gap-0.5 rounded-lg px-2.5 py-1.5 text-left transition ${
                                   isActive
-                                    ? 'bg-[#F3E8FF] font-bold text-[#6D28D9]'
+                                    ? 'bg-[#F3E8FF] text-[#6D28D9]'
                                     : 'text-[#18181B] hover:bg-[#F5F5F7]'
                                 }`}
                               >
-                                <span className="truncate">{node.name}</span>
-                                <span className="shrink-0 font-mono-tech text-[9px] text-[#52525B]">
-                                  {node.id}
+                                <span className={`truncate text-[11px] ${isActive ? 'font-bold' : 'font-semibold'}`}>
+                                  {node.name}
+                                </span>
+                                <span className="truncate font-mono-tech text-[10px] text-[#52525B]">
+                                  {node.oemCode}
                                 </span>
                               </button>
                             );
@@ -412,7 +415,7 @@ export function Buyer3DStudioPage() {
                     <div className="rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] p-3 space-y-1">
                       <div className="flex items-center justify-between gap-1">
                         <span className="font-mono-tech text-[11px] font-bold text-[#6D28D9]">
-                          {matchedCatalogPart?.oem_code || selectedNodeMeta.oemCode}
+                          {selectedNodeMeta.oemCode || matchedCatalogPart?.oem_code}
                         </span>
                         <span className="rounded-full bg-[#F3E8FF] px-2 py-0.5 text-[10px] font-bold text-[#6D28D9]">
                           {selectedNodeMeta.category}
@@ -421,8 +424,8 @@ export function Buyer3DStudioPage() {
                       <h3 className="truncate text-sm font-bold text-[#09090B]">
                         {selectedNodeMeta.name}
                       </h3>
-                      <p className="truncate font-mono-tech text-[10px] text-[#52525B]">
-                        Componente: {selectedNodeMeta.id} · {selectedNodeMeta.systemName}
+                      <p className="truncate text-[11px] font-medium text-[#52525B]">
+                        {selectedNodeMeta.systemName}
                       </p>
                     </div>
 
@@ -479,11 +482,11 @@ export function Buyer3DStudioPage() {
                         </>
                       ) : (
                         <p className="text-[11px] text-[#52525B]">
-                          Presiona &quot;Consultar compatibilidad y montaje&quot; para validar el ajuste OEM y especificaciones técnicas de la pieza{' '}
-                          <span className="font-mono-tech font-bold text-[#09090B]">
-                            {selectedNodeMeta.id}
-                          </span>
-                          .
+                          Presiona &quot;Consultar compatibilidad y montaje&quot; para validar el ajuste OEM y especificaciones técnicas de{' '}
+                          <span className="font-semibold text-[#09090B]">
+                            {selectedNodeMeta.name}
+                          </span>{' '}
+                          (<span className="font-mono-tech font-bold text-[#6D28D9]">{selectedNodeMeta.oemCode}</span>).
                         </p>
                       )}
                     </div>
@@ -552,20 +555,30 @@ export function Buyer3DStudioPage() {
                 : 'hover:border-[#6D28D9]/50'
             }`}
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <span className="ios-pill bg-[#6D28D9] text-white">
-                  <Sparkles className="h-3 w-3" />
-                  Modelo 3D CAD Activo · Full HD
-                </span>
-                <h3 className="mt-2 text-lg font-bold text-[#09090B]">
-                  Yamaha YZ450F / {starYamahaVehicle?.model || 'YZ250F'}
-                </h3>
-                <p className="text-xs text-[#52525B]">
-                  {starYamahaVehicle
-                    ? `${starYamahaVehicle.year} · ${starYamahaVehicle.version} (${starYamahaVehicle.engine_cc}cc)`
-                    : '4T DOHC · Culata Invertida · Suspensión KYB'}
-                </p>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3.5">
+                <PartImage
+                  isMotorcycle
+                  brand="Yamaha"
+                  model={starYamahaVehicle?.model || 'YZ450F'}
+                  src={starYamahaVehicle?.image_url}
+                  showBrandBadge={false}
+                  className="h-20 w-32 shrink-0 rounded-xl border border-[#E5E7EB]"
+                />
+                <div>
+                  <span className="ios-pill bg-[#6D28D9] text-white">
+                    <Sparkles className="h-3 w-3" />
+                    Modelo 3D CAD Activo · Full HD
+                  </span>
+                  <h3 className="mt-2 text-lg font-bold text-[#09090B]">
+                    Yamaha YZ450F / {starYamahaVehicle?.model || 'YZ250F'}
+                  </h3>
+                  <p className="text-xs text-[#52525B]">
+                    {starYamahaVehicle
+                      ? `${starYamahaVehicle.year} · ${starYamahaVehicle.version} (${starYamahaVehicle.engine_cc}cc)`
+                      : '4T DOHC · Culata Invertida · Suspensión KYB'}
+                  </p>
+                </div>
               </div>
               <span className="ios-btn-primary py-1.5 px-3 text-xs">
                 Abrir Visor 3D
@@ -583,43 +596,54 @@ export function Buyer3DStudioPage() {
               return (
                 <div
                   key={moto.id}
-                  className={`ios-card flex flex-col justify-between p-3.5 transition ${
+                  className={`ios-card flex flex-col justify-between p-0 overflow-hidden transition ${
                     isSelected
                       ? 'border-[#6D28D9] bg-[#F5F5F7]'
                       : 'hover:border-[#6D28D9]/30'
                   }`}
                 >
-                  <div>
-                    <span className="inline-block rounded-full bg-[#F5F5F7] px-2 py-0.5 text-[10px] font-semibold text-[#52525B]">
-                      Digitalización 3D en curso
-                    </span>
-                    <h4 className="mt-1.5 text-sm font-bold text-[#09090B]">
-                      {moto.brand} {moto.model}
-                    </h4>
-                    <p className="font-mono-tech text-[11px] text-[#52525B]">
-                      {moto.year} · {moto.engine_cc}cc · {moto.category}
-                    </p>
-                  </div>
+                  <PartImage
+                    isMotorcycle
+                    brand={moto.brand}
+                    model={moto.model}
+                    src={moto.image_url}
+                    showBrandBadge={false}
+                    className="h-28 w-full shrink-0"
+                  />
 
-                  <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#E5E7EB] pt-2">
-                    <Link
-                      to={`/comprador/catalogo?motorcycle_id=${moto.id}`}
-                      onClick={() => setCatalogModalOpen(false)}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#6D28D9] hover:text-[#9D00FF]"
-                    >
-                      Repuestos OEM
-                      <ArrowRight className="h-3 w-3" />
-                    </Link>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedVehicleId(moto.id);
-                        setCatalogModalOpen(false);
-                      }}
-                      className="rounded-lg border border-[#E5E7EB] px-2 py-0.5 text-[11px] font-medium text-[#18181B] hover:bg-[#F5F5F7]"
-                    >
-                      Ver Ficha
-                    </button>
+                  <div className="p-3.5 flex flex-1 flex-col justify-between">
+                    <div>
+                      <span className="inline-block rounded-full bg-[#F5F5F7] px-2 py-0.5 text-[10px] font-semibold text-[#52525B]">
+                        Digitalización 3D en curso
+                      </span>
+                      <h4 className="mt-1.5 text-sm font-bold text-[#09090B]">
+                        {moto.brand} {moto.model}
+                      </h4>
+                      <p className="font-mono-tech text-[11px] text-[#52525B]">
+                        {moto.year} · {moto.engine_cc}cc · {moto.category}
+                      </p>
+                    </div>
+
+                    <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#E5E7EB] pt-2">
+                      <Link
+                        to={`/comprador/catalogo?motorcycle_id=${moto.id}`}
+                        onClick={() => setCatalogModalOpen(false)}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#6D28D9] hover:text-[#9D00FF]"
+                      >
+                        Repuestos OEM
+                        <ArrowRight className="h-3 w-3" />
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedVehicleId(moto.id);
+                          setCatalogModalOpen(false);
+                        }}
+                        className="rounded-lg border border-[#E5E7EB] px-2 py-0.5 text-[11px] font-medium text-[#18181B] hover:bg-[#F5F5F7]"
+                      >
+                        Ver Ficha
+                      </button>
+                    </div>
                   </div>
                 </div>
               );

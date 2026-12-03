@@ -4,3 +4,9 @@ export {
   createHaciendaIntegration,
   validateTaxId,
 } from './haciendaIntegration.js';
+export {
+  nhtsaClient,
+  createNhtsaClient,
+  normalizeVehicleMake,
+  parseDisplacementCc,
+} from './nhtsaClient.js';
