@@ -1,0 +1,62 @@
+import { agentOrchestrator } from '../agents/agentOrchestrator.js';
+
+export async function listAgents(req, res, next) {
+  try {
+    const agents = agentOrchestrator.listAgents(req.user.role);
+    return res.status(200).json({
+      success: true,
+      data: {
+        total: agents.length,
+        agents,
+      },
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function executeAgent(req, res, next) {
+  try {
+    const result = await agentOrchestrator.executeAgent(
+      req.params.agentNumber,
+      req.user,
+      req.body ?? {}
+    );
+    return res.status(200).json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function runBackgroundCycle(req, res, next) {
+  try {
+    const result = await agentOrchestrator.runBackgroundCycle(req.user, req.body ?? {});
+    return res.status(200).json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function getExecutionLogs(req, res, next) {
+  try {
+    const { agent_number, user_role, status, limit } = req.query ?? {};
+    const logs = await agentOrchestrator.listExecutionLogs({
+      agent_number,
+      user_role,
+      status,
+      limit,
+    });
+    return res.status(200).json({
+      success: true,
+      data: logs,
+    });
+  } catch (error) {
+    return next(error);
+  }
+}

@@ -1,0 +1,108 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import hpp from 'hpp';
+import morgan from 'morgan';
+import swaggerUi from 'swagger-ui-express';
+import { env } from './config/env.js';
+import { API_PREFIX } from './config/constants.js';
+import { swaggerSpec } from './config/swagger.js';
+import { apiLimiter } from './middlewares/rateLimitMiddleware.js';
+import { sanitizeMiddleware } from './middlewares/sanitizeMiddleware.js';
+import apiRoutes from './routes/index.js';
+import { AppError, notFoundHandler, errorHandler } from './middlewares/errorHandler.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const uploadsDirectory = path.resolve(__dirname, '../uploads');
+
+export function createCorsOriginValidator(allowedOrigins = env.corsOrigins) {
+  const allowedSet = new Set(allowedOrigins.map((origin) => origin.trim().toLowerCase()));
+
+  return (origin, callback) => {
+    if (!origin) {
+      return callback(null, true);
+    }
+
+    const normalized = String(origin).trim().toLowerCase();
+    if (allowedSet.has(normalized)) {
+      return callback(null, true);
+    }
+
+    return callback(
+      new AppError(
+        `Origen CORS no autorizado: ${origin}`,
+        403,
+        'CORS_ORIGIN_FORBIDDEN'
+      )
+    );
+  };
+}
+
+export function createApp() {
+  const app = express();
+
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    })
+  );
+  app.use(
+    cors({
+      origin: createCorsOriginValidator(env.corsOrigins),
+      credentials: true,
+    })
+  );
+  app.use(express.json({ limit: '1mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+  app.use(hpp());
+  app.use(sanitizeMiddleware);
+
+  if (env.nodeEnv !== 'test') {
+    app.use(morgan(env.nodeEnv === 'production' ? 'combined' : 'dev'));
+  }
+
+  app.use(
+    '/uploads',
+    express.static(uploadsDirectory, {
+      dotfiles: 'deny',
+      index: false,
+    })
+  );
+
+  app.get('/api/docs.json', (_req, res) => {
+    res.status(200).json(swaggerSpec);
+  });
+
+  app.use(
+    '/api/docs',
+    (_req, res, next) => {
+      res.removeHeader('Content-Security-Policy');
+      next();
+    },
+    swaggerUi.serve,
+    swaggerUi.setup(swaggerSpec, { explorer: true })
+  );
+
+  app.get('/', (_req, res) => {
+    res.status(200).json({
+      success: true,
+      service: 'APEX OEM CR Backend API',
+      version: '1.0.0',
+      health: `${API_PREFIX}/health`,
+      docs: '/api/docs',
+    });
+  });
+
+  app.use(API_PREFIX, apiLimiter, apiRoutes);
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+
+  return app;
+}
+
+export const app = createApp();
+export default app;

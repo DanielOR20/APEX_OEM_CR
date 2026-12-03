@@ -1,0 +1,57 @@
+import { Router } from 'express';
+import {
+  createRequest,
+  createOrder,
+  getMyOrders,
+  getMyRequests,
+  acceptQuote,
+  getMyClaims,
+  getTracking,
+  addMilestone,
+  createClaim,
+  getReceipt,
+} from '../controllers/orderController.js';
+import { authenticateJWT, authorizeRoles } from '../middlewares/authMiddleware.js';
+import { USER_ROLES } from '../config/constants.js';
+
+const router = Router();
+
+router.use(authenticateJWT);
+
+router.get('/my-orders', authorizeRoles(USER_ROLES.COMPRADOR), getMyOrders);
+router.get('/my-requests', authorizeRoles(USER_ROLES.COMPRADOR), getMyRequests);
+router.get('/my-claims', authorizeRoles(USER_ROLES.COMPRADOR), getMyClaims);
+router.patch('/quotes/:quoteId/accept', authorizeRoles(USER_ROLES.COMPRADOR), acceptQuote);
+
+router.post('/requests', authorizeRoles(USER_ROLES.COMPRADOR), createRequest);
+router.post('/', authorizeRoles(USER_ROLES.COMPRADOR), createOrder);
+router.post('/claims', authorizeRoles(USER_ROLES.COMPRADOR), createClaim);
+
+router.get(
+  '/:id/receipt',
+  authorizeRoles(
+    USER_ROLES.COMPRADOR,
+    USER_ROLES.COLABORADOR,
+    USER_ROLES.ADMIN,
+    USER_ROLES.AUDITOR
+  ),
+  getReceipt
+);
+
+router.get(
+  '/:id/tracking',
+  authorizeRoles(
+    USER_ROLES.COMPRADOR,
+    USER_ROLES.COLABORADOR,
+    USER_ROLES.ADMIN,
+    USER_ROLES.AUDITOR
+  ),
+  getTracking
+);
+router.post(
+  '/:id/tracking',
+  authorizeRoles(USER_ROLES.ADMIN, USER_ROLES.COLABORADOR),
+  addMilestone
+);
+
+export default router;
