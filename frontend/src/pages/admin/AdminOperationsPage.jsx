@@ -10,6 +10,11 @@ import {
   Loader2,
 } from 'lucide-react';
 import { httpClient, extractApiError } from '../../api/httpClient';
+import {
+  IosPagination,
+  IosSegmentedTabs,
+  paginateItems,
+} from '../../components/ui/IosUiControls';
 
 const MILESTONE_OPTIONS = [
   { value: 'despacho_origen', label: 'Despacho en Origen' },
@@ -49,6 +54,8 @@ export function AdminOperationsPage() {
 
   // Estado resolución reclamos { [claimId]: { status, notes, saving } }
   const [claimForms, setClaimForms] = useState({});
+  const [ordersPage, setOrdersPage] = useState(1);
+  const [claimsPage, setClaimsPage] = useState(1);
 
   const loadData = async () => {
     setLoading(true);
@@ -138,68 +145,64 @@ export function AdminOperationsPage() {
 
   const activeOrder = orders.find((o) => Number(o.id) === Number(selectedOrderId)) || null;
 
+  const {
+    pageItems: pagedOrders,
+    currentPage: safeOrdersPage,
+    totalPages: totalOrdersPages,
+    totalItems: totalOrdersItems,
+  } = paginateItems(orders, ordersPage, 4);
+
+  const {
+    pageItems: pagedClaims,
+    currentPage: safeClaimsPage,
+    totalPages: totalClaimsPages,
+    totalItems: totalClaimsItems,
+  } = paginateItems(claims, claimsPage, 2);
+
   return (
-    <div className="space-y-6">
-      <section className="ios-card-lg p-7 sm:p-9 space-y-5">
-        <div className="flex flex-wrap items-start justify-between gap-4">
+    <div className="flex h-full flex-col gap-3 overflow-hidden">
+      <section className="ios-card-lg shrink-0 p-4 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="ios-pill bg-[#F3E8FF] text-[#6D28D9]">
               <Truck className="h-3.5 w-3.5" />
-              Supervisión Logística y Garantías · UI-39 y UI-40
+              Supervisión Logística y Garantías
             </div>
-            <h1 className="mt-3 text-2xl font-bold tracking-tight text-[#09090B] sm:text-3xl">
+            <h1 className="mt-1.5 text-xl font-bold tracking-tight text-[#09090B]">
               Órdenes Globales y Reclamos Postventa
             </h1>
           </div>
 
-          <button
-            type="button"
-            onClick={loadData}
-            disabled={loading}
-            className="ios-btn-secondary px-4 py-2 text-xs"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Actualizar
-          </button>
-        </div>
-
-        <div className="inline-flex rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-1">
-          <button
-            type="button"
-            onClick={() => setActiveTab('orders')}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition ${
-              activeTab === 'orders'
-                ? 'bg-white text-[#09090B] shadow-sm'
-                : 'text-[#52525B] hover:text-[#09090B]'
-            }`}
-          >
-            <Truck className="h-3.5 w-3.5 text-[#6D28D9]" />
-            Órdenes Globales ({orders.length})
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('claims')}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition ${
-              activeTab === 'claims'
-                ? 'bg-white text-[#09090B] shadow-sm'
-                : 'text-[#52525B] hover:text-[#09090B]'
-            }`}
-          >
-            <ShieldAlert className="h-3.5 w-3.5 text-[#6D28D9]" />
-            Reclamos y Garantías ({claims.length})
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <IosSegmentedTabs
+              value={activeTab}
+              onChange={setActiveTab}
+              tabs={[
+                { id: 'orders', label: `Órdenes (${orders.length})`, icon: Truck },
+                { id: 'claims', label: `Reclamos (${claims.length})`, icon: ShieldAlert },
+              ]}
+            />
+            <button
+              type="button"
+              onClick={loadData}
+              disabled={loading}
+              className="ios-btn-secondary px-3 py-1.5 text-xs"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+              Actualizar
+            </button>
+          </div>
         </div>
 
         {errorMsg && (
-          <div className="flex items-start gap-2.5 rounded-2xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-800">
+          <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-2.5 text-xs text-red-800">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
             <span>{errorMsg}</span>
           </div>
         )}
 
         {successMsg && (
-          <div className="flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs font-medium text-emerald-900">
+          <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-2.5 text-xs font-medium text-emerald-900">
             <CheckCircle2 className="h-4 w-4 text-emerald-600" />
             <span>{successMsg}</span>
           </div>
@@ -207,65 +210,74 @@ export function AdminOperationsPage() {
       </section>
 
       {activeTab === 'orders' && (
-        <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
-          <div className="space-y-3 lg:col-span-5">
-            {orders.map((order) => (
-              <button
-                key={order.id}
-                type="button"
-                onClick={() => setSelectedOrderId(order.id)}
-                className={`ios-card w-full p-4 text-left transition ${
-                  Number(order.id) === Number(selectedOrderId)
-                    ? 'border-[#6D28D9] ring-2 ring-[#9D00FF]/20'
-                    : 'hover:border-[#6D28D9]/40'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono-tech text-xs font-bold text-[#6D28D9]">
-                    {order.order_code}
-                  </span>
-                  <span className="rounded-full bg-[#F3E8FF] px-2.5 py-0.5 font-mono-tech text-[10px] font-bold text-[#6D28D9]">
-                    {order.status}
-                  </span>
-                </div>
-                <p className="mt-1 text-sm font-bold text-[#09090B]">
-                  {order.oemPart?.name || `Orden #${order.id}`}
-                </p>
-                <p className="mt-1 text-xs text-[#52525B]">
-                  Comprador: {order.buyer?.full_name || '—'} · Taller:{' '}
-                  {order.workshop?.business_name || '—'}
-                </p>
-                <div className="mt-1.5 font-mono-tech text-xs font-bold text-[#09090B]">
-                  {formatCrc(order.total_crc)} (${Number(order.total_usd || 0).toFixed(2)})
-                </div>
-              </button>
-            ))}
+        <div className="grid flex-1 min-h-0 gap-4 lg:grid-cols-12 overflow-hidden">
+          <div className="ios-card-lg lg:col-span-5 flex h-full min-h-0 flex-col justify-between gap-2 overflow-hidden p-3.5">
+            <div className="flex-1 min-h-0 space-y-2 overflow-hidden">
+              {pagedOrders.map((order) => (
+                <button
+                  key={order.id}
+                  type="button"
+                  onClick={() => setSelectedOrderId(order.id)}
+                  className={`ios-card w-full p-3 text-left transition ${
+                    Number(order.id) === Number(selectedOrderId)
+                      ? 'border-[#6D28D9] ring-2 ring-[#9D00FF]/20'
+                      : 'hover:border-[#6D28D9]/40'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono-tech text-xs font-bold text-[#6D28D9]">
+                      {order.order_code}
+                    </span>
+                    <span className="rounded-full bg-[#F3E8FF] px-2 py-0.5 font-mono-tech text-[10px] font-bold text-[#6D28D9]">
+                      {order.status}
+                    </span>
+                  </div>
+                  <p className="mt-1 truncate text-xs font-bold text-[#09090B]">
+                    {order.oemPart?.name || `Orden #${order.id}`}
+                  </p>
+                  <p className="mt-0.5 truncate text-[11px] text-[#52525B]">
+                    {order.buyer?.full_name || '—'} · {order.workshop?.business_name || '—'}
+                  </p>
+                  <div className="mt-1 font-mono-tech text-xs font-bold text-[#09090B]">
+                    {formatCrc(order.total_crc)} (${Number(order.total_usd || 0).toFixed(2)})
+                  </div>
+                </button>
+              ))}
+            </div>
+
+            <IosPagination
+              currentPage={safeOrdersPage}
+              totalPages={totalOrdersPages}
+              totalItems={totalOrdersItems}
+              itemLabel="órdenes"
+              onPageChange={setOrdersPage}
+            />
           </div>
 
           {activeOrder && (
-            <div className="ios-card-lg p-6 space-y-5 lg:col-span-7">
-              <div>
+            <div className="ios-card-lg lg:col-span-7 flex h-full min-h-0 flex-col justify-between gap-3 overflow-hidden p-4">
+              <div className="shrink-0">
                 <span className="font-mono-tech text-xs font-bold text-[#6D28D9]">
                   {activeOrder.order_code}
                 </span>
-                <h2 className="mt-1 text-lg font-bold text-[#09090B]">
+                <h2 className="text-base font-bold text-[#09090B]">
                   Actualizar Hito Logístico Global
                 </h2>
               </div>
 
               <form
                 onSubmit={handleAddMilestone}
-                className="rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-4 space-y-3"
+                className="shrink-0 rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-3.5 space-y-2.5"
               >
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid gap-2.5 sm:grid-cols-2">
                   <div>
-                    <label className="mb-1 block text-xs font-semibold text-[#18181B]">
+                    <label className="mb-1 block text-[11px] font-semibold text-[#18181B]">
                       Hito Logístico
                     </label>
                     <select
                       value={milestone}
                       onChange={(e) => setMilestone(e.target.value)}
-                      className="ios-input py-2 text-xs"
+                      className="ios-input py-1.5 text-xs"
                     >
                       {MILESTONE_OPTIONS.map((m) => (
                         <option key={m.value} value={m.value}>
@@ -276,7 +288,7 @@ export function AdminOperationsPage() {
                   </div>
 
                   <div>
-                    <label className="mb-1 block text-xs font-semibold text-[#18181B]">
+                    <label className="mb-1 block text-[11px] font-semibold text-[#18181B]">
                       Ubicación
                     </label>
                     <input
@@ -284,45 +296,41 @@ export function AdminOperationsPage() {
                       required
                       value={locationText}
                       onChange={(e) => setLocationText(e.target.value)}
-                      className="ios-input py-2 text-xs"
+                      className="ios-input py-1.5 text-xs"
                     />
                   </div>
                 </div>
 
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-[#18181B]">
-                    Descripción administrativa
-                  </label>
+                <div className="flex flex-col gap-2 sm:flex-row">
                   <input
                     type="text"
                     required
                     minLength={3}
                     value={descriptionText}
                     onChange={(e) => setDescriptionText(e.target.value)}
-                    placeholder="Ej. Liberación aduanal completada, en ruta hacia domicilio."
-                    className="ios-input py-2 text-xs"
+                    placeholder="Descripción administrativa (ej. Liberación aduanal)..."
+                    className="ios-input py-1.5 text-xs"
                   />
+                  <button
+                    type="submit"
+                    disabled={submittingMilestone}
+                    className="ios-btn-primary shrink-0 py-1.5 px-4 text-xs"
+                  >
+                    {submittingMilestone ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Plus className="h-3.5 w-3.5" />
+                    )}
+                    Registrar Hito
+                  </button>
                 </div>
-
-                <button
-                  type="submit"
-                  disabled={submittingMilestone}
-                  className="ios-btn-primary py-2 px-4 text-xs"
-                >
-                  {submittingMilestone ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Plus className="h-3.5 w-3.5" />
-                  )}
-                  Registrar Hito
-                </button>
               </form>
 
-              <div className="space-y-2">
+              <div className="flex-1 min-h-0 space-y-2 overflow-y-auto pr-1">
                 {(activeOrder.trackingEvents || []).map((ev) => (
                   <div
                     key={ev.id}
-                    className="rounded-2xl border border-[#E5E7EB] bg-white p-3 text-xs"
+                    className="rounded-xl border border-[#E5E7EB] bg-white p-3 text-xs"
                   >
                     <div className="flex items-center gap-2">
                       <span className="font-mono-tech font-bold text-[#6D28D9]">
@@ -333,7 +341,7 @@ export function AdminOperationsPage() {
                         {ev.location}
                       </span>
                     </div>
-                    <p className="mt-1 text-[#18181B]">{ev.description}</p>
+                    <p className="mt-0.5 text-[#18181B]">{ev.description}</p>
                   </div>
                 ))}
               </div>
@@ -343,40 +351,45 @@ export function AdminOperationsPage() {
       )}
 
       {activeTab === 'claims' && (
-        <section className="space-y-4">
+        <section className="flex flex-1 min-h-0 flex-col justify-between gap-2.5 overflow-hidden">
           {claims.length === 0 ? (
-            <div className="ios-card-lg p-10 text-center text-sm text-[#52525B]">
+            <div className="ios-card-lg flex flex-1 items-center justify-center p-10 text-center text-sm text-[#52525B]">
               No hay reclamos ni casos de garantía registrados.
             </div>
           ) : (
-            claims.map((claim) => {
-              const form = claimForms[claim.id] || {
-                status: claim.status === 'abierto' ? 'en_revision' : claim.status,
-                notes: claim.resolution_notes || '',
-                saving: false,
-              };
-              return (
-                <article key={claim.id} className="ios-card-lg p-6 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <span className="font-mono-tech text-xs font-bold text-[#6D28D9]">
-                        Reclamo #{claim.id} · Orden {claim.order?.order_code || `#${claim.order_id}`}
-                      </span>
-                      <h3 className="mt-1 text-base font-bold text-[#09090B]">{claim.reason}</h3>
-                      <p className="text-xs text-[#52525B]">
-                        Comprador: {claim.buyer?.full_name || '—'} · Taller:{' '}
-                        {claim.workshop?.business_name || '—'}
-                      </p>
+            <div className="grid flex-1 min-h-0 gap-4 md:grid-cols-2 overflow-hidden">
+              {pagedClaims.map((claim) => {
+                const form = claimForms[claim.id] || {
+                  status: claim.status === 'abierto' ? 'en_revision' : claim.status,
+                  notes: claim.resolution_notes || '',
+                  saving: false,
+                };
+                return (
+                  <article
+                    key={claim.id}
+                    className="ios-card-lg flex h-full flex-col justify-between p-5 overflow-hidden"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <span className="font-mono-tech text-xs font-bold text-[#6D28D9]">
+                            Reclamo #{claim.id} · Orden {claim.order?.order_code || `#${claim.order_id}`}
+                          </span>
+                          <h3 className="mt-1 text-base font-bold text-[#09090B]">{claim.reason}</h3>
+                          <p className="text-xs text-[#52525B]">
+                            Comprador: {claim.buyer?.full_name || '—'} · Taller:{' '}
+                            {claim.workshop?.business_name || '—'}
+                          </p>
+                        </div>
+                        <span className="rounded-full bg-[#F3E8FF] px-3 py-1 font-mono-tech text-xs font-bold text-[#6D28D9]">
+                          {claim.status}
+                        </span>
+                      </div>
+
+                      <p className="line-clamp-3 text-xs text-[#18181B]">{claim.description}</p>
                     </div>
-                    <span className="rounded-full bg-[#F3E8FF] px-3 py-1 font-mono-tech text-xs font-bold text-[#6D28D9]">
-                      {claim.status}
-                    </span>
-                  </div>
 
-                  <p className="text-xs text-[#18181B]">{claim.description}</p>
-
-                  <div className="grid gap-3 border-t border-[#E5E7EB] pt-3 sm:grid-cols-12 sm:items-center">
-                    <div className="sm:col-span-3">
+                    <div className="space-y-2 border-t border-[#E5E7EB] pt-3">
                       <select
                         value={form.status}
                         onChange={(e) =>
@@ -385,7 +398,7 @@ export function AdminOperationsPage() {
                             [claim.id]: { ...form, status: e.target.value },
                           }))
                         }
-                        className="ios-input py-2 text-xs"
+                        className="ios-input py-1.5 text-xs"
                       >
                         {CLAIM_RESOLUTION_STATUSES.map((s) => (
                           <option key={s.value} value={s.value}>
@@ -393,38 +406,44 @@ export function AdminOperationsPage() {
                           </option>
                         ))}
                       </select>
-                    </div>
 
-                    <div className="sm:col-span-6">
-                      <input
-                        type="text"
-                        value={form.notes}
-                        onChange={(e) =>
-                          setClaimForms((prev) => ({
-                            ...prev,
-                            [claim.id]: { ...form, notes: e.target.value },
-                          }))
-                        }
-                        placeholder="Notas de resolución formal del Administrador..."
-                        className="ios-input py-2 text-xs"
-                      />
-                    </div>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={form.notes}
+                          onChange={(e) =>
+                            setClaimForms((prev) => ({
+                              ...prev,
+                              [claim.id]: { ...form, notes: e.target.value },
+                            }))
+                          }
+                          placeholder="Notas de resolución formal..."
+                          className="ios-input py-1.5 text-xs"
+                        />
 
-                    <div className="sm:col-span-3 sm:text-right">
-                      <button
-                        type="button"
-                        disabled={form.saving}
-                        onClick={() => handleResolveClaim(claim)}
-                        className="ios-btn-primary w-full py-2 text-xs"
-                      >
-                        {form.saving ? 'Guardando...' : 'Actualizar Caso'}
-                      </button>
+                        <button
+                          type="button"
+                          disabled={form.saving}
+                          onClick={() => handleResolveClaim(claim)}
+                          className="ios-btn-primary shrink-0 py-1.5 px-4 text-xs"
+                        >
+                          {form.saving ? 'Guardando...' : 'Actualizar'}
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                </article>
-              );
-            })
+                  </article>
+                );
+              })}
+            </div>
           )}
+
+          <IosPagination
+            currentPage={safeClaimsPage}
+            totalPages={totalClaimsPages}
+            totalItems={totalClaimsItems}
+            itemLabel="reclamos"
+            onPageChange={setClaimsPage}
+          />
         </section>
       )}
     </div>

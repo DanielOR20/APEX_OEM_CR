@@ -4,50 +4,50 @@ import { useAuth } from '../context/AuthContext';
 
 const ROLE_MODULES = {
   comprador: {
-    badge: 'Panel Comprador · Paso 11',
+    badge: 'Panel Comprador',
     title: 'Garaje Personal, Visor 3D OEM y Cotizador Aduanero',
     description:
-      'Sesión autenticada correctamente con rol Comprador. En el Paso 11 se habilitarán el garaje de motocicletas, gemelo 3D interactivo (Three.js), wishlist, asistente técnico RAG y checkout BCCR/Hacienda.',
+      'Sesión autenticada correctamente para tu cuenta de comprador. Accede al garaje de motocicletas, visor 3D interactivo, lista de deseos, asistente técnico y compra con cálculo oficial BCCR.',
     upcoming: [
-      'Garaje Personal & Kits de Mantenimiento',
-      'Visor 3D Interactivo + Selección por Nodo OEM',
-      'Cotizador CIF / Hacienda / IVA 13% / BCCR',
-      'Asistente Multi-Agente RAG con Citas Verificables',
+      'Garaje Personal y Kits de Mantenimiento',
+      'Visor 3D Interactivo y Selección por Pieza OEM',
+      'Cotizador CIF, Arancel, IVA 13% y BCCR',
+      'Asistente Técnico con Referencias Verificables',
     ],
   },
   taller: {
-    badge: 'Panel Taller Autorizado · Paso 12',
+    badge: 'Panel Taller Autorizado',
     title: 'Gestión de Inventario Local, Ofertas OEM y Despacho',
     description:
-      'Sesión autenticada correctamente con rol Taller. En el Paso 12 se conectarán la publicación de inventario local, moderación y despacho de órdenes de retiro/instalación.',
+      'Sesión autenticada correctamente para tu taller autorizado. Gestiona publicación de inventario local, validación editorial y despacho de órdenes de retiro o instalación.',
     upcoming: [
       'Publicación de Repuestos OEM Locales',
-      'Estado de Moderación Administrativa',
+      'Control de Revisión y Validación Técnica',
       'Órdenes de Retiro Directo e Instalación',
       'Cumplimiento de Marcas Autorizadas',
     ],
   },
   admin: {
-    badge: 'Panel Administrador · Paso 12',
+    badge: 'Panel Administrador',
     title: 'Moderación de Inventario, Talleres y Catálogo OEM',
     description:
-      'Sesión autenticada correctamente con rol Administrador. En el Paso 12 se integrarán las bandejas de aprobación de talleres, moderación de inventario y gestión de garantías.',
+      'Sesión autenticada correctamente para administración general. Gestiona aprobación de talleres, moderación de inventario y resolución de garantías.',
     upcoming: [
-      'Aprobación de Talleres B2B (Cédula Jurídica)',
+      'Aprobación de Talleres (Cédula Jurídica)',
       'Moderación de Inventario antes de Producción',
       'Gestión de Modelos 3D y Catálogo OEM',
       'Resolución de Reclamos y Garantías',
     ],
   },
   auditor: {
-    badge: 'Panel Auditor · Paso 13',
-    title: 'Bitácora Inmutable, Trazabilidad IA y Derechos ARCO',
+    badge: 'Panel Auditor',
+    title: 'Bitácora de Auditoría, Trazabilidad y Derechos ARCO',
     description:
-      'Sesión autenticada correctamente con rol Auditor. En el Paso 13 se habilitarán las vistas de bitácora inmutable, reportes Ley N.° 8968 y supervisión de consultas IA.',
+      'Sesión autenticada correctamente para auditoría de cumplimiento. Supervisa la bitácora operativa, reportes Ley N.° 8968 y trazabilidad de consultas.',
     upcoming: [
-      'Bitácora Inmutable de Auditoría',
+      'Bitácora Completa de Auditoría',
       'Historial de Consentimientos y Solicitudes ARCO',
-      'Trazabilidad de Respuestas RAG Multi-Agente',
+      'Trazabilidad de Consultas Normativas',
       'Exportación y Monitoreo de Integraciones CR',
     ],
   },
@@ -68,7 +68,7 @@ export function RoleDashboardPlaceholder({ role }) {
 
           <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
             <ShieldCheck className="h-3.5 w-3.5" />
-            RBAC Verificado · Rol: {user?.role}
+            Sesión Verificada · Perfil: {user?.role}
           </span>
         </div>
 

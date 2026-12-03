@@ -168,31 +168,31 @@ export function BuyerCheckoutPage() {
     }
   };
 
-  // Pantalla de Comprobante Digital Oficial Verificable (UI-22)
+  // Pantalla de Comprobante Digital Oficial Verificable
   if (officialReceipt) {
     const fb = officialReceipt.financial_breakdown || {};
     const ws = officialReceipt.workshop_fiscal || {};
 
     return (
-      <div className="mx-auto max-w-3xl space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
+      <div className="mx-auto flex h-full w-full max-w-4xl flex-col gap-3 overflow-hidden">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 print:hidden">
           <div className="ios-pill bg-emerald-50 text-emerald-700">
             <CheckCircle2 className="h-3.5 w-3.5" />
-            Orden Confirmada · Comprobante Oficial UI-22
+            Orden Confirmada · Comprobante Oficial
           </div>
 
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => window.print()}
-              className="ios-btn-secondary px-4 py-2 text-xs"
+              className="ios-btn-secondary px-3.5 py-1.5 text-xs"
             >
               <Printer className="h-3.5 w-3.5" />
               Imprimir Comprobante
             </button>
             <Link
               to={`/comprador/ordenes?orderId=${officialReceipt.order_id}`}
-              className="ios-btn-primary px-4 py-2 text-xs"
+              className="ios-btn-primary px-3.5 py-1.5 text-xs"
             >
               Ver Tracking Logístico
               <ArrowRight className="h-3.5 w-3.5" />
@@ -200,16 +200,16 @@ export function BuyerCheckoutPage() {
           </div>
         </div>
 
-        <article className="ios-card-lg p-7 sm:p-10 space-y-6">
-          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E5E7EB] pb-5">
+        <article className="ios-card-lg flex flex-1 min-h-0 flex-col justify-between gap-3 overflow-hidden p-5 sm:p-6">
+          <div className="flex shrink-0 flex-wrap items-start justify-between gap-3 border-b border-[#E5E7EB] pb-3">
             <div>
-              <span className="text-xs font-semibold uppercase tracking-wider text-[#6D28D9]">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6D28D9]">
                 Documento Verificable v{officialReceipt.receipt_version || '1.0'}
               </span>
-              <h1 className="mt-1 text-2xl font-bold text-[#09090B]">
+              <h1 className="mt-0.5 text-lg font-bold text-[#09090B]">
                 {officialReceipt.document_title || 'Comprobante Digital Oficial APEX OEM CR'}
               </h1>
-              <p className="mt-1 font-mono-tech text-sm font-bold text-[#6D28D9]">
+              <p className="font-mono-tech text-xs font-bold text-[#6D28D9]">
                 Orden: {officialReceipt.order_code}
               </p>
             </div>
@@ -218,36 +218,38 @@ export function BuyerCheckoutPage() {
               <div className="rounded-full bg-[#F3E8FF] px-3 py-1 font-bold text-[#6D28D9]">
                 {officialReceipt.status}
               </div>
-              <div className="mt-1.5 text-[#52525B]">
+              <div className="mt-1 text-[11px] text-[#52525B]">
                 Modalidad: {officialReceipt.acquisition_mode}
               </div>
             </div>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2 text-xs">
-            <div className="rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-4 space-y-1">
+          <div className="grid shrink-0 gap-3 sm:grid-cols-2 text-xs">
+            <div className="rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] p-3 space-y-0.5">
               <p className="font-bold text-[#09090B]">Titular Comprador</p>
               <p className="text-[#18181B]">{officialReceipt.buyer?.full_name || 'Comprador'}</p>
-              <p className="font-mono-tech text-[#52525B]">{officialReceipt.buyer?.email}</p>
+              <p className="font-mono-tech text-[11px] text-[#52525B]">
+                {officialReceipt.buyer?.email}
+              </p>
               {officialReceipt.delivery_address_note && (
-                <p className="pt-1 text-[11px] text-[#52525B]">
+                <p className="truncate pt-0.5 text-[11px] text-[#52525B]">
                   Entrega: {officialReceipt.delivery_address_note}
                 </p>
               )}
             </div>
 
-            <div className="rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-4 space-y-1">
+            <div className="rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] p-3 space-y-0.5">
               <p className="font-bold text-[#09090B]">Taller Emisor Autorizado CR</p>
               <p className="text-[#18181B]">{ws.business_name}</p>
-              <p className="font-mono-tech text-[#52525B]">Cédula: {ws.legal_id}</p>
-              <p className="text-[#52525B]">
+              <p className="font-mono-tech text-[11px] text-[#52525B]">Cédula: {ws.legal_id}</p>
+              <p className="text-[11px] text-[#52525B]">
                 {ws.canton}, {ws.province}
               </p>
             </div>
           </div>
 
           {officialReceipt.oem_part && (
-            <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4 text-xs flex flex-wrap items-center justify-between gap-2">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E5E7EB] bg-white px-4 py-2.5 text-xs">
               <div>
                 <span className="text-[#52525B]">Repuesto OEM:</span>{' '}
                 <strong className="text-[#09090B]">{officialReceipt.oem_part.name}</strong>
@@ -258,7 +260,7 @@ export function BuyerCheckoutPage() {
             </div>
           )}
 
-          <div className="rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-5 font-mono-tech text-xs space-y-2">
+          <div className="shrink-0 rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] p-4 font-mono-tech text-xs space-y-1.5">
             <div className="flex justify-between">
               <span className="text-[#52525B]">Subtotal Base OEM:</span>
               <span className="font-semibold text-[#09090B]">{formatUsd(fb.part_price_usd)}</span>
@@ -275,7 +277,7 @@ export function BuyerCheckoutPage() {
               <span className="text-[#52525B]">Entrega Local CR:</span>
               <span>{formatUsd(fb.delivery_usd)}</span>
             </div>
-            <div className="flex justify-between border-t border-[#E5E7EB] pt-2.5 text-sm font-bold">
+            <div className="flex justify-between border-t border-[#E5E7EB] pt-2 text-sm font-bold">
               <span className="text-[#09090B]">
                 TOTAL OFICIAL (BCCR ₡{Number(fb.exchange_rate_used).toFixed(2)}):
               </span>
@@ -285,14 +287,14 @@ export function BuyerCheckoutPage() {
             </div>
           </div>
 
-          {/* Hash SHA-256 verificable */}
-          <div className="rounded-2xl border border-[#6D28D9]/30 bg-[#F3E8FF]/55 p-4 text-xs space-y-1.5">
+          {/* Código de verificación digital */}
+          <div className="shrink-0 rounded-xl border border-[#6D28D9]/30 bg-[#F3E8FF]/55 p-3 text-xs space-y-1">
             <div className="flex items-center gap-1.5 font-bold text-[#6D28D9]">
               <ShieldCheck className="h-4 w-4" />
-              Sello Criptográfico Verificable ({officialReceipt.verification_algorithm || 'SHA-256'})
+              Comprobante Digital Verificable
             </div>
-            <p className="break-all font-mono-tech text-[11px] font-semibold text-[#09090B]">
-              {officialReceipt.verification_hash}
+            <p className="break-all font-mono-tech text-[10px] font-semibold text-[#09090B]">
+              Código de verificación: {officialReceipt.verification_hash}
             </p>
           </div>
         </article>
@@ -308,8 +310,8 @@ export function BuyerCheckoutPage() {
     (selectedOffer ? [selectedOffer] : []);
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="flex h-full flex-col gap-3 overflow-hidden">
+      <div className="flex shrink-0 items-center justify-between">
         <Link
           to={selectedPart?.id ? `/comprador/piezas/${selectedPart.id}` : '/comprador/catalogo'}
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#52525B] hover:text-[#6D28D9]"
@@ -318,31 +320,34 @@ export function BuyerCheckoutPage() {
           Volver al Comparador / Catálogo
         </Link>
         <span className="ios-pill bg-[#F3E8FF] text-[#6D28D9]">
-          Checkout Determinista · UI-20 y UI-21
+          Resumen y Confirmación de Compra
         </span>
       </div>
 
       {errorMsg && (
-        <div className="flex items-start gap-2.5 rounded-2xl border border-red-200 bg-red-50 p-4 text-xs text-red-800">
+        <div className="flex shrink-0 items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
           <span>{errorMsg}</span>
         </div>
       )}
 
-      <form onSubmit={handleConfirmOrder} className="grid gap-6 lg:grid-cols-12 lg:items-start">
+      <form
+        onSubmit={handleConfirmOrder}
+        className="grid flex-1 min-h-0 gap-4 lg:grid-cols-12 overflow-hidden"
+      >
         {/* Columna Izquierda: Configuración del Pedido */}
-        <div className="ios-card-lg p-6 sm:p-8 lg:col-span-7 space-y-6">
+        <div className="ios-card-lg lg:col-span-7 flex h-full min-h-0 flex-col justify-between overflow-hidden p-5">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-[#09090B]">
+            <h1 className="text-xl font-bold tracking-tight text-[#09090B]">
               Confirmar Pedido OEM
             </h1>
-            <p className="mt-1 text-sm text-[#52525B]">
-              Selecciona la pieza aprobada, cantidad, modalidad de abastecimiento y dirección de entrega en Costa Rica.
+            <p className="mt-0.5 text-xs text-[#52525B]">
+              Selecciona la pieza aprobada, cantidad, modalidad y dirección de entrega en CR.
             </p>
           </div>
 
           {partsWithOffers.length > 0 && (
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label className="mb-1 block text-xs font-semibold text-[#18181B]">
                   Repuesto OEM aprobado
@@ -358,7 +363,7 @@ export function BuyerCheckoutPage() {
                       setSelectedOffer(nextPart.workshopOffers?.[0] || null);
                     }
                   }}
-                  className="ios-input"
+                  className="ios-input py-2 text-xs"
                 >
                   {partsWithOffers.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -380,7 +385,7 @@ export function BuyerCheckoutPage() {
                     );
                     if (nextOffer) setSelectedOffer(nextOffer);
                   }}
-                  className="ios-input"
+                  className="ios-input py-2 text-xs"
                 >
                   {availableOffersForSelectedPart.map((o) => (
                     <option key={o.id} value={o.id}>
@@ -395,14 +400,14 @@ export function BuyerCheckoutPage() {
 
           {/* Modalidad */}
           <div>
-            <label className="mb-2 block text-xs font-semibold text-[#18181B]">
+            <label className="mb-1.5 block text-xs font-semibold text-[#18181B]">
               Modalidad de Compra
             </label>
             <div className="grid gap-3 sm:grid-cols-2">
               <button
                 type="button"
                 onClick={() => setAcquisitionMode('contacto_directo')}
-                className={`rounded-2xl border p-4 text-left transition ${
+                className={`rounded-xl border p-3 text-left transition ${
                   acquisitionMode === 'contacto_directo'
                     ? 'border-[#6D28D9] bg-[#F3E8FF]/55 ring-2 ring-[#9D00FF]/20'
                     : 'border-[#E5E7EB] bg-white hover:bg-[#F5F5F7]'
@@ -413,14 +418,14 @@ export function BuyerCheckoutPage() {
                   Contacto Directo
                 </div>
                 <p className="mt-1 text-[11px] text-[#52525B]">
-                  Coordinación directa con el taller en CR, 0 cargos aduanales APEX.
+                  Coordinación directa con el taller CR, 0 cargos aduanales APEX.
                 </p>
               </button>
 
               <button
                 type="button"
                 onClick={() => setAcquisitionMode('logistica_integral')}
-                className={`rounded-2xl border p-4 text-left transition ${
+                className={`rounded-xl border p-3 text-left transition ${
                   acquisitionMode === 'logistica_integral'
                     ? 'border-[#6D28D9] bg-[#F3E8FF]/55 ring-2 ring-[#9D00FF]/20'
                     : 'border-[#E5E7EB] bg-white hover:bg-[#F5F5F7]'
@@ -428,17 +433,17 @@ export function BuyerCheckoutPage() {
               >
                 <div className="flex items-center gap-2 text-xs font-bold text-[#09090B]">
                   <Truck className="h-4 w-4 text-[#6D28D9]" />
-                  Logística Integral Puerta a Puerta
+                  Logística Integral
                 </div>
                 <p className="mt-1 text-[11px] text-[#52525B]">
-                  Incluye flete aéreo, tributos Hacienda CR (IVA 13% + arancel) y entrega.
+                  Incluye flete aéreo, tributos Hacienda CR (IVA 13%) y entrega.
                 </p>
               </button>
             </div>
           </div>
 
           {/* Cantidad, peso y zona */}
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-3">
             <div>
               <label className="mb-1 block text-xs font-semibold text-[#18181B]">
                 Cantidad (máx. {selectedOffer?.stock_qty ?? 10})
@@ -449,7 +454,7 @@ export function BuyerCheckoutPage() {
                 max={selectedOffer?.stock_qty || 20}
                 value={quantity}
                 onChange={(e) => setQuantity(e.target.value)}
-                className="ios-input font-mono-tech"
+                className="ios-input py-2 font-mono-tech text-xs"
               />
             </div>
 
@@ -464,7 +469,7 @@ export function BuyerCheckoutPage() {
                 step={0.1}
                 value={weightKg}
                 onChange={(e) => setWeightKg(e.target.value)}
-                className="ios-input font-mono-tech"
+                className="ios-input py-2 font-mono-tech text-xs"
               />
             </div>
 
@@ -475,7 +480,7 @@ export function BuyerCheckoutPage() {
               <select
                 value={deliveryZone}
                 onChange={(e) => setDeliveryZone(e.target.value)}
-                className="ios-input"
+                className="ios-input py-2 text-xs"
               >
                 <option value="gam">GAM Costa Rica ($8)</option>
                 <option value="nacional">Resto del País ($14)</option>
@@ -493,92 +498,94 @@ export function BuyerCheckoutPage() {
               required
               value={deliveryAddress}
               onChange={(e) => setDeliveryAddress(e.target.value)}
-              className="ios-input resize-none"
+              className="ios-input resize-none py-2 text-xs"
             />
           </div>
         </div>
 
         {/* Columna Derecha: Resumen Determinista BCCR + Botón Confirmar */}
-        <div className="ios-card-lg p-6 sm:p-7 lg:col-span-5 space-y-5">
-          <div>
-            <span className="text-xs font-semibold uppercase tracking-wider text-[#6D28D9]">
-              Resumen Financiero Determinista
-            </span>
-            <h2 className="mt-1 text-lg font-bold text-[#09090B]">
-              {selectedPart?.name || 'Selecciona un repuesto'}
-            </h2>
-            {selectedPart?.oem_code && (
-              <p className="font-mono-tech text-xs font-semibold text-[#6D28D9]">
-                {selectedPart.oem_code} · Cantidad: {quantity}
-              </p>
-            )}
-          </div>
-
-          {calculating ? (
-            <div className="flex items-center gap-2 rounded-2xl bg-[#F5F5F7] p-4 text-xs text-[#52525B]">
-              <Loader2 className="h-4 w-4 animate-spin text-[#6D28D9]" />
-              Recalculando montos exactos con tipo de cambio BCCR...
+        <div className="ios-card-lg lg:col-span-5 flex h-full min-h-0 flex-col justify-between overflow-hidden p-5">
+          <div className="space-y-4">
+            <div>
+              <span className="text-xs font-semibold uppercase tracking-wider text-[#6D28D9]">
+                Resumen Financiero Determinista
+              </span>
+              <h2 className="mt-1 text-lg font-bold text-[#09090B]">
+                {selectedPart?.name || 'Selecciona un repuesto'}
+              </h2>
+              {selectedPart?.oem_code && (
+                <p className="font-mono-tech text-xs font-semibold text-[#6D28D9]">
+                  {selectedPart.oem_code} · Cantidad: {quantity}
+                </p>
+              )}
             </div>
-          ) : activeModalityObj ? (
-            <div className="rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-4 font-mono-tech text-xs space-y-2">
-              <div className="flex justify-between">
-                <span className="text-[#52525B]">Repuesto OEM ({quantity}x):</span>
-                <span className="font-semibold text-[#09090B]">
-                  {formatUsd(activeModalityObj.part_price_usd)}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[#52525B]">Flete aéreo internacional:</span>
-                <span>{formatUsd(activeModalityObj.freight_usd)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[#52525B]">Tributos y desaduanaje CR:</span>
-                <span>{formatUsd(activeModalityObj.customs_usd)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[#52525B]">Entrega local CR:</span>
-                <span>{formatUsd(activeModalityObj.delivery_usd)}</span>
-              </div>
 
-              <div className="border-t border-[#E5E7EB] pt-3 flex items-baseline justify-between">
-                <div>
+            {calculating ? (
+              <div className="flex items-center gap-2 rounded-2xl bg-[#F5F5F7] p-4 text-xs text-[#52525B]">
+                <Loader2 className="h-4 w-4 animate-spin text-[#6D28D9]" />
+                Recalculando montos exactos con tipo de cambio BCCR...
+              </div>
+            ) : activeModalityObj ? (
+              <div className="rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-4 font-mono-tech text-xs space-y-2">
+                <div className="flex justify-between">
+                  <span className="text-[#52525B]">Repuesto OEM ({quantity}x):</span>
+                  <span className="font-semibold text-[#09090B]">
+                    {formatUsd(activeModalityObj.part_price_usd)}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#52525B]">Flete aéreo internacional:</span>
+                  <span>{formatUsd(activeModalityObj.freight_usd)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#52525B]">Tributos y desaduanaje CR:</span>
+                  <span>{formatUsd(activeModalityObj.customs_usd)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#52525B]">Entrega local CR:</span>
+                  <span>{formatUsd(activeModalityObj.delivery_usd)}</span>
+                </div>
+
+                <div className="border-t border-[#E5E7EB] pt-3 flex items-baseline justify-between">
                   <span className="text-[11px] font-sans font-semibold text-[#52525B]">
                     Total BCCR (₡{Number(pricing?.exchange_rate_used || 0).toFixed(2)}):
                   </span>
-                </div>
-                <div className="text-right">
-                  <div className="text-xl font-bold text-[#6D28D9]">
-                    {formatCrc(activeModalityObj.total_crc)}
-                  </div>
-                  <div className="text-[11px] text-[#52525B]">
-                    {formatUsd(activeModalityObj.total_usd)} USD
+                  <div className="text-right">
+                    <div className="text-xl font-bold text-[#6D28D9]">
+                      {formatCrc(activeModalityObj.total_crc)}
+                    </div>
+                    <div className="text-[11px] text-[#52525B]">
+                      {formatUsd(activeModalityObj.total_usd)} USD
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
-          ) : (
-            <div className="rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-4 text-xs text-[#52525B]">
-              Selecciona una oferta válida para calcular el total.
-            </div>
-          )}
-
-          <button
-            type="submit"
-            disabled={submittingOrder || !selectedOffer?.workshop_id}
-            className="ios-btn-primary w-full"
-          >
-            {submittingOrder ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              <CheckCircle2 className="h-4 w-4" />
+              <div className="rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-4 text-xs text-[#52525B]">
+                Selecciona una oferta válida para calcular el total.
+              </div>
             )}
-            {submittingOrder ? 'Generando orden y comprobante...' : 'Confirmar Orden y Emitir Recibo'}
-          </button>
+          </div>
 
-          <p className="flex items-center gap-1.5 text-[11px] text-[#52525B]">
-            <ShieldCheck className="h-4 w-4 shrink-0 text-[#6D28D9]" />
-            Al confirmar se reserva el inventario atómicamente y se genera un hash SHA-256 oficial.
-          </p>
+          <div className="space-y-3 border-t border-[#E5E7EB] pt-3">
+            <button
+              type="submit"
+              disabled={submittingOrder || !selectedOffer?.workshop_id}
+              className="ios-btn-primary w-full py-2.5 text-xs"
+            >
+              {submittingOrder ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <CheckCircle2 className="h-4 w-4" />
+              )}
+              {submittingOrder ? 'Generando orden y comprobante...' : 'Confirmar Orden y Emitir Recibo'}
+            </button>
+
+            <p className="flex items-center gap-1.5 text-[11px] text-[#52525B]">
+              <ShieldCheck className="h-4 w-4 shrink-0 text-[#6D28D9]" />
+              Al confirmar se reserva tu repuesto y se emite un comprobante digital verificable.
+            </p>
+          </div>
         </div>
       </form>
     </div>

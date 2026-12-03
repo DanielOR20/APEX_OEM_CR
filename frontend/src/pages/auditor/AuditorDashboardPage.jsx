@@ -11,6 +11,11 @@ import {
   Filter,
 } from 'lucide-react';
 import { httpClient, extractApiError } from '../../api/httpClient';
+import {
+  IosPagination,
+  IosSegmentedTabs,
+  paginateItems,
+} from '../../components/ui/IosUiControls';
 
 function formatDate(iso) {
   if (!iso) return '—';
@@ -42,6 +47,10 @@ export function AuditorDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [exportingCsv, setExportingCsv] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [auditPage, setAuditPage] = useState(1);
+  const [aiPage, setAiPage] = useState(1);
+  const [privacyPage, setPrivacyPage] = useState(1);
+  const [bccrPage, setBccrPage] = useState(1);
 
   const loadAll = async (roleParam = filterRole, actionParam = filterAction) => {
     setLoading(true);
@@ -105,6 +114,7 @@ export function AuditorDashboardPage() {
 
   const handleFilterSubmit = (e) => {
     e.preventDefault();
+    setAuditPage(1);
     loadAll(filterRole, filterAction);
   };
 
@@ -141,22 +151,24 @@ export function AuditorDashboardPage() {
     }
   };
 
+  const pagedAudit = paginateItems(auditLogs, auditPage, 4);
+  const pagedAi = paginateItems(aiLogs, aiPage, 4);
+  const pagedPrivacy = paginateItems(deletions, privacyPage, 4);
+  const pagedBccr = paginateItems(bccrHistory, bccrPage, 4);
+
   return (
-    <div className="space-y-6">
+    <div className="flex h-full flex-col gap-3 overflow-hidden">
       {/* Cabecera Auditor Solo Lectura */}
-      <section className="ios-card-lg p-7 sm:p-9 space-y-5">
-        <div className="flex flex-wrap items-start justify-between gap-4">
+      <section className="ios-card-lg shrink-0 p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="ios-pill bg-[#F3E8FF] text-[#6D28D9]">
               <FileSearch className="h-3.5 w-3.5" />
-              Portal del Auditor · Solo Lectura · UI-51 a UI-56
+              Portal del Auditor · Solo Lectura
             </div>
-            <h1 className="mt-3 text-2xl font-bold tracking-tight text-[#09090B] sm:text-3xl">
+            <h1 className="mt-1.5 text-xl font-bold tracking-tight text-[#09090B]">
               Auditoría Inmutable, Ley N.° 8968 y Trazabilidad IA
             </h1>
-            <p className="mt-1.5 max-w-2xl text-sm text-[#52525B]">
-              Inspección independiente sin capacidad de mutación sobre eventos del sistema, ejecuciones IA con PII redactado, derechos ARCO y referencias BCCR.
-            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -164,7 +176,7 @@ export function AuditorDashboardPage() {
               type="button"
               onClick={() => loadAll(filterRole, filterAction)}
               disabled={loading}
-              className="ios-btn-secondary px-4 py-2.5 text-xs"
+              className="ios-btn-secondary px-3 py-1.5 text-xs"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
               Actualizar
@@ -174,246 +186,238 @@ export function AuditorDashboardPage() {
               type="button"
               onClick={handleExportCsv}
               disabled={exportingCsv}
-              className="ios-btn-primary px-5 py-2.5 text-xs"
+              className="ios-btn-primary px-4 py-1.5 text-xs"
             >
-              <Download className="h-4 w-4" />
-              {exportingCsv ? 'Exportando...' : 'Exportar Bitácora Oficial CSV (RF-24)'}
+              <Download className="h-3.5 w-3.5" />
+              {exportingCsv ? 'Exportando...' : 'Exportar Bitácora CSV'}
             </button>
           </div>
         </div>
 
         {errorMsg && (
-          <div className="flex items-start gap-2.5 rounded-2xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-800">
+          <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-2.5 text-xs text-red-800">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
             <span>{errorMsg}</span>
           </div>
         )}
 
-        {/* KPIs Globales de Cumplimiento */}
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="ios-card p-5">
-            <span className="text-xs font-semibold text-[#52525B]">Eventos en Bitácora</span>
-            <div className="mt-2 font-mono-tech text-2xl font-bold text-[#09090B]">
+        {/* KPIs Globales Compactos */}
+        <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+          <div className="ios-card p-3">
+            <span className="text-[11px] font-semibold text-[#52525B]">Bitácora Inmutable</span>
+            <div className="font-mono-tech text-xl font-bold text-[#09090B]">
               {loading ? '—' : auditTotal}
             </div>
-            <p className="mt-1 text-[11px] text-[#52525B]">Append-only inmutable</p>
           </div>
 
-          <div className="ios-card p-5">
-            <span className="text-xs font-semibold text-[#52525B]">Ejecuciones IA Auditadas</span>
-            <div className="mt-2 font-mono-tech text-2xl font-bold text-[#09090B]">
+          <div className="ios-card p-3">
+            <span className="text-[11px] font-semibold text-[#52525B]">Ejecuciones IA</span>
+            <div className="font-mono-tech text-xl font-bold text-[#09090B]">
               {loading ? '—' : overview?.ai_executions_total ?? aiLogs.length}
             </div>
-            <p className="mt-1 text-[11px] text-[#52525B]">Entradas con PII redactado</p>
           </div>
 
-          <div className="ios-card p-5">
-            <span className="text-xs font-semibold text-[#52525B]">Solicitudes ARCO Ley 8968</span>
-            <div className="mt-2 font-mono-tech text-2xl font-bold text-[#09090B]">
+          <div className="ios-card p-3">
+            <span className="text-[11px] font-semibold text-[#52525B]">Solicitudes ARCO 8968</span>
+            <div className="font-mono-tech text-xl font-bold text-[#09090B]">
               {loading ? '—' : deletions.length}
             </div>
-            <p className="mt-1 text-[11px] text-[#52525B]">
-              Retenidas/procesadas bajo control
-            </p>
           </div>
 
-          <div className="ios-card p-5">
-            <span className="text-xs font-semibold text-[#52525B]">Tipo de Cambio BCCR Venta</span>
-            <div className="mt-2 font-mono-tech text-2xl font-bold text-[#6D28D9]">
+          <div className="ios-card p-3">
+            <span className="text-[11px] font-semibold text-[#52525B]">BCCR Venta</span>
+            <div className="font-mono-tech text-xl font-bold text-[#6D28D9]">
               {bccrCurrent ? `₡${Number(bccrCurrent.sell_rate).toFixed(2)}` : '—'}
             </div>
-            <p className="mt-1 text-[11px] text-[#52525B]">
-              Compra:{' '}
-              <span className="font-mono-tech">
-                {bccrCurrent ? `₡${Number(bccrCurrent.buy_rate).toFixed(2)}` : '—'}
-              </span>
-            </p>
           </div>
         </div>
 
         {/* Pestañas de Auditoría */}
-        <div className="flex flex-wrap gap-1.5 rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-1.5">
-          {[
-            { id: 'audit', label: `Bitácora Inmutable (${auditTotal})`, icon: ShieldCheck },
-            { id: 'ai', label: `Auditoría IA (${aiLogs.length})`, icon: Cpu },
-            { id: 'privacy', label: `Ley N.° 8968 (${deletions.length})`, icon: Trash2 },
-            { id: 'bccr', label: `BCCR e Integraciones (${bccrHistory.length})`, icon: TrendingUp },
-          ].map((tab) => {
-            const Icon = tab.icon;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition ${
-                  activeTab === tab.id
-                    ? 'bg-white text-[#09090B] shadow-sm'
-                    : 'text-[#52525B] hover:text-[#09090B]'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5 text-[#6D28D9]" />
-                {tab.label}
-              </button>
-            );
-          })}
+        <div>
+          <IosSegmentedTabs
+            value={activeTab}
+            onChange={setActiveTab}
+            tabs={[
+              { id: 'audit', label: `Bitácora (${auditTotal})`, icon: ShieldCheck },
+              { id: 'ai', label: `Auditoría IA (${aiLogs.length})`, icon: Cpu },
+              { id: 'privacy', label: `Ley 8968 (${deletions.length})`, icon: Trash2 },
+              { id: 'bccr', label: `BCCR (${bccrHistory.length})`, icon: TrendingUp },
+            ]}
+          />
         </div>
       </section>
 
       {/* TAB 1: BITÁCORA INMUTABLE */}
       {activeTab === 'audit' && (
-        <section className="ios-card-lg p-6 sm:p-8 space-y-5">
-          <form onSubmit={handleFilterSubmit} className="flex flex-wrap items-end gap-3">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-[#18181B]">
-                Filtrar por rol actor
-              </label>
-              <select
-                value={filterRole}
-                onChange={(e) => setFilterRole(e.target.value)}
-                className="ios-input w-44 py-2 text-xs"
-              >
-                <option value="">Todos los roles</option>
-                <option value="comprador">comprador</option>
-                <option value="colaborador">colaborador</option>
-                <option value="admin">admin</option>
-                <option value="auditor">auditor</option>
-                <option value="system">system</option>
-              </select>
-            </div>
+        <section className="ios-card-lg flex flex-1 min-h-0 flex-col justify-between gap-2.5 overflow-hidden p-4">
+          <form onSubmit={handleFilterSubmit} className="flex shrink-0 flex-wrap items-center gap-2">
+            <select
+              value={filterRole}
+              onChange={(e) => setFilterRole(e.target.value)}
+              aria-label="Filtrar por rol actor"
+              className="ios-input w-40 py-1.5 text-xs"
+            >
+              <option value="">Todos los roles</option>
+              <option value="comprador">comprador</option>
+              <option value="colaborador">colaborador</option>
+              <option value="admin">admin</option>
+              <option value="auditor">auditor</option>
+              <option value="system">system</option>
+            </select>
 
-            <div className="flex-1 min-w-[200px]">
-              <label className="mb-1 block text-xs font-semibold text-[#18181B]">
-                Filtrar por acción (contiene)
-              </label>
-              <input
-                type="text"
-                value={filterAction}
-                onChange={(e) => setFilterAction(e.target.value)}
-                placeholder="Ej. ORDER_CREATED, ADMIN_WORKSHOP, LOGIN..."
-                className="ios-input py-2 font-mono-tech text-xs"
-              />
-            </div>
+            <input
+              type="text"
+              value={filterAction}
+              onChange={(e) => setFilterAction(e.target.value)}
+              placeholder="Acción (ej. ORDER_CREATED, ADMIN_WORKSHOP, LOGIN)..."
+              className="ios-input flex-1 min-w-[180px] py-1.5 font-mono-tech text-xs"
+            />
 
-            <button type="submit" className="ios-btn-secondary py-2 px-4 text-xs">
+            <button type="submit" className="ios-btn-secondary py-1.5 px-4 text-xs">
               <Filter className="h-3.5 w-3.5" />
               Filtrar
             </button>
           </form>
 
-          <div className="space-y-2">
-            {auditLogs.map((log) => (
+          <div className="flex-1 min-h-0 space-y-2 overflow-hidden">
+            {pagedAudit.pageItems.map((log) => (
               <div
                 key={log.id}
-                className="rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7]/75 p-4 text-xs space-y-1"
+                className="rounded-xl border border-[#E5E7EB] bg-[#F5F5F7]/75 p-3 text-xs space-y-0.5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono-tech font-bold text-[#6D28D9]">{log.action}</span>
-                    <span className="rounded-full bg-white px-2.5 py-0.5 font-mono-tech text-[10px] font-semibold text-[#18181B]">
+                    <span className="rounded-full bg-white px-2 py-0.5 font-mono-tech text-[10px] font-semibold text-[#18181B]">
                       {log.actor_role || 'system'}
                     </span>
                     <span className="font-mono-tech text-[11px] text-[#52525B]">
                       {log.entity_type} #{log.entity_id || '—'}
                     </span>
                   </div>
-                  <span className="font-mono-tech text-[11px] text-[#52525B]">
+                  <span className="font-mono-tech text-[10px] text-[#52525B]">
                     {formatDate(log.created_at)}
                   </span>
                 </div>
                 {log.details && (
-                  <pre className="overflow-x-auto font-mono-tech text-[11px] text-[#52525B]">
+                  <p className="truncate font-mono-tech text-[10px] text-[#52525B]">
                     {JSON.stringify(log.details)}
-                  </pre>
+                  </p>
                 )}
               </div>
             ))}
           </div>
+
+          <IosPagination
+            currentPage={pagedAudit.currentPage}
+            totalPages={pagedAudit.totalPages}
+            totalItems={pagedAudit.totalItems}
+            itemLabel="eventos"
+            onPageChange={setAuditPage}
+          />
         </section>
       )}
 
       {/* TAB 2: AUDITORÍA IA */}
       {activeTab === 'ai' && (
-        <section className="ios-card-lg p-6 sm:p-8 space-y-3">
-          {aiLogs.map((log) => (
-            <div
-              key={log.id}
-              className="rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7]/75 p-4 text-xs space-y-1.5"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2 font-mono-tech">
-                <span className="font-bold text-[#6D28D9]">
-                  AG-{String(log.agent_number).padStart(2, '0')} · {log.agent_name}
-                </span>
-                <span className="text-[11px] text-[#52525B]">
-                  rol: {log.user_role} · {log.status} · {log.latency_ms}ms ·{' '}
-                  {formatDate(log.created_at)}
-                </span>
+        <section className="ios-card-lg flex flex-1 min-h-0 flex-col justify-between gap-2.5 overflow-hidden p-4">
+          <div className="flex-1 min-h-0 space-y-2 overflow-hidden">
+            {pagedAi.pageItems.map((log) => (
+              <div
+                key={log.id}
+                className="rounded-xl border border-[#E5E7EB] bg-[#F5F5F7]/75 p-3 text-xs space-y-1"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 font-mono-tech">
+                  <span className="font-bold text-[#6D28D9]">
+                    {String(log.agent_name || 'Módulo').replace(/^Agente\s*\d+\s*[-·:]?\s*/i, '')}
+                  </span>
+                  <span className="text-[10px] text-[#52525B]">
+                    rol: {log.user_role} · {log.status} · {log.latency_ms}ms ·{' '}
+                    {formatDate(log.created_at)}
+                  </span>
+                </div>
+                <p className="line-clamp-1 text-[#18181B]">{log.output_summary}</p>
+                <p className="truncate font-mono-tech text-[10px] text-[#52525B]">
+                  Input sanitizado: {log.sanitized_input}
+                </p>
               </div>
-              <p className="text-[#18181B]">{log.output_summary}</p>
-              <p className="font-mono-tech text-[11px] text-[#52525B]">
-                Input sanitizado: {log.sanitized_input}
-              </p>
-            </div>
-          ))}
+            ))}
+          </div>
+
+          <IosPagination
+            currentPage={pagedAi.currentPage}
+            totalPages={pagedAi.totalPages}
+            totalItems={pagedAi.totalItems}
+            itemLabel="ejecuciones IA"
+            onPageChange={setAiPage}
+          />
         </section>
       )}
 
       {/* TAB 3: LEY 8968 */}
       {activeTab === 'privacy' && (
-        <section className="ios-card-lg p-6 sm:p-8 space-y-3">
+        <section className="ios-card-lg flex flex-1 min-h-0 flex-col justify-between gap-2.5 overflow-hidden p-4">
           {deletions.length === 0 ? (
-            <p className="text-xs text-[#52525B]">
+            <div className="flex flex-1 items-center justify-center text-xs text-[#52525B]">
               Sin solicitudes de cancelación o baja registradas.
-            </p>
+            </div>
           ) : (
-            deletions.map((req) => (
-              <div
-                key={req.id}
-                className="rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7]/75 p-4 text-xs space-y-1"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-mono-tech font-bold text-[#09090B]">
-                    Solicitud #{req.id} · Usuario #{req.user_id}
-                  </span>
-                  <span className="rounded-full bg-[#F3E8FF] px-2.5 py-0.5 font-mono-tech text-[10px] font-bold text-[#6D28D9]">
-                    {req.status}
-                  </span>
+            <div className="flex-1 min-h-0 space-y-2 overflow-hidden">
+              {pagedPrivacy.pageItems.map((req) => (
+                <div
+                  key={req.id}
+                  className="rounded-xl border border-[#E5E7EB] bg-[#F5F5F7]/75 p-3 text-xs space-y-1"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono-tech font-bold text-[#09090B]">
+                      Solicitud #{req.id} · Usuario #{req.user_id}
+                    </span>
+                    <span className="rounded-full bg-[#F3E8FF] px-2.5 py-0.5 font-mono-tech text-[10px] font-bold text-[#6D28D9]">
+                      {req.status}
+                    </span>
+                  </div>
+                  <p className="truncate text-[#18181B]">Motivo: {req.reason}</p>
                 </div>
-                <p className="text-[#18181B]">Motivo: {req.reason}</p>
-                {req.resolution_notes && (
-                  <p className="text-[11px] text-[#52525B]">{req.resolution_notes}</p>
-                )}
-              </div>
-            ))
+              ))}
+            </div>
           )}
+
+          <IosPagination
+            currentPage={pagedPrivacy.currentPage}
+            totalPages={pagedPrivacy.totalPages}
+            totalItems={pagedPrivacy.totalItems}
+            itemLabel="solicitudes ARCO"
+            onPageChange={setPrivacyPage}
+          />
         </section>
       )}
 
       {/* TAB 4: BCCR E INTEGRACIONES */}
       {activeTab === 'bccr' && (
-        <section className="ios-card-lg p-6 sm:p-8 space-y-4">
+        <section className="ios-card-lg flex flex-1 min-h-0 flex-col justify-between gap-2.5 overflow-hidden p-4">
           {bccrCurrent && (
-            <div className="rounded-2xl border border-[#6D28D9]/25 bg-[#F3E8FF]/45 p-4 font-mono-tech text-xs">
+            <div className="shrink-0 rounded-xl border border-[#6D28D9]/25 bg-[#F3E8FF]/45 px-4 py-2.5 font-mono-tech text-xs">
               Tasa oficial vigente ({bccrCurrent.source}): Compra ₡
               {Number(bccrCurrent.buy_rate).toFixed(2)} · Venta ₡
               {Number(bccrCurrent.sell_rate).toFixed(2)} · Fecha {bccrCurrent.effective_date}
             </div>
           )}
 
-          <div className="space-y-2">
-            {bccrHistory.map((item, idx) => (
+          <div className="flex-1 min-h-0 space-y-2 overflow-hidden">
+            {pagedBccr.pageItems.map((item, idx) => (
               <div
                 key={item.id || idx}
-                className="rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7]/75 p-4 font-mono-tech text-xs space-y-1"
+                className="rounded-xl border border-[#E5E7EB] bg-[#F5F5F7]/75 p-3 font-mono-tech text-xs space-y-0.5"
               >
                 <div className="flex justify-between">
                   <span className="font-bold text-[#6D28D9]">
                     {item.action || item.source || 'BCCR'}
                   </span>
-                  <span className="text-[#52525B]">
+                  <span className="text-[11px] text-[#52525B]">
                     {formatDate(item.created_at || item.effective_date)}
                   </span>
                 </div>
-                <div className="text-[11px] text-[#18181B]">
+                <div className="truncate text-[11px] text-[#18181B]">
                   {item.details
                     ? JSON.stringify(item.details)
                     : `Compra ₡${item.buy_rate} · Venta ₡${item.sell_rate}`}
@@ -421,6 +425,14 @@ export function AuditorDashboardPage() {
               </div>
             ))}
           </div>
+
+          <IosPagination
+            currentPage={pagedBccr.currentPage}
+            totalPages={pagedBccr.totalPages}
+            totalItems={pagedBccr.totalItems}
+            itemLabel="registros BCCR"
+            onPageChange={setBccrPage}
+          />
         </section>
       )}
     </div>

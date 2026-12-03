@@ -1,11 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import {
   LogOut,
   Menu,
   X,
   UserCheck,
-  TrendingUp,
   ShieldCheck,
   Wrench,
   LayoutDashboard,
@@ -22,7 +21,6 @@ import {
   Users,
   FileSearch,
 } from 'lucide-react';
-import { httpClient } from '../api/httpClient.js';
 import { getDashboardPathForRole, useAuth } from '../context/AuthContext.jsx';
 import { ApexLogo } from './ApexLogo.jsx';
 
@@ -30,25 +28,6 @@ export function Navbar() {
   const { user, isAuthenticated, logout } = useAuth();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [bccrRate, setBccrRate] = useState(null);
-
-  useEffect(() => {
-    let active = true;
-    async function loadBccrRate() {
-      try {
-        const res = await httpClient.get('/integrations/bccr/current');
-        if (active && res.data?.data) {
-          setBccrRate(res.data.data);
-        }
-      } catch {
-        // Si el backend no está disponible aún, mantiene estado silencioso sin romper UI
-      }
-    }
-    loadBccrRate();
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const handleLogout = async () => {
     setMobileOpen(false);
@@ -74,7 +53,6 @@ export function Navbar() {
         { to: '/comprador/wishlist', label: 'Deseos', icon: Heart },
         { to: '/comprador/solicitudes', label: 'Solicitudes', icon: FileQuestion },
         { to: '/comprador/ordenes', label: 'Órdenes', icon: PackageCheck },
-        { to: '/ia', label: 'IA', icon: Cpu },
       ];
     }
 
@@ -84,7 +62,6 @@ export function Navbar() {
         { to: '/taller/inventario', label: 'Inventario', icon: Package },
         { to: '/taller/cotizaciones', label: 'Cotizaciones', icon: FileQuestion },
         { to: '/taller/pedidos', label: 'Pedidos', icon: Truck },
-        { to: '/ia', label: 'Centro IA', icon: Cpu },
       ];
     }
 
@@ -95,7 +72,7 @@ export function Navbar() {
         { to: '/admin/modelos-3d', label: 'Modelos 3D', icon: Box },
         { to: '/admin/usuarios', label: 'Usuarios', icon: Users },
         { to: '/admin/operaciones', label: 'Operaciones', icon: Truck },
-        { to: '/ia', label: 'Centro IA', icon: Cpu },
+        { to: '/ia', label: 'Automatización', icon: Cpu },
         { to: '/auditor', label: 'Auditoría', icon: FileSearch },
       ];
     }
@@ -103,7 +80,7 @@ export function Navbar() {
     if (user.role === 'auditor') {
       return [
         { to: '/auditor', label: 'Panel Auditor', icon: FileSearch },
-        { to: '/ia', label: 'Centro IA', icon: Cpu },
+        { to: '/ia', label: 'Auditoría IA', icon: Cpu },
         { to: '/perfil-privacidad', label: 'Privacidad', icon: UserCheck },
         { to: '/legal', label: 'Políticas', icon: Scale },
       ];
@@ -123,8 +100,8 @@ export function Navbar() {
   const links = roleNavLinks();
 
   return (
-    <header className="sticky top-4 z-50 mx-auto w-full max-w-7xl px-4 sm:px-6">
-      <nav className="ios-glass rounded-full px-4 py-2.5 sm:px-6">
+    <header className="relative shrink-0 z-40 mx-auto w-full max-w-7xl px-4 pt-3 pb-2">
+      <nav className="ios-glass rounded-full px-4 py-2 sm:px-5">
         <div className="flex items-center justify-between gap-4">
           {/* Marca */}
           <Link
@@ -137,28 +114,10 @@ export function Navbar() {
                 APEX <span className="text-[#6D28D9]">OEM CR</span>
               </span>
               <span className="text-[10px] font-medium tracking-wide text-[#52525B]">
-                PRECISION 3D PARTS
+                REPUESTOS ORIGINALES DE FÁBRICA
               </span>
             </div>
           </Link>
-
-          {/* Indicador BCCR en vivo */}
-          <div className="hidden lg:flex items-center gap-2 rounded-full border border-[#E5E7EB] bg-[#F5F5F7]/80 px-3.5 py-1.5">
-            <TrendingUp className="h-3.5 w-3.5 text-[#6D28D9]" />
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#52525B]">
-              BCCR USD
-            </span>
-            {bccrRate ? (
-              <span className="font-mono-tech text-xs font-semibold text-[#09090B]">
-                C: ₡{Number(bccrRate.buy_rate).toFixed(2)} · V: ₡
-                {Number(bccrRate.sell_rate).toFixed(2)}
-              </span>
-            ) : (
-              <span className="font-mono-tech text-xs text-[#52525B]">
-                Ref. ₡512.80
-              </span>
-            )}
-          </div>
 
           {/* Navegación Desktop */}
           <div className="hidden md:flex items-center gap-1.5">
@@ -238,16 +197,7 @@ export function Navbar() {
 
       {/* Menú móvil desplegable */}
       {mobileOpen && (
-        <div className="ios-card mt-3 p-4 md:hidden">
-          <div className="mb-3 flex items-center justify-between rounded-2xl bg-[#F5F5F7] px-3.5 py-2">
-            <span className="text-xs font-medium text-[#52525B]">BCCR USD/CRC</span>
-            <span className="font-mono-tech text-xs font-semibold text-[#09090B]">
-              {bccrRate
-                ? `₡${Number(bccrRate.buy_rate).toFixed(2)} / ₡${Number(bccrRate.sell_rate).toFixed(2)}`
-                : 'Ref. ₡512.80'}
-            </span>
-          </div>
-
+        <div className="ios-card absolute left-4 right-4 top-16 z-50 p-4 md:hidden">
           <div className="flex flex-col gap-1">
             {links.map((item) => (
               <NavLink

@@ -14,6 +14,12 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { httpClient, extractApiError } from '../../api/httpClient';
+import {
+  IosModal,
+  IosPagination,
+  IosSegmentedTabs,
+  paginateItems,
+} from '../../components/ui/IosUiControls';
 
 function formatUsd(amount) {
   const num = Number(amount);
@@ -54,6 +60,8 @@ export function WorkshopInventoryPage() {
   const [evidenceUrl, setEvidenceUrl] = useState('');
   const [uploadingFile, setUploadingFile] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [publishModalOpen, setPublishModalOpen] = useState(false);
+  const [page, setPage] = useState(1);
 
   // Agente 07 Copiloto del Taller
   const [agent7Loading, setAgent7Loading] = useState(false);
@@ -129,7 +137,7 @@ export function WorkshopInventoryPage() {
       setAgent7Result(data?.data || null);
     } catch (err) {
       const apiErr = extractApiError(err);
-      setErrorMsg(apiErr.message || 'No se pudo consultar al Copiloto (Agente 07).');
+      setErrorMsg(apiErr.message || 'No se pudo consultar el asistente de validación técnica.');
     } finally {
       setAgent7Loading(false);
     }
@@ -166,6 +174,8 @@ export function WorkshopInventoryPage() {
       setEvidenceUrl('');
       setAgent7Result(null);
       setActiveTab('pendiente_aprobacion');
+      setPage(1);
+      setPublishModalOpen(false);
       await loadData();
     } catch (err) {
       const apiErr = extractApiError(err);
@@ -186,95 +196,213 @@ export function WorkshopInventoryPage() {
   ];
 
   const currentItems = byStatus[activeTab] || [];
+  const { pageItems, currentPage, totalPages, totalItems } = paginateItems(currentItems, page, 4);
 
   return (
-    <div className="space-y-6">
-      {/* Cabecera y Aviso Gobernanza */}
-      <section className="ios-card-lg p-7 sm:p-9 space-y-5">
-        <div className="flex flex-wrap items-start justify-between gap-4">
+    <div className="flex h-full flex-col gap-3 overflow-hidden">
+      {/* Cabecera Compacta con Botón Modal + Segmented Tabs */}
+      <section className="ios-card-lg shrink-0 p-4 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="ios-pill bg-[#F3E8FF] text-[#6D28D9]">
-              <Package className="h-3.5 w-3.5" />
-              Inventario OEM y Moderación · UI-26 a UI-28
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="ios-pill bg-[#F3E8FF] text-[#6D28D9]">
+                <Package className="h-3.5 w-3.5" />
+                Inventario OEM y Moderación
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#F3E8FF]/60 px-2.5 py-0.5 text-[11px] font-medium text-[#6D28D9]">
+                <ShieldCheck className="h-3 w-3" />
+                Solo artículos aprobados pasan a catálogo público
+              </span>
             </div>
-            <h1 className="mt-3 text-2xl font-bold tracking-tight text-[#09090B] sm:text-3xl">
+            <h1 className="mt-1.5 text-xl font-bold tracking-tight text-[#09090B]">
               Publicación y Gobernanza de Repuestos OEM
             </h1>
           </div>
 
-          <button
-            type="button"
-            onClick={loadData}
-            disabled={loading}
-            className="ios-btn-secondary px-4 py-2 text-xs"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Actualizar
-          </button>
-        </div>
-
-        <div className="flex items-start gap-3 rounded-2xl border border-[#6D28D9]/25 bg-[#F3E8FF]/55 p-4 text-xs text-[#18181B]">
-          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#6D28D9]" />
-          <div>
-            <p className="font-bold text-[#6D28D9]">Regla de Gobernanza en Producción</p>
-            <p className="mt-0.5">
-              Todo repuesto publicado ingresa inicialmente en{' '}
-              <span className="font-mono-tech font-semibold">pendiente_aprobacion</span>. Solo los ítems con estado{' '}
-              <span className="font-mono-tech font-semibold">aprobado_produccion</span> se muestran en el catálogo público y comparador de compradores.
-            </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={loadData}
+              disabled={loading}
+              className="ios-btn-secondary px-3 py-1.5 text-xs"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+              Actualizar
+            </button>
+            <button
+              type="button"
+              onClick={() => setPublishModalOpen(true)}
+              className="ios-btn-primary px-4 py-1.5 text-xs"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Publicar Repuesto OEM
+            </button>
           </div>
         </div>
 
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+          <IosSegmentedTabs
+            value={activeTab}
+            onChange={(val) => {
+              setActiveTab(val);
+              setPage(1);
+            }}
+            tabs={tabList.map((tab) => ({
+              id: tab.id,
+              label: `${tab.label} (${tab.count})`,
+            }))}
+          />
+        </div>
+
         {errorMsg && (
-          <div className="flex items-start gap-2.5 rounded-2xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-800">
+          <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-2.5 text-xs text-red-800">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
             <span>{errorMsg}</span>
           </div>
         )}
 
         {successMsg && (
-          <div className="flex items-start gap-2.5 rounded-2xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs text-emerald-900">
+          <div className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-2.5 text-xs text-emerald-900">
             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
             <span>{successMsg}</span>
           </div>
         )}
+      </section>
 
-        {/* Formulario Publicar Nuevo Repuesto OEM (UI-27) */}
-        <form
-          onSubmit={handlePublishSubmit}
-          className="rounded-3xl border border-[#E5E7EB] bg-[#F5F5F7] p-5 sm:p-6 space-y-5"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-sm font-bold text-[#09090B]">
-              Publicar Nuevo Repuesto OEM (Envío a Moderación)
-            </h2>
+      {/* Inventario Paginado Sin Scroll */}
+      <section className="ios-card-lg flex flex-1 min-h-0 flex-col justify-between gap-3 overflow-hidden p-4">
+        {loading ? (
+          <div className="grid flex-1 min-h-0 gap-3 md:grid-cols-2">
+            {[1, 2, 3, 4].map((s) => (
+              <div key={s} className="ios-card animate-pulse p-5" />
+            ))}
+          </div>
+        ) : currentItems.length === 0 ? (
+          <div className="flex flex-1 items-center justify-center rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-8 text-center text-xs text-[#52525B]">
+            No tienes ítems en estado <span className="ml-1 font-mono-tech font-bold">{activeTab}</span>.
+          </div>
+        ) : (
+          <div className="grid flex-1 min-h-0 gap-3 md:grid-cols-2 overflow-hidden">
+            {pageItems.map((item) => {
+              const part = item.oemPart || {};
+              return (
+                <article
+                  key={item.id}
+                  className="ios-card flex h-full flex-col justify-between p-4 overflow-hidden"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="ios-pill bg-[#F3E8FF] font-mono-tech text-[11px] text-[#6D28D9]">
+                        {part.oem_code || `OEM #${item.oem_part_id}`}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono-tech text-[10px] font-bold ${
+                          item.moderation_status === 'aprobado_produccion'
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : item.moderation_status === 'observado'
+                            ? 'bg-red-50 text-red-700'
+                            : 'bg-amber-50 text-amber-800'
+                        }`}
+                      >
+                        {item.moderation_status === 'pendiente_aprobacion' && (
+                          <Clock className="h-3 w-3" />
+                        )}
+                        {item.moderation_status === 'observado' && (
+                          <AlertTriangle className="h-3 w-3" />
+                        )}
+                        {item.moderation_status}
+                      </span>
+                    </div>
 
+                    <h3 className="mt-2 truncate text-sm font-bold text-[#09090B]">
+                      {part.name || 'Repuesto OEM'}
+                    </h3>
+                    {part.motorcycle && (
+                      <p className="text-[11px] text-[#52525B]">
+                        {part.motorcycle.brand} {part.motorcycle.model} ({part.motorcycle.year})
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-3 gap-2 rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] p-2.5 font-mono-tech text-xs">
+                      <div>
+                        <span className="text-[10px] text-[#52525B]">Precio</span>
+                        <div className="font-bold text-[#09090B]">{formatUsd(item.price_usd)}</div>
+                        <div className="text-[10px] text-[#52525B]">{formatCrc(item.price_crc)}</div>
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-[#52525B]">Stock</span>
+                        <div className="font-bold text-[#09090B]">{item.stock_qty} u.</div>
+                        <div className="truncate text-[10px] text-[#52525B]">{item.availability_type}</div>
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-[#52525B]">Plazos</span>
+                        <div className="font-bold text-[#09090B]">{item.delivery_days}d envío</div>
+                        <div className="text-[10px] text-[#52525B]">{item.warranty_days}d gar.</div>
+                      </div>
+                    </div>
+
+                    {item.moderation_notes && (
+                      <div className="truncate rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] text-amber-900">
+                        <strong>Nota:</strong> {item.moderation_notes}
+                      </div>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+
+        <IosPagination
+          currentPage={currentPage}
+          totalPages={totalPages}
+          totalItems={totalItems}
+          itemLabel="ofertas"
+          onPageChange={setPage}
+        />
+      </section>
+
+      {/* Modal Apple: Publicar Nuevo Repuesto OEM */}
+      <IosModal
+        open={publishModalOpen}
+        onClose={() => setPublishModalOpen(false)}
+        title="Publicar Nuevo Repuesto OEM"
+        subtitle="Valida código y requisitos técnicos, adjunta evidencia y certifica originalidad de fábrica"
+        maxWidth="max-w-3xl"
+      >
+        <form onSubmit={handlePublishSubmit} className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-[#52525B]">
+              Asistente Técnico para Talleres antes de enviar a revisión
+            </span>
             <button
               type="button"
               onClick={handleRunAgent7}
               disabled={agent7Loading || !selectedMasterPart}
-              className="ios-btn-secondary py-2 px-3.5 text-xs"
+              className="ios-btn-secondary py-1.5 px-3 text-xs"
             >
               {agent7Loading ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin text-[#6D28D9]" />
               ) : (
                 <Cpu className="h-3.5 w-3.5 text-[#6D28D9]" />
               )}
-              Copiloto del Taller (Agente 07)
+              Verificar código y requisitos
             </button>
           </div>
 
           {agent7Result && (
-            <div className="rounded-2xl border border-[#6D28D9]/25 bg-white p-3.5 text-xs space-y-1.5">
+            <div className="rounded-xl border border-[#6D28D9]/25 bg-[#F3E8FF]/40 p-3 text-xs space-y-1">
               <div className="flex items-center gap-1.5 font-bold text-[#6D28D9]">
                 <Sparkles className="h-3.5 w-3.5" />
-                Dictamen Previo Agente 07
+                Verificación Técnica Preliminar
               </div>
               <p className="text-[#18181B]">{agent7Result.summary}</p>
             </div>
           )}
 
-          <div className="grid gap-4 sm:grid-cols-12">
+          <div className="grid gap-3 sm:grid-cols-12">
             <div className="sm:col-span-6">
               <label className="mb-1 block text-xs font-semibold text-[#18181B]">
                 Pieza Maestra del Catálogo OEM
@@ -283,7 +411,7 @@ export function WorkshopInventoryPage() {
                 value={oemPartId}
                 onChange={(e) => setOemPartId(e.target.value)}
                 required
-                className="ios-input"
+                className="ios-input text-xs"
               >
                 {masterParts.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -295,12 +423,12 @@ export function WorkshopInventoryPage() {
 
             <div className="sm:col-span-3">
               <label className="mb-1 block text-xs font-semibold text-[#18181B]">
-                Modalidad de Disponibilidad
+                Modalidad
               </label>
               <select
                 value={availabilityType}
                 onChange={(e) => setAvailabilityType(e.target.value)}
-                className="ios-input"
+                className="ios-input text-xs"
               >
                 <option value="inmediato_cr">Entrega Inmediata CR</option>
                 <option value="pedido_local">Pedido Local CR</option>
@@ -310,7 +438,7 @@ export function WorkshopInventoryPage() {
 
             <div className="sm:col-span-3">
               <label className="mb-1 block text-xs font-semibold text-[#18181B]">
-                Precio Unitario USD
+                Precio USD
               </label>
               <input
                 type="number"
@@ -319,64 +447,58 @@ export function WorkshopInventoryPage() {
                 required
                 value={priceUsd}
                 onChange={(e) => setPriceUsd(e.target.value)}
-                className="ios-input font-mono-tech"
+                className="ios-input font-mono-tech text-xs"
               />
             </div>
 
             <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs font-semibold text-[#18181B]">
-                Stock Disponible
-              </label>
+              <label className="mb-1 block text-xs font-semibold text-[#18181B]">Stock</label>
               <input
                 type="number"
                 min="0"
                 required
                 value={stockQty}
                 onChange={(e) => setStockQty(e.target.value)}
-                className="ios-input font-mono-tech"
+                className="ios-input font-mono-tech text-xs"
               />
             </div>
 
             <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs font-semibold text-[#18181B]">
-                Entrega (días)
-              </label>
+              <label className="mb-1 block text-xs font-semibold text-[#18181B]">Entrega (d)</label>
               <input
                 type="number"
                 min="0"
                 required
                 value={deliveryDays}
                 onChange={(e) => setDeliveryDays(e.target.value)}
-                className="ios-input font-mono-tech"
+                className="ios-input font-mono-tech text-xs"
               />
             </div>
 
             <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs font-semibold text-[#18181B]">
-                Garantía (días)
-              </label>
+              <label className="mb-1 block text-xs font-semibold text-[#18181B]">Garantía (d)</label>
               <input
                 type="number"
                 min="0"
                 required
                 value={warrantyDays}
                 onChange={(e) => setWarrantyDays(e.target.value)}
-                className="ios-input font-mono-tech"
+                className="ios-input font-mono-tech text-xs"
               />
             </div>
 
             <div className="sm:col-span-6">
               <label className="mb-1 block text-xs font-semibold text-[#18181B]">
-                Evidencia / Factura de Respaldo OEM (`POST /uploads/evidence`)
+                Evidencia / Factura OEM
               </label>
               <div className="flex flex-wrap items-center gap-2">
-                <label className="inline-flex cursor-pointer items-center gap-2 rounded-2xl border border-dashed border-[#6D28D9]/45 bg-white px-4 py-2.5 text-xs font-semibold text-[#6D28D9] hover:bg-[#F3E8FF]/40">
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-[#6D28D9]/45 bg-[#F5F5F7] px-3 py-2 text-xs font-semibold text-[#6D28D9] hover:bg-[#F3E8FF]/40">
                   {uploadingFile ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
-                    <Upload className="h-4 w-4" />
+                    <Upload className="h-3.5 w-3.5" />
                   )}
-                  {uploadingFile ? 'Subiendo archivo...' : 'Subir Factura / Foto (JPG, PNG, PDF)'}
+                  {uploadingFile ? 'Subiendo...' : 'Subir Factura / Foto'}
                   <input
                     type="file"
                     accept=".jpg,.jpeg,.png,.webp,.pdf"
@@ -386,130 +508,41 @@ export function WorkshopInventoryPage() {
                 </label>
 
                 {evidenceUrl && (
-                  <span className="truncate font-mono-tech text-[11px] text-emerald-700">
-                    ✓ {evidenceUrl}
+                  <span className="truncate font-mono-tech text-[10px] text-emerald-700">
+                    ✓ {evidenceUrl.split('/').pop()}
                   </span>
                 )}
               </div>
             </div>
           </div>
 
-          <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-3.5 text-xs text-[#18181B]">
+          <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] p-3 text-xs text-[#18181B]">
             <input
               type="checkbox"
               checked={originalityDeclared}
               onChange={(e) => setOriginalityDeclared(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-[#E5E7EB] text-[#6D28D9] focus:ring-[#9D00FF]"
+              className="mt-0.5 h-4 w-4 rounded border-[#E5E7EB] text-[#6D28D9]"
             />
             <span>
-              <strong>Declaración obligatoria de originalidad:</strong> Certifico que el repuesto publicado es 100% original OEM de fábrica y acepto su revisión documental antes de publicarse en producción.
+              <strong>Declaración obligatoria de originalidad:</strong> Certifico que el repuesto es 100% original OEM de fábrica.
             </span>
           </label>
 
-          <button type="submit" disabled={submitting} className="ios-btn-primary px-6 py-3 text-xs">
-            <Plus className="h-4 w-4" />
-            {submitting ? 'Enviando a moderación...' : 'Publicar Repuesto OEM a Moderación'}
-          </button>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setPublishModalOpen(false)}
+              className="ios-btn-secondary py-2 px-4 text-xs"
+            >
+              Cancelar
+            </button>
+            <button type="submit" disabled={submitting} className="ios-btn-primary py-2 px-5 text-xs">
+              <Plus className="h-4 w-4" />
+              {submitting ? 'Enviando...' : 'Publicar Repuesto OEM a Moderación'}
+            </button>
+          </div>
         </form>
-      </section>
-
-      {/* Inventario Separado por Estado de Moderación */}
-      <section className="ios-card-lg p-6 sm:p-8 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-bold text-[#09090B]">Mi Inventario por Estado</h2>
-          <div className="inline-flex rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-1">
-            {tabList.map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`rounded-xl px-4 py-1.5 text-xs font-semibold transition ${
-                  activeTab === tab.id
-                    ? 'bg-white text-[#09090B] shadow-sm'
-                    : 'text-[#52525B] hover:text-[#09090B]'
-                }`}
-              >
-                {tab.label} ({tab.count})
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {loading ? (
-          <div className="h-40 animate-pulse rounded-2xl bg-[#F5F5F7]" />
-        ) : currentItems.length === 0 ? (
-          <div className="rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-8 text-center text-xs text-[#52525B]">
-            No tienes ítems en estado <span className="font-mono-tech font-bold">{activeTab}</span>.
-          </div>
-        ) : (
-          <div className="grid gap-4 md:grid-cols-2">
-            {currentItems.map((item) => {
-              const part = item.oemPart || {};
-              return (
-                <article key={item.id} className="ios-card p-5 space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="ios-pill bg-[#F3E8FF] font-mono-tech text-[#6D28D9]">
-                      {part.oem_code || `OEM #${item.oem_part_id}`}
-                    </span>
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono-tech text-[10px] font-bold ${
-                        item.moderation_status === 'aprobado_produccion'
-                          ? 'bg-emerald-50 text-emerald-700'
-                          : item.moderation_status === 'observado'
-                          ? 'bg-red-50 text-red-700'
-                          : 'bg-amber-50 text-amber-800'
-                      }`}
-                    >
-                      {item.moderation_status === 'pendiente_aprobacion' && (
-                        <Clock className="h-3 w-3" />
-                      )}
-                      {item.moderation_status === 'observado' && (
-                        <AlertTriangle className="h-3 w-3" />
-                      )}
-                      {item.moderation_status}
-                    </span>
-                  </div>
-
-                  <div>
-                    <h3 className="text-base font-bold text-[#09090B]">
-                      {part.name || 'Repuesto OEM'}
-                    </h3>
-                    {part.motorcycle && (
-                      <p className="text-xs text-[#52525B]">
-                        {part.motorcycle.brand} {part.motorcycle.model} ({part.motorcycle.year})
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-2 rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] p-3 font-mono-tech text-xs">
-                    <div>
-                      <span className="text-[10px] text-[#52525B]">Precio</span>
-                      <div className="font-bold text-[#09090B]">{formatUsd(item.price_usd)}</div>
-                      <div className="text-[10px] text-[#52525B]">{formatCrc(item.price_crc)}</div>
-                    </div>
-                    <div>
-                      <span className="text-[10px] text-[#52525B]">Stock / Modalidad</span>
-                      <div className="font-bold text-[#09090B]">{item.stock_qty} u.</div>
-                      <div className="text-[10px] text-[#52525B]">{item.availability_type}</div>
-                    </div>
-                    <div>
-                      <span className="text-[10px] text-[#52525B]">Plazos</span>
-                      <div className="font-bold text-[#09090B]">{item.delivery_days}d envío</div>
-                      <div className="text-[10px] text-[#52525B]">{item.warranty_days}d gar.</div>
-                    </div>
-                  </div>
-
-                  {item.moderation_notes && (
-                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
-                      <strong>Nota de moderación:</strong> {item.moderation_notes}
-                    </div>
-                  )}
-                </article>
-              );
-            })}
-          </div>
-        )}
-      </section>
+      </IosModal>
     </div>
   );
 }

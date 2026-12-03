@@ -12,7 +12,7 @@ export function ProtectedRoute({ children, allowedRoles = [] }) {
         <div className="ios-card flex items-center gap-3 px-6 py-4">
           <Loader2 className="h-5 w-5 animate-spin text-[#6D28D9]" />
           <span className="text-sm font-medium text-[#52525B]">
-            Verificando sesión y permisos RBAC...
+            Verificando tu sesión...
           </span>
         </div>
       </div>
@@ -33,10 +33,10 @@ export function ProtectedRoute({ children, allowedRoles = [] }) {
             <ShieldAlert className="h-7 w-7" />
           </div>
           <span className="ios-pill bg-[#F3E8FF] text-[#6D28D9] font-mono-tech">
-            HTTP 403 · RBAC DENEGADO
+            ACCESO RESTRINGIDO
           </span>
           <h1 className="mt-4 text-2xl font-bold tracking-tight text-[#09090B]">
-            Acceso Denegado por Rol
+            Esta sección no está disponible para tu cuenta
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-[#52525B]">
             Tu sesión actual tiene el rol{' '}

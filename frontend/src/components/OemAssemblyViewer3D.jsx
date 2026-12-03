@@ -3,7 +3,6 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import {
   ContactShadows,
   Environment,
-  Html,
   Lightformer,
   OrbitControls,
   useGLTF,
@@ -26,9 +25,9 @@ import {
 } from 'lucide-react';
 import { API_BASE_URL, extractApiError, httpClient } from '../api/httpClient';
 
-const RENDER_MODES = [
+export const RENDER_MODES = [
   { id: 'studio', label: 'Studio PBR', icon: Layers },
-  { id: 'hologram', label: 'Holograma CAD', icon: Scan },
+  { id: 'hologram', label: 'Holograma', icon: Scan },
   { id: 'xray', label: 'Rayos X', icon: Eye },
   { id: 'blueprint', label: 'Blueprint', icon: Grid },
 ];
@@ -38,6 +37,12 @@ export const DEFAULT_STAR_GLB_CANDIDATES = [
   '/uploads/models3d/Yamaha%20YZ%20450F.glb',
 ];
 
+const HELMET_NODE_REGEX = /(fox_helmet|helmet|\bpart1[4-8](?:_\d+)?\b)/i;
+
+function isHelmetOrExcludedNode(name = '', ancestorPath = '') {
+  return HELMET_NODE_REGEX.test(`${ancestorPath} ${name}`);
+}
+
 export function resolveBackendAssetUrl(rawUrl) {
   if (!rawUrl || typeof rawUrl !== 'string') return null;
   if (/^https?:\/\//i.test(rawUrl)) return rawUrl;
@@ -46,8 +51,7 @@ export function resolveBackendAssetUrl(rawUrl) {
 }
 
 /**
- * Clasifica inteligentemente cada sub-malla del .glb real por nombre, jerarquía ancestral,
- * centroide normalizado respecto al centro del modelo y propiedades PBR originales.
+ * Clasifica cada sub-malla del .glb por nombre, jerarquía, centroide normalizado y PBR original.
  */
 function inferGlbMeshTechnicalMetadata({
   nodeName,
@@ -67,22 +71,9 @@ function inferGlbMeshTechnicalMetadata({
   const isBluePlastic =
     colorObj && colorObj.b > 0.35 && colorObj.b > colorObj.r * 1.35 && metalness < 0.4;
 
-  // Coordenadas normalizadas aproximadas [-1, 1] tras centrar el modelo
   const { x: nx, y: ny, z: nz } = normCentroid;
   const maxExt = Math.max(meshSize.x, meshSize.y, meshSize.z);
   const minExt = Math.min(meshSize.x, meshSize.y, meshSize.z);
-
-  if (lower.includes('fox_helmet') || lower.includes('helmet') || /^part1[4-8]/.test(nodeName.toLowerCase())) {
-    return {
-      systemName: 'Equipamiento Piloto',
-      category: 'Accesorio MX',
-      oemCode: `FOX-V3-${14 + (index % 5)}`,
-      material: metalness > 0.5 ? 'Policarbonato / Fijación Inox' : 'Compuesto Fibra Carbono / EPS',
-      torqueNm: 'Visera 3 Nm',
-      functionDesc: 'Elemento de protección craneal Fox Racing incluido en la escena de estudio.',
-      meshLabel: `Casco Fox · ${nodeName}`,
-    };
-  }
 
   if (lower.includes('disc') || lower.includes('rotor')) {
     return {
@@ -120,7 +111,6 @@ function inferGlbMeshTechnicalMetadata({
     };
   }
 
-  // Heurística geométrica/espacial + material para las sub-mallas Part1..Part13 de YZ450F
   if (lum < 0.16 && roughness > 0.55 && (Math.abs(nz) > 0.32 || Math.abs(nx) > 0.32)) {
     return {
       systemName: 'Ruedas y Neumáticos',
@@ -133,7 +123,12 @@ function inferGlbMeshTechnicalMetadata({
     };
   }
 
-  if (metalness > 0.55 && minExt < 0.08 && Math.abs(ny) < 0.25 && (Math.abs(nz) > 0.25 || Math.abs(nx) > 0.25)) {
+  if (
+    metalness > 0.55 &&
+    minExt < 0.08 &&
+    Math.abs(ny) < 0.25 &&
+    (Math.abs(nz) > 0.25 || Math.abs(nx) > 0.25)
+  ) {
     return {
       systemName: 'Frenos y Discos',
       category: 'Disco / Rotor',
@@ -197,9 +192,14 @@ function inferGlbMeshTechnicalMetadata({
     systemName: 'Chasis y Subconjuntos',
     category: matName || 'Componente OEM',
     oemCode: `B2W-OEM-${String(index).padStart(3, '0')}`,
-    material: metalness > 0.55 ? 'Aluminio Billet / Acero Inox' : lum < 0.2 ? 'Polímero Técnico / NBR' : 'Compuesto Polimérico',
+    material:
+      metalness > 0.55
+        ? 'Aluminio Billet / Acero Inox'
+        : lum < 0.2
+        ? 'Polímero Técnico / NBR'
+        : 'Compuesto Polimérico',
     torqueNm: '10 - 22 Nm (según manual servicio)',
-    functionDesc: `Sub-malla geométrica "${nodeName}" extraída directamente del archivo .glb fotorrealista.`,
+    functionDesc: `Sub-malla geométrica "${nodeName}" extraída del modelo 3D real.`,
     meshLabel: `${nodeName}${matName ? ` (${matName})` : ''}`,
   };
 }
@@ -234,13 +234,42 @@ class Model3DErrorBoundary extends Component {
   }
 }
 
+function LocalStudioEnvironment() {
+  return (
+    <Environment resolution={128} environmentIntensity={0.65}>
+      <group rotation={[-Math.PI / 3, 0, 1]}>
+        <Lightformer
+          form="rect"
+          intensity={2.2}
+          position={[0, 6, -5]}
+          scale={[12, 4, 1]}
+          color="#FFFFFF"
+        />
+        <Lightformer
+          form="circle"
+          intensity={1.2}
+          position={[-6, 3, 5]}
+          scale={4}
+          color="#F3E8FF"
+        />
+        <Lightformer
+          form="rect"
+          intensity={1.5}
+          position={[6, 2, 4]}
+          scale={[7, 3, 1]}
+          color="#FFFFFF"
+        />
+      </group>
+    </Environment>
+  );
+}
+
 function HologramEffects({ active }) {
   const ringRef = useRef();
 
   useFrame(({ clock }) => {
     if (!ringRef.current || !active) return;
-    const t = clock.getElapsedTime();
-    ringRef.current.position.y = Math.sin(t * 1.3) * 1.0 + 0.15;
+    ringRef.current.position.y = Math.sin(clock.getElapsedTime() * 1.3) * 1.0 + 0.15;
   });
 
   if (!active) return null;
@@ -265,22 +294,25 @@ function ExternalGlbAssembly({
   onHoverMesh,
   onSelectMesh,
   onMeshesExtracted,
+  onSceneReady,
 }) {
   const gltf = useGLTF(url);
-  const outerGroupRef = useRef();
   const meshRegistry = useRef(new Map());
+  const lastExplodeProgressRef = useRef(-1);
 
   const { clonedScene, normScale, centerOffset, detectedNodesList } = useMemo(() => {
     const clone = gltf.scene.clone(true);
     clone.updateMatrixWorld(true);
 
-    // Excluye temporalmente Fox_Helmet al calcular centro principal de la moto si está presente,
-    // o usa la escena completa si no hay casco
-    const bikeNode = clone.getObjectByName('Yamaha_YZ_450F');
-    const centerBox = new THREE.Box3().setFromObject(bikeNode || clone);
-    const fullBox = new THREE.Box3().setFromObject(clone);
+    // Oculta nodos padre de casco si existen
+    clone.traverse((obj) => {
+      if (isHelmetOrExcludedNode(obj.name, '')) {
+        obj.visible = false;
+      }
+    });
 
-    const refBox = centerBox.isEmpty() ? fullBox : centerBox;
+    const bikeNode = clone.getObjectByName('Yamaha_YZ_450F');
+    const refBox = new THREE.Box3().setFromObject(bikeNode || clone);
     const refCenter = refBox.getCenter(new THREE.Vector3());
     const refSize = refBox.getSize(new THREE.Vector3());
     const maxDim = Math.max(refSize.x, refSize.y, refSize.z, 0.001);
@@ -292,10 +324,8 @@ function ExternalGlbAssembly({
 
     clone.traverse((child) => {
       if (!child.isMesh) return;
-      idx += 1;
 
-      const nodeId = child.name || `glb_mesh_${idx}`;
-      // Construye ruta de ancestros para distinguir subconjuntos (ej. Yamaha_YZ_450F vs Fox_Helmet)
+      const nodeId = child.name || `glb_mesh_${idx + 1}`;
       const ancestors = [];
       let p = child.parent;
       while (p && p !== clone) {
@@ -304,7 +334,14 @@ function ExternalGlbAssembly({
       }
       const ancestorPath = ancestors.reverse().join(' / ');
 
-      // Bounding box real de esta sub-malla en coordenadas de la escena sin normalizar
+      // Oculta por completo el casco y Part14-Part18, excluyéndolos del raycast y lista
+      if (isHelmetOrExcludedNode(nodeId, ancestorPath)) {
+        child.visible = false;
+        return;
+      }
+
+      idx += 1;
+
       const meshBox = new THREE.Box3().setFromObject(child);
       const meshWorldCenter = meshBox.getCenter(new THREE.Vector3());
       const meshSize = meshBox.getSize(new THREE.Vector3()).multiplyScalar(scale);
@@ -316,14 +353,12 @@ function ExternalGlbAssembly({
         z: relVec.z / Math.max(refSize.z * 0.5, 0.001),
       };
 
-      // Vector radial desde el centro de gravedad de la moto hacia afuera
       const radialDir = relVec.clone();
       if (radialDir.lengthSq() < 0.0001) {
         radialDir.set((idx % 3) - 1, 0.6, ((idx + 1) % 3) - 1);
       }
       radialDir.normalize();
 
-      // Desplazamiento compensado en el espacio local de child.parent (compensa scale 0.01 & rotaciones Blender)
       let localRadialStep = radialDir.clone();
       if (child.parent) {
         child.parent.updateMatrixWorld(true);
@@ -333,9 +368,10 @@ function ExternalGlbAssembly({
         localRadialStep = pMoved.sub(pOrigin);
       }
 
-      // Clona material PBR HD original para resaltado individual sin afectar otras piezas
       const rawMat = Array.isArray(child.material) ? child.material[0] : child.material;
-      const clonedOrigMat = rawMat ? rawMat.clone() : new THREE.MeshStandardMaterial({ color: '#D4D4D8' });
+      const clonedOrigMat = rawMat
+        ? rawMat.clone()
+        : new THREE.MeshStandardMaterial({ color: '#D4D4D8' });
 
       const techMeta = inferGlbMeshTechnicalMetadata({
         nodeName: nodeId,
@@ -346,7 +382,6 @@ function ExternalGlbAssembly({
         index: idx,
       });
 
-      // Posición final esperada en escena para auto-focus de cámara
       const sceneFocusPos = meshWorldCenter
         .clone()
         .sub(refCenter)
@@ -363,13 +398,13 @@ function ExternalGlbAssembly({
         sceneFocusPos,
         clonedOrigMat,
         techMeta,
-        explodeMagnitude: ancestorPath.includes('Fox_Helmet') ? 1.55 : 0.95,
+        explodeMagnitude: 0.95,
       };
 
       meshRegistry.current.set(child.uuid, entry);
       child.material = clonedOrigMat;
-      child.castShadow = true;
-      child.receiveShadow = true;
+      child.castShadow = false;
+      child.receiveShadow = false;
 
       extractedList.push({
         id: nodeId,
@@ -396,17 +431,21 @@ function ExternalGlbAssembly({
   }, [gltf]);
 
   useEffect(() => {
+    lastExplodeProgressRef.current = -1;
     if (typeof onMeshesExtracted === 'function') {
       onMeshesExtracted(detectedNodesList);
     }
-  }, [detectedNodesList, onMeshesExtracted]);
+    if (typeof onSceneReady === 'function') {
+      onSceneReady(true);
+    }
+  }, [detectedNodesList, onMeshesExtracted, onSceneReady]);
 
-  // Aplica los 4 modos de renderizado CAD preservando texturas PBR HD en studio
+  // Aplica los 4 modos CAD con resaltado morado sutil (emissiveIntensity: 0.22)
   useEffect(() => {
     const modeMaterialsToDispose = [];
 
     clonedScene.traverse((child) => {
-      if (!child.isMesh) return;
+      if (!child.isMesh || !child.visible) return;
       const entry = meshRegistry.current.get(child.uuid);
       if (!entry) return;
 
@@ -418,8 +457,8 @@ function ExternalGlbAssembly({
       if (renderMode === 'studio') {
         const mat = entry.clonedOrigMat;
         if (mat.emissive) {
-          mat.emissive.set(isSelected ? '#9D00FF' : isHovered ? '#6D28D9' : '#000000');
-          mat.emissiveIntensity = isSelected ? 0.55 : isHovered ? 0.25 : 0;
+          mat.emissive.set(isSelected || isHovered ? '#6D28D9' : '#000000');
+          mat.emissiveIntensity = isSelected ? 0.22 : isHovered ? 0.1 : 0;
         }
         mat.transparent = false;
         mat.opacity = 1;
@@ -429,7 +468,7 @@ function ExternalGlbAssembly({
         const holoMat = new THREE.MeshStandardMaterial({
           color: isSelected ? '#FFFFFF' : isHovered ? '#E9D5FF' : '#9D00FF',
           emissive: '#6D28D9',
-          emissiveIntensity: isSelected ? 0.95 : isHovered ? 0.7 : 0.45,
+          emissiveIntensity: isSelected ? 0.45 : isHovered ? 0.35 : 0.28,
           metalness: 0.2,
           roughness: 0.25,
           transparent: true,
@@ -440,9 +479,9 @@ function ExternalGlbAssembly({
         child.material = holoMat;
       } else if (renderMode === 'xray') {
         const xrayMat = new THREE.MeshStandardMaterial({
-          color: isSelected ? '#9D00FF' : entry.clonedOrigMat.color || '#94A3B8',
+          color: isSelected ? '#6D28D9' : entry.clonedOrigMat.color || '#94A3B8',
           emissive: isSelected ? '#6D28D9' : '#000000',
-          emissiveIntensity: isSelected ? 0.5 : 0,
+          emissiveIntensity: isSelected ? 0.22 : 0,
           metalness: 0.5,
           roughness: 0.3,
           transparent: !isSelected,
@@ -454,8 +493,8 @@ function ExternalGlbAssembly({
       } else if (renderMode === 'blueprint') {
         const bpMat = new THREE.MeshStandardMaterial({
           color: isSelected ? '#9D00FF' : isHovered ? '#7C3AED' : '#6D28D9',
-          emissive: isSelected ? '#9D00FF' : '#000000',
-          emissiveIntensity: isSelected ? 0.35 : 0,
+          emissive: isSelected ? '#6D28D9' : '#000000',
+          emissiveIntensity: isSelected ? 0.22 : 0,
           wireframe: true,
         });
         modeMaterialsToDispose.push(bpMat);
@@ -470,11 +509,14 @@ function ExternalGlbAssembly({
     };
   }, [clonedScene, renderMode, selectedMeshId, hoveredMeshId]);
 
-  // Despiece radial automático por zoom usando vector local compensado
+  // Optimización en useFrame: solo recalcula posiciones si delta de despiece > 0.001
   useFrame(() => {
     const p = cadTelemetryRef.current.progress;
+    if (Math.abs(p - lastExplodeProgressRef.current) <= 0.001) return;
+    lastExplodeProgressRef.current = p;
+
     clonedScene.traverse((child) => {
-      if (!child.isMesh) return;
+      if (!child.isMesh || !child.visible) return;
       const entry = meshRegistry.current.get(child.uuid);
       if (!entry) return;
       child.position
@@ -483,37 +525,20 @@ function ExternalGlbAssembly({
     });
   });
 
-  const hoveredEntry = useMemo(() => {
-    if (!hoveredMeshId) return null;
-    for (const entry of meshRegistry.current.values()) {
-      if (entry.id.toLowerCase() === hoveredMeshId.toLowerCase()) return entry;
-    }
-    return null;
-  }, [hoveredMeshId]);
-
-  const selectedEntry = useMemo(() => {
-    if (!selectedMeshId) return null;
-    for (const entry of meshRegistry.current.values()) {
-      if (entry.id.toLowerCase() === selectedMeshId.toLowerCase()) return entry;
-    }
-    return null;
-  }, [selectedMeshId]);
-
-  const badgeEntry = hoveredEntry || selectedEntry;
-
   return (
-    <group ref={outerGroupRef} position={centerOffset} scale={[normScale, normScale, normScale]}>
+    <group position={centerOffset} scale={[normScale, normScale, normScale]}>
       <primitive
         object={clonedScene}
         onClick={(e) => {
           e.stopPropagation();
           const entry = meshRegistry.current.get(e.object?.uuid);
           if (entry) {
-            const wp = new THREE.Vector3();
-            e.object.getWorldPosition(wp);
             const focusTarget = entry.sceneFocusPos
               .clone()
-              .addScaledVector(entry.radialDir, cadTelemetryRef.current.progress * entry.explodeMagnitude);
+              .addScaledVector(
+                entry.radialDir,
+                cadTelemetryRef.current.progress * entry.explodeMagnitude
+              );
             onSelectMesh(entry, focusTarget);
           }
         }}
@@ -528,32 +553,6 @@ function ExternalGlbAssembly({
           onHoverMesh(null);
         }}
       />
-
-      {badgeEntry && (
-        <Html
-          position={[
-            badgeEntry.sceneFocusPos.x / normScale - centerOffset.x / normScale,
-            (badgeEntry.sceneFocusPos.y + 0.45) / normScale - centerOffset.y / normScale,
-            badgeEntry.sceneFocusPos.z / normScale - centerOffset.z / normScale,
-          ]}
-          center
-          distanceFactor={7}
-        >
-          <div className="pointer-events-none select-none whitespace-nowrap rounded-2xl border border-[#9D00FF]/45 bg-white/95 px-3 py-1.5 shadow-ios-island backdrop-blur-md">
-            <div className="flex items-center gap-1.5">
-              <span className="font-mono-tech text-[10px] font-bold text-[#6D28D9]">
-                {badgeEntry.techMeta.oemCode}
-              </span>
-              <span className="rounded-full bg-[#F3E8FF] px-1.5 py-0.5 text-[9px] font-semibold text-[#6D28D9]">
-                {badgeEntry.techMeta.material}
-              </span>
-            </div>
-            <div className="text-[11px] font-bold text-[#09090B]">
-              {badgeEntry.techMeta.meshLabel}
-            </div>
-          </div>
-        </Html>
-      )}
     </group>
   );
 }
@@ -573,10 +572,11 @@ function CadCameraController({
     const controls = controlsRef.current;
     if (!controls) return;
 
-    if (cameraGoalRef.current?.active) {
-      controls.target.lerp(cameraGoalRef.current.target, Math.min(1, delta * 5.5));
-      if (controls.target.distanceTo(cameraGoalRef.current.target) < 0.03) {
-        cameraGoalRef.current.active = false;
+    // Enfoque suave solo mientras no sea cancelado por movimiento manual del usuario
+    if (cameraGoalRef.current) {
+      controls.target.lerp(cameraGoalRef.current, Math.min(1, delta * 5.5));
+      if (controls.target.distanceTo(cameraGoalRef.current) < 0.03) {
+        cameraGoalRef.current = null;
       }
       controls.update();
     }
@@ -621,19 +621,8 @@ function CadCameraController({
   return null;
 }
 
-function GlbLoadingHud() {
-  return (
-    <Html center>
-      <div className="ios-card flex items-center gap-2.5 whitespace-nowrap px-4 py-2.5 text-xs font-semibold text-[#09090B]">
-        <Loader2 className="h-4 w-4 animate-spin text-[#6D28D9]" />
-        <span>Cargando modelo 3D HD (.glb) e indexando sub-mallas...</span>
-      </div>
-    </Html>
-  );
-}
-
 export function OemAssemblyViewer3D({
-  title = 'Estudio 3D CAD · Modelo Real .GLB',
+  title = 'Estudio 3D · Despiece OEM',
   selectedMeshNodeId = null,
   selectedPart = null,
   model3DAsset = null,
@@ -641,15 +630,20 @@ export function OemAssemblyViewer3D({
   onSelectNode,
   onMeshesLoaded,
   hideSideInspector = false,
+  hideHeaderBar = false,
+  renderModeProp = undefined,
+  onRenderModeChange = undefined,
+  resetSignal = 0,
   viewportHeightClass = 'h-[420px] sm:h-[500px]',
   className = '',
 }) {
   const controlsRef = useRef();
   const cadTelemetryRef = useRef({ progress: 0, distance: 6.8, level: 1 });
-  const cameraGoalRef = useRef({ target: new THREE.Vector3(0, 0.1, 0), active: false });
+  const cameraGoalRef = useRef(null);
 
   const [resolvedGlbUrl, setResolvedGlbUrl] = useState(null);
   const [glbChecking, setGlbChecking] = useState(true);
+  const [glbStreaming, setGlbStreaming] = useState(false);
   const [glbLoadFailed, setGlbLoadFailed] = useState(false);
   const [detectedMeshes, setDetectedMeshes] = useState([]);
 
@@ -659,7 +653,15 @@ export function OemAssemblyViewer3D({
 
   const [autoExplode, setAutoExplode] = useState(true);
   const [manualExplodePercent, setManualExplodePercent] = useState(0);
-  const [renderMode, setRenderMode] = useState('studio');
+  const [internalRenderMode, setInternalRenderMode] = useState('studio');
+  const renderMode = renderModeProp || internalRenderMode;
+  const setRenderMode = (modeId) => {
+    if (typeof onRenderModeChange === 'function') {
+      onRenderModeChange(modeId);
+    } else {
+      setInternalRenderMode(modeId);
+    }
+  };
   const [hudMetrics, setHudMetrics] = useState({ distance: 6.8, explodePct: 0, level: 1 });
 
   // Agente 03 Contextual 3D
@@ -667,7 +669,6 @@ export function OemAssemblyViewer3D({
   const [agentError, setAgentError] = useState('');
   const [agentResult, setAgentResult] = useState(null);
 
-  // Construye lista priorizada de URLs candidatas a verificar
   const candidateUrlsKey = useMemo(() => {
     const rawList = [];
     if (model3DAsset?.glb_url) rawList.push(model3DAsset.glb_url);
@@ -685,6 +686,7 @@ export function OemAssemblyViewer3D({
       setGlbChecking(true);
       setGlbLoadFailed(false);
       setResolvedGlbUrl(null);
+      setGlbStreaming(false);
 
       for (const rawPath of rawCandidates) {
         const absUrl = resolveBackendAssetUrl(rawPath);
@@ -700,11 +702,12 @@ export function OemAssemblyViewer3D({
             if (active) {
               setResolvedGlbUrl(absUrl);
               setGlbChecking(false);
+              setGlbStreaming(true);
             }
             return;
           }
         } catch {
-          // Intenta siguiente URL candidata
+          // Intenta siguiente candidata
         }
       }
 
@@ -719,7 +722,7 @@ export function OemAssemblyViewer3D({
     };
   }, [candidateUrlsKey]);
 
-  // Sincroniza selección externa (por ejemplo al hacer clic en el árbol jerárquico o prop)
+  // Sincroniza selección desde props / árbol lateral
   useEffect(() => {
     if (detectedMeshes.length === 0) {
       if (selectedMeshNodeId) setSelectedMeshId(selectedMeshNodeId);
@@ -732,38 +735,31 @@ export function OemAssemblyViewer3D({
           (m) => m.id.toLowerCase() === String(selectedMeshNodeId).toLowerCase()
         )) ||
       (selectedPart?.system_name &&
-        detectedMeshes.find(
-          (m) =>
-            !String(m.ancestorPath || '').includes('Fox_Helmet') &&
-            String(m.systemName || '')
-              .toLowerCase()
-              .includes(selectedPart.system_name.split(' ')[0].toLowerCase())
+        detectedMeshes.find((m) =>
+          String(m.systemName || '')
+            .toLowerCase()
+            .includes(selectedPart.system_name.split(' ')[0].toLowerCase())
         )) ||
-      detectedMeshes.find((m) => !String(m.ancestorPath || '').includes('Fox_Helmet')) ||
       detectedMeshes[0];
 
     if (matched) {
       setSelectedMeshId(matched.id);
       setSelectedMeshMeta(matched);
       if (matched.sceneFocusPos) {
-        cameraGoalRef.current = {
-          target: matched.sceneFocusPos.clone(),
-          active: true,
-        };
+        cameraGoalRef.current = matched.sceneFocusPos.clone();
       }
     }
   }, [selectedMeshNodeId, selectedPart?.system_name, detectedMeshes]);
 
   const handleMeshesExtracted = (list) => {
     setDetectedMeshes(list);
+    setGlbStreaming(false);
     if (typeof onMeshesLoaded === 'function') {
       onMeshesLoaded(list);
     }
     if (list.length > 0 && !selectedMeshId) {
-      const firstBikeMesh =
-        list.find((m) => !m.ancestorPath.includes('Fox_Helmet')) || list[0];
-      setSelectedMeshId(firstBikeMesh.id);
-      setSelectedMeshMeta(firstBikeMesh);
+      setSelectedMeshId(list[0].id);
+      setSelectedMeshMeta(list[0]);
     }
   };
 
@@ -786,10 +782,7 @@ export function OemAssemblyViewer3D({
     setAgentError('');
 
     if (focusTarget) {
-      cameraGoalRef.current = {
-        target: focusTarget.clone(),
-        active: true,
-      };
+      cameraGoalRef.current = focusTarget.clone();
     }
 
     if (typeof onSelectNode === 'function') {
@@ -803,10 +796,17 @@ export function OemAssemblyViewer3D({
       controlsRef.current.target.set(0, 0.1, 0);
       controlsRef.current.update();
     }
-    cameraGoalRef.current.active = false;
+    cameraGoalRef.current = null;
     setAutoExplode(true);
     setRenderMode('studio');
   };
+
+  useEffect(() => {
+    if (resetSignal > 0) {
+      handleResetCamera();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resetSignal]);
 
   const handleConsultAgent3 = async () => {
     setAgentLoading(true);
@@ -821,133 +821,131 @@ export function OemAssemblyViewer3D({
       setAgentResult(data?.data || null);
     } catch (err) {
       const apiErr = extractApiError(err);
-      setAgentError(apiErr.message || 'No se pudo consultar al Asistente Contextual 3D (Agente 03).');
+      setAgentError(apiErr.message || 'No se pudo consultar la compatibilidad técnica de esta pieza.');
     } finally {
       setAgentLoading(false);
     }
   };
+
+  const hoveredMeta = useMemo(() => {
+    if (!hoveredMeshId) return null;
+    return (
+      detectedMeshes.find((m) => m.id.toLowerCase() === hoveredMeshId.toLowerCase()) || null
+    );
+  }, [hoveredMeshId, detectedMeshes]);
 
   const levelBadgeText =
     hudMetrics.level === 1
       ? 'Nivel 1 · Compacta'
       : hudMetrics.level === 2
       ? 'Nivel 2 · Subconjuntos'
-      : 'Nivel 3 · God’s Eye Despiece Total';
+      : 'Nivel 3 · Despiece Total';
+
+  const canvasBackground =
+    renderMode === 'hologram'
+      ? 'linear-gradient(180deg, #FAF7FF 0%, #EDE9FE 100%)'
+      : renderMode === 'blueprint'
+      ? 'linear-gradient(180deg, #F8FAFC 0%, #E2E8F0 100%)'
+      : 'linear-gradient(180deg, #F5F5F7 0%, #E5E7EB 100%)';
 
   return (
-    <div className={`ios-card-lg overflow-hidden ${className}`}>
-      {/* Barra superior */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] bg-[#FFFFFF] px-5 py-3.5">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F3E8FF] text-[#6D28D9]">
-            <Box className="h-4 w-4" />
-          </div>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-sm font-bold text-[#09090B]">{title}</h3>
-              <span className="ios-pill bg-[#F3E8FF] font-mono-tech text-[10px] text-[#6D28D9]">
-                {resolvedGlbUrl && !glbLoadFailed ? 'GLB FULL HD' : 'DIGITALIZACIÓN 3D'}
-              </span>
+    <div className={`ios-card-lg flex flex-col overflow-hidden ${className}`}>
+      {/* Barra superior (opcional cuando la página madre provee su propia barra compacta) */}
+      {!hideHeaderBar && (
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] bg-[#FFFFFF] px-4 py-2.5">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#F3E8FF] text-[#6D28D9]">
+              <Box className="h-4 w-4" />
             </div>
-            <p className="font-mono-tech text-[11px] text-[#52525B]">
-              {detectedMeshes.length > 0
-                ? `${detectedMeshes.length} sub-mallas detectadas · Activa: ${selectedMeshId || '—'}`
-                : glbChecking
-                ? 'Verificando archivo .glb en el servidor...'
-                : 'Modelo .glb no detectado aún'}
-            </p>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm font-bold text-[#09090B]">{title}</h3>
+                <span className="ios-pill bg-[#F3E8FF] font-mono-tech text-[10px] text-[#6D28D9]">
+                  {resolvedGlbUrl && !glbLoadFailed ? 'VISTA 3D HD' : 'DIGITALIZACIÓN 3D'}
+                </span>
+              </div>
+              <p className="font-mono-tech text-[11px] text-[#52525B]">
+                {detectedMeshes.length > 0
+                  ? `${detectedMeshes.length} piezas OEM · Activa: ${selectedMeshId || '—'}`
+                  : glbChecking
+                  ? 'Preparando modelo 3D interactivo...'
+                  : 'Cargando escena 3D...'}
+              </p>
+            </div>
+          </div>
+
+          {/* 4 Modos CAD + Reset */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {RENDER_MODES.map((mode) => {
+              const Icon = mode.icon;
+              const active = renderMode === mode.id;
+              return (
+                <button
+                  key={mode.id}
+                  type="button"
+                  onClick={() => setRenderMode(mode.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition ${
+                    active
+                      ? 'bg-[#6D28D9] text-white shadow-sm'
+                      : 'border border-[#E5E7EB] bg-[#F5F5F7] text-[#18181B] hover:border-[#6D28D9]/40'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {mode.label}
+                </button>
+              );
+            })}
+
+            <button
+              type="button"
+              onClick={handleResetCamera}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-[#FFFFFF] px-2.5 py-1.5 text-xs font-semibold text-[#18181B] hover:bg-[#F5F5F7] transition"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Reset
+            </button>
           </div>
         </div>
+      )}
 
-        {/* 4 Modos CAD + Reset */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          {RENDER_MODES.map((mode) => {
-            const Icon = mode.icon;
-            const active = renderMode === mode.id;
-            return (
-              <button
-                key={mode.id}
-                type="button"
-                onClick={() => setRenderMode(mode.id)}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
-                  active
-                    ? 'bg-[#6D28D9] text-white shadow-sm'
-                    : 'border border-[#E5E7EB] bg-[#F5F5F7] text-[#18181B] hover:border-[#6D28D9]/40'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                {mode.label}
-              </button>
-            );
-          })}
-
-          <button
-            type="button"
-            onClick={handleResetCamera}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-[#FFFFFF] px-3 py-1.5 text-xs font-semibold text-[#18181B] hover:bg-[#F5F5F7] transition"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            Reset
-          </button>
-        </div>
-      </div>
-
-      <div className={hideSideInspector ? 'flex flex-col' : 'grid lg:grid-cols-12'}>
-        {/* Canvas WebGL */}
+      <div
+        className={
+          hideSideInspector
+            ? 'flex flex-1 min-h-0 flex-col'
+            : 'grid flex-1 min-h-0 lg:grid-cols-12'
+        }
+      >
+        {/* Lienzo WebGL con degradado suave de estudio */}
         <div
-          className={`relative flex flex-col bg-[#F5F5F7] ${
-            hideSideInspector ? '' : 'lg:col-span-7 border-b lg:border-b-0 lg:border-r border-[#E5E7EB]'
+          className={`relative flex flex-1 min-h-0 flex-col ${
+            hideSideInspector
+              ? ''
+              : 'lg:col-span-7 border-b lg:border-b-0 lg:border-r border-[#E5E7EB]'
           }`}
         >
-          <div className={`relative w-full ${viewportHeightClass}`}>
+          <div
+            className={`relative w-full ${viewportHeightClass}`}
+            style={{ background: canvasBackground }}
+          >
             {resolvedGlbUrl && !glbLoadFailed ? (
-              <Canvas shadows camera={{ position: [4.8, 2.2, 5.2], fov: 38 }} dpr={[1, 2]}>
-                <color
-                  attach="background"
-                  args={[
-                    renderMode === 'hologram'
-                      ? '#FAF7FF'
-                      : renderMode === 'blueprint'
-                      ? '#F8FAFC'
-                      : '#F5F5F7',
-                  ]}
-                />
-                <ambientLight intensity={0.78} />
-                <directionalLight
-                  position={[6, 9, 6]}
-                  intensity={1.55}
-                  castShadow
-                  shadow-mapSize-width={1024}
-                  shadow-mapSize-height={1024}
-                />
-                <directionalLight position={[-6, 5, -5]} intensity={0.65} color="#E9D5FF" />
+              <Canvas
+                dpr={[1, 1.5]}
+                gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
+                camera={{ position: [4.8, 2.2, 5.2], fov: 38 }}
+              >
+                {/* Iluminación de estudio equilibrada sin sombras dinámicas pesadas */}
+                <ambientLight intensity={0.68} />
+                <directionalLight position={[6, 8, 6]} intensity={1.15} color="#FFFFFF" />
+                <directionalLight position={[-6, 6, -6]} intensity={0.75} color="#F3E8FF" />
 
-                {/* Iluminación multipanel Apple Studio 100% local */}
-                <Environment resolution={256}>
-                  <group rotation={[-Math.PI / 3, 0, 1]}>
-                    <Lightformer
-                      form="rect"
-                      intensity={2.6}
-                      position={[0, 6, -5]}
-                      scale={[12, 4, 1]}
-                      color="#FFFFFF"
-                    />
-                    <Lightformer
-                      form="circle"
-                      intensity={1.5}
-                      position={[-6, 3, 5]}
-                      scale={4.5}
-                      color="#F3E8FF"
-                    />
-                    <Lightformer
-                      form="rect"
-                      intensity={1.8}
-                      position={[6, 2, 4]}
-                      scale={[7, 3, 1]}
-                      color="#FFFFFF"
-                    />
-                  </group>
-                </Environment>
+                <Model3DErrorBoundary
+                  resetKey="env-preset"
+                  fallback={<LocalStudioEnvironment />}
+                >
+                  <Suspense fallback={<LocalStudioEnvironment />}>
+                    <Environment preset="city" environmentIntensity={0.65} />
+                  </Suspense>
+                </Model3DErrorBoundary>
 
                 <CadCameraController
                   controlsRef={controlsRef}
@@ -962,10 +960,13 @@ export function OemAssemblyViewer3D({
 
                 <Model3DErrorBoundary
                   resetKey={resolvedGlbUrl}
-                  onError={() => setGlbLoadFailed(true)}
+                  onError={() => {
+                    setGlbLoadFailed(true);
+                    setGlbStreaming(false);
+                  }}
                   fallback={null}
                 >
-                  <Suspense fallback={<GlbLoadingHud />}>
+                  <Suspense fallback={null}>
                     <ExternalGlbAssembly
                       url={resolvedGlbUrl}
                       selectedMeshId={selectedMeshId}
@@ -975,15 +976,17 @@ export function OemAssemblyViewer3D({
                       onHoverMesh={setHoveredMeshId}
                       onSelectMesh={handleGlbMeshSelect}
                       onMeshesExtracted={handleMeshesExtracted}
+                      onSceneReady={() => setGlbStreaming(false)}
                     />
                   </Suspense>
                 </Model3DErrorBoundary>
 
                 <ContactShadows
                   position={[0, -0.98, 0]}
-                  opacity={0.34}
+                  frames={1}
+                  opacity={0.35}
                   scale={10}
-                  blur={2.4}
+                  blur={2}
                   far={4}
                 />
 
@@ -992,10 +995,13 @@ export function OemAssemblyViewer3D({
                   makeDefault
                   enableDamping
                   dampingFactor={0.08}
+                  rotateSpeed={0.75}
+                  zoomSpeed={0.85}
+                  panSpeed={0.7}
                   minDistance={1.9}
                   maxDistance={10.5}
                   onStart={() => {
-                    cameraGoalRef.current.active = false;
+                    cameraGoalRef.current = null;
                   }}
                 />
               </Canvas>
@@ -1005,27 +1011,34 @@ export function OemAssemblyViewer3D({
                   <>
                     <Loader2 className="h-8 w-8 animate-spin text-[#6D28D9]" />
                     <p className="mt-3 text-sm font-semibold text-[#09090B]">
-                      Conectando con almacenamiento 3D (`/uploads/models3d/`)...
+                      Cargando modelo 3D de alta definición...
                     </p>
                   </>
                 ) : (
                   <div className="ios-card max-w-md p-6 space-y-2">
                     <Box className="mx-auto h-8 w-8 text-[#6D28D9]" />
                     <h4 className="text-sm font-bold text-[#09090B]">
-                      Digitalización 3D `.glb` en curso
+                      Modelo 3D en preparación
                     </h4>
                     <p className="text-xs text-[#52525B]">
-                      Asegúrate de que el backend esté en ejecución en port 4000 con el archivo{' '}
-                      <span className="font-mono-tech">yamaha_yz450f.glb</span> o{' '}
-                      <span className="font-mono-tech">Yamaha YZ 450F.glb</span> dentro de{' '}
-                      <span className="font-mono-tech">/uploads/models3d/</span>.
+                      El ensamblaje interactivo de esta motocicleta estará disponible próximamente. Mientras tanto puedes consultar sus códigos OEM en el catálogo.
                     </p>
                   </div>
                 )}
               </div>
             )}
 
-            {/* Telemetría God's Eye */}
+            {/* Indicador de descarga en curso sin <Html> sobre el motor */}
+            {resolvedGlbUrl && glbStreaming && detectedMeshes.length === 0 && !glbLoadFailed && (
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                <div className="ios-card flex items-center gap-2.5 px-4 py-2.5 text-xs font-semibold text-[#09090B]">
+                  <Loader2 className="h-4 w-4 animate-spin text-[#6D28D9]" />
+                  <span>Cargando ensamblaje 3D HD...</span>
+                </div>
+              </div>
+            )}
+
+            {/* Telemetría superior izquierda */}
             <div className="pointer-events-none absolute top-3 left-3 flex flex-wrap items-center gap-2">
               <span className="rounded-xl border border-[#E5E7EB] bg-white/90 px-3 py-1 font-mono-tech text-[11px] font-bold text-[#6D28D9] shadow-sm backdrop-blur-md">
                 {levelBadgeText}
@@ -1034,10 +1047,22 @@ export function OemAssemblyViewer3D({
                 Dist: {hudMetrics.distance}m · Despiece: {hudMetrics.explodePct}%
               </span>
             </div>
+
+            {/* Etiqueta discreta fija en esquina inferior izquierda SOLO cuando hay hover */}
+            {hoveredMeta && (
+              <div className="pointer-events-none absolute bottom-3 left-3 max-w-xs rounded-xl border border-[#E5E7EB] bg-white/90 px-3 py-1.5 shadow-sm backdrop-blur-md">
+                <div className="flex items-center gap-2 text-[11px]">
+                  <span className="font-bold text-[#09090B] truncate">{hoveredMeta.name}</span>
+                  <span className="shrink-0 rounded-full bg-[#F3E8FF] px-2 py-0.5 text-[10px] font-semibold text-[#6D28D9]">
+                    {hoveredMeta.material}
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Barra inferior Auto-Despiece God's Eye + Control Manual */}
-          <div className="border-t border-[#E5E7EB] bg-[#FFFFFF] px-5 py-3.5 space-y-2.5">
+          <div className="shrink-0 border-t border-[#E5E7EB] bg-[#FFFFFF] px-4 py-2 space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <button
@@ -1050,7 +1075,7 @@ export function OemAssemblyViewer3D({
                   }`}
                 >
                   <ZoomIn className="h-3.5 w-3.5" />
-                  Auto-Despiece por Zoom (God&apos;s Eye)
+                  Auto-Despiece por Zoom
                 </button>
 
                 <button
@@ -1093,7 +1118,7 @@ export function OemAssemblyViewer3D({
           </div>
         </div>
 
-        {/* Inspector Lateral (cuando hideSideInspector=false) */}
+        {/* Inspector Lateral (solo si hideSideInspector=false) */}
         {!hideSideInspector && (
           <div className="flex flex-col justify-between bg-[#FFFFFF] p-5 lg:col-span-5 space-y-4">
             <div className="space-y-4">
@@ -1137,7 +1162,7 @@ export function OemAssemblyViewer3D({
               {detectedMeshes.length > 0 && (
                 <div>
                   <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#52525B]">
-                    Sub-mallas del `.glb` ({detectedMeshes.length})
+                    Piezas del ensamblaje ({detectedMeshes.length})
                   </p>
                   <div className="flex max-h-36 flex-wrap gap-1.5 overflow-y-auto pr-1">
                     {detectedMeshes.map((meshItem) => {
@@ -1152,10 +1177,7 @@ export function OemAssemblyViewer3D({
                             setSelectedMeshId(meshItem.id);
                             setSelectedMeshMeta(meshItem);
                             if (meshItem.sceneFocusPos) {
-                              cameraGoalRef.current = {
-                                target: meshItem.sceneFocusPos.clone(),
-                                active: true,
-                              };
+                              cameraGoalRef.current = meshItem.sceneFocusPos.clone();
                             }
                             if (typeof onSelectNode === 'function') {
                               onSelectNode(meshItem);
@@ -1188,8 +1210,8 @@ export function OemAssemblyViewer3D({
                     <Cpu className="h-4 w-4" />
                   )}
                   {agentLoading
-                    ? 'Consultando Agente 03...'
-                    : 'Asistente Contextual 3D (Agente 03)'}
+                    ? 'Consultando compatibilidad...'
+                    : 'Consultar compatibilidad y montaje'}
                 </button>
 
                 {agentError && (
@@ -1204,7 +1226,7 @@ export function OemAssemblyViewer3D({
                     <div className="flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1 font-bold text-[#6D28D9]">
                         <Sparkles className="h-3.5 w-3.5" />
-                        Agente 03 · Respuesta Técnica
+                        Asistente Técnico APEX · Respuesta
                       </span>
                       <span className="font-mono-tech text-[10px] text-[#52525B]">
                         {agentResult.latency_ms ?? 0}ms

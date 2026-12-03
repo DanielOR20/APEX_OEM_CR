@@ -81,8 +81,8 @@ export function ForgotPasswordPage() {
   };
 
   return (
-    <div className="mx-auto max-w-lg px-4 py-10 sm:px-6">
-      <div className="ios-card-lg p-7 sm:p-9">
+    <div className="flex h-full items-center justify-center overflow-hidden">
+      <div className="ios-card-lg w-full max-w-lg p-6 sm:p-7">
         <Link
           to="/login"
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#52525B] hover:text-[#6D28D9]"
@@ -122,7 +122,7 @@ export function ForgotPasswordPage() {
         {step === 1 && (
           <form onSubmit={handleRequestCode} className="mt-6 space-y-4">
             <p className="text-sm text-[#52525B]">
-              Ingresa el correo asociado a tu cuenta para generar un token OTP temporal de 6 dígitos con hash SHA-256.
+              Ingresa el correo asociado a tu cuenta para recibir un código temporal de verificación de 6 dígitos.
             </p>
 
             <div>

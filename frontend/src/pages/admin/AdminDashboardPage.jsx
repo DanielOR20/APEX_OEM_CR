@@ -17,26 +17,27 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { httpClient, extractApiError } from '../../api/httpClient';
+import { IosSegmentedTabs } from '../../components/ui/IosUiControls';
 
 const GOVERNANCE_AGENTS = [
   {
     number: 12,
-    title: 'Agente 12 · Auditor Ley 8968',
+    title: 'Auditoría de Cumplimiento Ley 8968',
     desc: 'Audita políticas activas, consentimientos y solicitudes ARCO retenidas o pendientes.',
   },
   {
     number: 13,
-    title: 'Agente 13 · Moderador Pre-Producción',
+    title: 'Moderación Pre-Publicación',
     desc: 'Evalúa ofertas pendientes por código OEM, evidencia y desviación de precio.',
   },
   {
     number: 14,
-    title: 'Agente 14 · Detector Anomalías (>40%)',
-    desc: 'Detecta sobreprecios o subvaloraciones anómalas frente a reference_usd.',
+    title: 'Detector de Anomalías (>40%)',
+    desc: 'Detecta sobreprecios o subvaloraciones anómalas frente al valor de referencia de fábrica.',
   },
   {
     number: 16,
-    title: 'Agente 16 · Monitor Predictivo Logístico',
+    title: 'Monitor Predictivo Logístico',
     desc: 'Identifica órdenes en tránsito sin actualización de hitos > 48 horas.',
   },
 ];
@@ -49,6 +50,7 @@ export function AdminDashboardPage() {
 
   // Estado ejecuciones de agentes autónomos { [agentNum]: { loading, result, error } }
   const [agentRuns, setAgentRuns] = useState({});
+  const [activeTab, setActiveTab] = useState('resumen');
 
   const loadData = async () => {
     setLoading(true);
@@ -98,7 +100,7 @@ export function AdminDashboardPage() {
         ...prev,
         [agentNumber]: {
           loading: false,
-          error: apiErr.message || `Error ejecutando Agente ${agentNumber}.`,
+          error: apiErr.message || 'No se pudo completar el análisis operativo.',
           result: null,
         },
       }));
@@ -117,81 +119,92 @@ export function AdminDashboardPage() {
   ).length;
 
   return (
-    <div className="space-y-6">
-      {/* Cabecera Ejecutiva */}
-      <section className="ios-card-lg p-7 sm:p-9">
-        <div className="flex flex-wrap items-start justify-between gap-4">
+    <div className="flex h-full flex-col gap-3 overflow-hidden">
+      {/* Cabecera Ejecutiva Compacta + Segmented Control */}
+      <section className="ios-card-lg shrink-0 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="ios-pill bg-[#F3E8FF] text-[#6D28D9]">
               <Shield className="h-3.5 w-3.5" />
-              Gobernanza Administrador General · UI-33
+              Gobernanza Administrador General
             </div>
-            <h1 className="mt-3 text-2xl font-bold tracking-tight text-[#09090B] sm:text-3xl">
+            <h1 className="mt-1.5 text-xl font-bold tracking-tight text-[#09090B]">
               Centro de Control y Moderación APEX OEM CR
             </h1>
-            <p className="mt-1.5 max-w-2xl text-sm text-[#52525B]">
-              Supervisa métricas operativas en tiempo real, colas de aprobación comercial, cumplimiento Ley N.° 8968 y agentes autónomos de auditoría.
-            </p>
           </div>
 
-          <button
-            type="button"
-            onClick={loadData}
-            disabled={loading}
-            className="ios-btn-secondary px-4 py-2 text-xs"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Actualizar métricas
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <IosSegmentedTabs
+              value={activeTab}
+              onChange={setActiveTab}
+              tabs={[
+                { id: 'resumen', label: 'Resumen y KPIs' },
+                { id: 'agentes', label: 'Automatización (4)' },
+              ]}
+            />
+            <button
+              type="button"
+              onClick={loadData}
+              disabled={loading}
+              className="ios-btn-secondary px-3 py-1.5 text-xs"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+              Actualizar
+            </button>
+          </div>
         </div>
 
         {errorMsg && (
-          <div className="mt-5 flex items-start gap-2.5 rounded-2xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-800">
+          <div className="mt-3 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-2.5 text-xs text-red-800">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
             <span>{errorMsg}</span>
           </div>
         )}
+      </section>
 
-        {/* 6 KPIs Ejecutivos */}
-        <div className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <Link to="/admin/usuarios" className="ios-card p-5 hover:-translate-y-0.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-[#52525B]">Usuarios Registrados</span>
-              <Users className="h-4 w-4 text-[#6D28D9]" />
-            </div>
-            <div className="mt-2 font-mono-tech text-3xl font-bold text-[#09090B]">
-              {loading ? '—' : totalUsers}
-            </div>
-            <p className="mt-1 font-mono-tech text-[11px] text-[#52525B]">
-              Comp: {usersByRole.comprador ?? 0} · Talleres: {usersByRole.colaborador ?? 0} · Admin/Aud:{' '}
-              {(usersByRole.admin ?? 0) + (usersByRole.auditor ?? 0)}
-            </p>
-          </Link>
+      {activeTab === 'resumen' && (
+        <div className="flex flex-1 min-h-0 flex-col justify-between gap-3 overflow-y-auto pr-0.5">
+          <section className="ios-card-lg p-4 sm:p-5">
+            {/* 6 KPIs Ejecutivos */}
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <Link to="/admin/usuarios" className="ios-card p-3.5 hover:-translate-y-0.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-[#52525B]">Usuarios Registrados</span>
+                  <Users className="h-4 w-4 text-[#6D28D9]" />
+                </div>
+                <div className="mt-1.5 font-mono-tech text-2xl font-bold text-[#09090B]">
+                  {loading ? '—' : totalUsers}
+                </div>
+                <p className="mt-0.5 font-mono-tech text-[11px] text-[#52525B]">
+                  Comp: {usersByRole.comprador ?? 0} · Talleres: {usersByRole.colaborador ?? 0} · Admin/Aud:{' '}
+                  {(usersByRole.admin ?? 0) + (usersByRole.auditor ?? 0)}
+                </p>
+              </Link>
 
-          <Link to="/admin/moderacion" className="ios-card p-5 hover:-translate-y-0.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-[#52525B]">Talleres (Aprob. / Pend.)</span>
-              <Store className="h-4 w-4 text-[#6D28D9]" />
-            </div>
-            <div className="mt-2 font-mono-tech text-3xl font-bold text-[#09090B]">
-              {loading
-                ? '—'
-                : `${overview?.workshops?.aprobados ?? 0} / ${overview?.workshops?.pendientes ?? 0}`}
-            </div>
-            <p className="mt-1 text-xs text-[#6D28D9] font-medium">
-              Revisar cola de talleres →
-            </p>
-          </Link>
+              <Link to="/admin/moderacion" className="ios-card p-3.5 hover:-translate-y-0.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-[#52525B]">Talleres (Aprob. / Pend.)</span>
+                  <Store className="h-4 w-4 text-[#6D28D9]" />
+                </div>
+                <div className="mt-1.5 font-mono-tech text-2xl font-bold text-[#09090B]">
+                  {loading
+                    ? '—'
+                    : `${overview?.workshops?.aprobados ?? 0} / ${overview?.workshops?.pendientes ?? 0}`}
+                </div>
+                <p className="mt-0.5 text-xs text-[#6D28D9] font-medium">
+                  Revisar cola de talleres →
+                </p>
+              </Link>
 
-          <Link to="/admin/moderacion" className="ios-card p-5 hover:-translate-y-0.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-[#52525B]">
-                Inventario (Prod. / Moderar)
-              </span>
-              <Package className="h-4 w-4 text-[#6D28D9]" />
-            </div>
-            <div className="mt-2 font-mono-tech text-3xl font-bold text-[#09090B]">
-              {loading
+              <Link to="/admin/moderacion" className="ios-card p-3.5 hover:-translate-y-0.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-[#52525B]">
+                    Inventario (Prod. / Moderar)
+                  </span>
+                  <Package className="h-4 w-4 text-[#6D28D9]" />
+                </div>
+                <div className="mt-1.5 font-mono-tech text-2xl font-bold text-[#09090B]">
+                  {loading
                 ? '—'
                 : `${overview?.inventory?.aprobado_produccion ?? 0} / ${
                     overview?.inventory?.pendiente_moderacion ?? 0
@@ -251,13 +264,13 @@ export function AdminDashboardPage() {
           },
           {
             to: '/admin/modelos-3d',
-            title: 'Modelos 3D (.GLB)',
-            desc: 'Subir y vincular modelos 3D reales en /uploads/models3d/.',
+            title: 'Modelos 3D Interactivos',
+            desc: 'Subir y vincular archivos de modelos 3D con el catálogo OEM.',
           },
           {
             to: '/admin/usuarios',
             title: 'Usuarios y Políticas',
-            desc: 'Control RBAC, publicación de políticas legales y bajas Ley 8968.',
+            desc: 'Control de accesos, publicación de políticas legales y bajas Ley 8968.',
           },
           {
             to: '/admin/operaciones',
@@ -266,8 +279,8 @@ export function AdminDashboardPage() {
           },
           {
             to: '/ia',
-            title: 'Centro 16 Agentes IA',
-            desc: 'Ejecución interactiva y bitácora auditable de agentes.',
+            title: 'Centro de Automatización IA',
+            desc: 'Ejecución operativa y bitácora auditable de análisis.',
           },
         ].map((card) => (
           <Link
@@ -285,75 +298,82 @@ export function AdminDashboardPage() {
           </Link>
         ))}
       </section>
+        </div>
+      )}
 
       {/* Ejecución en Vivo de Agentes Autónomos de Gobierno (12, 13, 14, 16) */}
-      <section className="ios-card-lg p-6 sm:p-8 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="ios-pill bg-[#F3E8FF] text-[#6D28D9]">
-              <Sparkles className="h-3.5 w-3.5" />
-              Automatización Autónomo-Auditada
-            </div>
-            <h2 className="mt-2 text-lg font-bold text-[#09090B]">
-              Ejecutar Agentes de Gobernanza en Vivo (12, 13, 14 y 16)
-            </h2>
-          </div>
-          <Link to="/ia" className="text-xs font-semibold text-[#6D28D9] hover:text-[#9D00FF]">
-            Ir al Centro IA completo →
-          </Link>
-        </div>
-
-        <div className="grid gap-4 md:grid-cols-2">
-          {GOVERNANCE_AGENTS.map((ag) => {
-            const run = agentRuns[ag.number] || {};
-            return (
-              <div key={ag.number} className="ios-card p-5 space-y-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h3 className="text-sm font-bold text-[#09090B]">{ag.title}</h3>
-                    <p className="mt-1 text-xs text-[#52525B]">{ag.desc}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleRunGovAgent(ag.number)}
-                    disabled={run.loading}
-                    className="ios-btn-primary shrink-0 px-3.5 py-2 text-xs"
-                  >
-                    {run.loading ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Cpu className="h-3.5 w-3.5" />
-                    )}
-                    Ejecutar
-                  </button>
-                </div>
-
-                {run.error && (
-                  <div className="rounded-xl border border-red-200 bg-red-50 p-2.5 text-xs text-red-800">
-                    {run.error}
-                  </div>
-                )}
-
-                {run.result && (
-                  <div className="rounded-2xl border border-[#6D28D9]/25 bg-[#F3E8FF]/45 p-3.5 text-xs space-y-1.5">
-                    <div className="flex items-center justify-between font-mono-tech text-[10px] text-[#6D28D9]">
-                      <span className="font-bold">OK · {run.result.engine}</span>
-                      <span>{run.result.latency_ms}ms</span>
-                    </div>
-                    <p className="leading-relaxed text-[#18181B]">{run.result.summary}</p>
-                    {Array.isArray(run.result.sources_cited) && run.result.sources_cited.length > 0 && (
-                      <div className="flex items-center gap-1 text-[10px] text-[#52525B]">
-                        <CheckCircle2 className="h-3 w-3 text-[#6D28D9]" />
-                        <span>Fuentes: {run.result.sources_cited.join(' · ')}</span>
-                      </div>
-                    )}
-                  </div>
-                )}
+      {activeTab === 'agentes' && (
+        <section className="ios-card-lg flex flex-1 min-h-0 flex-col justify-between gap-3 overflow-hidden p-5">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="ios-pill bg-[#F3E8FF] text-[#6D28D9]">
+                <Sparkles className="h-3.5 w-3.5" />
+                Automatización Auditada
               </div>
-            );
-          })}
-        </div>
-      </section>
+              <h2 className="mt-1.5 text-lg font-bold text-[#09090B]">
+                Módulos de Gobernanza en Vivo
+              </h2>
+            </div>
+            <Link to="/ia" className="text-xs font-semibold text-[#6D28D9] hover:text-[#9D00FF]">
+              Ir al Centro de Automatización →
+            </Link>
+          </div>
+
+          <div className="grid flex-1 min-h-0 gap-3 md:grid-cols-2 overflow-hidden">
+            {GOVERNANCE_AGENTS.map((ag) => {
+              const run = agentRuns[ag.number] || {};
+              return (
+                <div
+                  key={ag.number}
+                  className="ios-card flex flex-col justify-between p-4 space-y-2 overflow-hidden"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h3 className="text-sm font-bold text-[#09090B]">{ag.title}</h3>
+                      <p className="mt-0.5 text-xs text-[#52525B]">{ag.desc}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleRunGovAgent(ag.number)}
+                      disabled={run.loading}
+                      className="ios-btn-primary shrink-0 px-3 py-1.5 text-xs"
+                    >
+                      {run.loading ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Cpu className="h-3.5 w-3.5" />
+                      )}
+                      Ejecutar
+                    </button>
+                  </div>
+
+                  {run.error && (
+                    <div className="rounded-xl border border-red-200 bg-red-50 p-2 text-xs text-red-800">
+                      {run.error}
+                    </div>
+                  )}
+
+                  {run.result && (
+                    <div className="flex-1 min-h-0 overflow-y-auto rounded-xl border border-[#6D28D9]/25 bg-[#F3E8FF]/45 p-3 text-xs space-y-1">
+                      <div className="flex items-center justify-between font-mono-tech text-[10px] text-[#6D28D9]">
+                        <span className="font-bold">OK · {run.result.engine}</span>
+                        <span>{run.result.latency_ms}ms</span>
+                      </div>
+                      <p className="leading-snug text-[#18181B]">{run.result.summary}</p>
+                      {Array.isArray(run.result.sources_cited) && run.result.sources_cited.length > 0 && (
+                        <div className="flex items-center gap-1 text-[10px] text-[#52525B]">
+                          <CheckCircle2 className="h-3 w-3 text-[#6D28D9]" />
+                          <span>Fuentes: {run.result.sources_cited.join(' · ')}</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

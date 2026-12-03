@@ -52,10 +52,11 @@ function NotFoundPage() {
 
 export function App() {
   return (
-    <BrowserRouter>
-      <AuthProvider>
-        <Layout>
-          <Routes>
+    <div className="h-screen w-screen overflow-hidden flex flex-col bg-[#F5F5F7]">
+      <BrowserRouter>
+        <AuthProvider>
+          <Layout>
+            <Routes>
             {/* Public routes */}
             <Route path="/" element={<LandingPage />} />
             <Route path="/login" element={<LoginPage />} />
@@ -233,7 +234,7 @@ export function App() {
             <Route
               path="/ia"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute allowedRoles={['admin', 'auditor']}>
                   <AiAgentsCenterPage />
                 </ProtectedRoute>
               }
@@ -247,11 +248,12 @@ export function App() {
               }
             />
 
-            <Route path="*" element={<NotFoundPage />} />
-          </Routes>
-        </Layout>
-      </AuthProvider>
-    </BrowserRouter>
+              <Route path="*" element={<NotFoundPage />} />
+            </Routes>
+          </Layout>
+        </AuthProvider>
+      </BrowserRouter>
+    </div>
   );
 }
 

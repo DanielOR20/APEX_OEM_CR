@@ -31,7 +31,7 @@ export function BuyerCheckoutPlaceholderPage() {
             <ArrowLeft className="h-4 w-4" />
             Volver al Comparador
           </Link>
-          <span className="ios-pill bg-[#F3E8FF] text-[#6D28D9]">Paso 12 · Checkout</span>
+          <span className="ios-pill bg-[#F3E8FF] text-[#6D28D9]">Resumen de Compra</span>
         </div>
 
         <div className="flex items-start gap-3">
@@ -43,7 +43,7 @@ export function BuyerCheckoutPlaceholderPage() {
               Oferta OEM Preseleccionada para Checkout
             </h1>
             <p className="mt-1 text-sm text-[#52525B]">
-              Tu selección quedó lista con el desglose BCCR y aduanero. La confirmación final de orden (`POST /api/v1/orders`) se habilitará en el Paso 12 junto con seguimiento y garantías.
+              Tu selección quedó lista con el desglose BCCR y aduanero para continuar con la confirmación de tu pedido y seguimiento.
             </p>
           </div>
         </div>

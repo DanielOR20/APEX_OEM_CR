@@ -94,113 +94,113 @@ export function LoginPage() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-      <div className="grid gap-8 lg:grid-cols-12 lg:items-start">
+    <div className="flex h-full items-center justify-center overflow-hidden">
+      <div className="grid w-full max-w-6xl gap-5 lg:grid-cols-12 items-stretch">
         {/* Login Card */}
-        <div className="lg:col-span-6">
-          <div className="ios-card-lg p-7 sm:p-9">
-            <div className="flex items-center gap-3">
-              <ApexLogo size={38} />
-              <div>
-                <span className="text-xs font-semibold uppercase tracking-wider text-[#6D28D9]">
-                  Acceso Seguro JWT
-                </span>
-                <h1 className="text-2xl font-bold tracking-tight text-[#09090B]">
-                  Iniciar sesión en APEX OEM CR
-                </h1>
+        <div className="lg:col-span-5 flex flex-col">
+          <div className="ios-card-lg flex flex-1 flex-col justify-between p-6">
+            <div>
+              <div className="flex items-center gap-3">
+                <ApexLogo size={36} />
+                <div>
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6D28D9]">
+                    Acceso Verificado
+                  </span>
+                  <h1 className="text-xl font-bold tracking-tight text-[#09090B]">
+                    Iniciar sesión en APEX OEM CR
+                  </h1>
+                </div>
               </div>
+
+              <p className="mt-2 text-xs text-[#52525B]">
+                Ingresa con tu cuenta de comprador, taller autorizado, administrador o auditor.
+              </p>
+
+              {sessionExpired && (
+                <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                  <div>
+                    <p className="font-semibold">Tu sesión ha expirado</p>
+                    <p className="mt-0.5">Inicia sesión nuevamente para continuar.</p>
+                  </div>
+                </div>
+              )}
+
+              {errorMsg && (
+                <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+                  <div>
+                    <p className="font-semibold">No se pudo iniciar sesión</p>
+                    <p className="mt-0.5">{errorMsg}</p>
+                  </div>
+                </div>
+              )}
+
+              <form onSubmit={handleSubmit} className="mt-4 space-y-3">
+                <div>
+                  <label
+                    htmlFor="login-email"
+                    className="mb-1 block text-xs font-semibold text-[#18181B]"
+                  >
+                    Correo electrónico
+                  </label>
+                  <input
+                    id="login-email"
+                    type="email"
+                    required
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="usuario@apexcr.com"
+                    className="ios-input py-2 text-xs"
+                  />
+                </div>
+
+                <div>
+                  <div className="mb-1 flex items-center justify-between">
+                    <label
+                      htmlFor="login-password"
+                      className="block text-xs font-semibold text-[#18181B]"
+                    >
+                      Contraseña
+                    </label>
+                    <Link
+                      to="/recuperar-contrasena"
+                      className="text-xs font-semibold text-[#6D28D9] hover:text-[#9D00FF]"
+                    >
+                      ¿Olvidaste tu contraseña?
+                    </Link>
+                  </div>
+                  <div className="relative">
+                    <input
+                      id="login-password"
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      autoComplete="current-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="••••••••••••"
+                      className="ios-input py-2 pr-10 text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-[#52525B] hover:bg-[#F5F5F7] hover:text-[#09090B]"
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <button type="submit" disabled={submitting} className="ios-btn-primary w-full py-2 text-xs">
+                  <LogIn className="h-4 w-4" />
+                  {submitting ? 'Verificando credenciales...' : 'Iniciar sesión'}
+                </button>
+              </form>
             </div>
 
-            <p className="mt-3 text-sm text-[#52525B]">
-              Ingresa con tu cuenta de comprador, taller autorizado, administrador o auditor.
-            </p>
-
-            {sessionExpired && (
-              <div className="mt-5 flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-                <div>
-                  <p className="font-semibold">Tu sesión ha expirado</p>
-                  <p className="mt-0.5">
-                    Por seguridad cerramos tu sesión anterior. Inicia sesión nuevamente para continuar.
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {errorMsg && (
-              <div className="mt-5 flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-800">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
-                <div>
-                  <p className="font-semibold">No se pudo iniciar sesión</p>
-                  <p className="mt-0.5">{errorMsg}</p>
-                </div>
-              </div>
-            )}
-
-            <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-              <div>
-                <label
-                  htmlFor="login-email"
-                  className="mb-1.5 block text-xs font-semibold text-[#18181B]"
-                >
-                  Correo electrónico
-                </label>
-                <input
-                  id="login-email"
-                  type="email"
-                  required
-                  autoComplete="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="usuario@apexcr.com"
-                  className="ios-input"
-                />
-              </div>
-
-              <div>
-                <div className="mb-1.5 flex items-center justify-between">
-                  <label
-                    htmlFor="login-password"
-                    className="block text-xs font-semibold text-[#18181B]"
-                  >
-                    Contraseña
-                  </label>
-                  <Link
-                    to="/recuperar-contrasena"
-                    className="text-xs font-semibold text-[#6D28D9] hover:text-[#9D00FF]"
-                  >
-                    ¿Olvidaste tu contraseña?
-                  </Link>
-                </div>
-                <div className="relative">
-                  <input
-                    id="login-password"
-                    type={showPassword ? 'text' : 'password'}
-                    required
-                    autoComplete="current-password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••••••"
-                    className="ios-input pr-11"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-[#52525B] hover:bg-[#F5F5F7] hover:text-[#09090B]"
-                  >
-                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
-                </div>
-              </div>
-
-              <button type="submit" disabled={submitting} className="ios-btn-primary mt-2 w-full">
-                <LogIn className="h-4 w-4" />
-                {submitting ? 'Verificando credenciales...' : 'Iniciar sesión'}
-              </button>
-            </form>
-
-            <div className="mt-6 border-t border-[#E5E7EB] pt-5 text-center text-xs text-[#52525B]">
+            <div className="mt-4 border-t border-[#E5E7EB] pt-3 text-center text-xs text-[#52525B]">
               ¿Aún no tienes cuenta?{' '}
               <Link
                 to="/registro-comprador"
@@ -220,23 +220,21 @@ export function LoginPage() {
         </div>
 
         {/* 4 Demo Quick Access Cards */}
-        <div className="lg:col-span-6">
-          <div className="ios-card-lg p-6 sm:p-8">
-            <div className="flex items-center justify-between gap-2">
-              <div>
+        <div className="lg:col-span-7 flex flex-col">
+          <div className="ios-card-lg flex flex-1 flex-col justify-between p-5">
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="ios-pill bg-[#F3E8FF] text-[#6D28D9]">
                   Entorno Académico · Costa Rica
                 </span>
-                <h2 className="mt-2.5 text-xl font-bold tracking-tight text-[#09090B]">
-                  Acceso Rápido Demo (1 clic)
-                </h2>
-                <p className="mt-1 text-xs text-[#52525B]">
-                  Haz clic en cualquier rol para autocompletar sus credenciales semilla y probar la experiencia RBAC en vivo.
-                </p>
+                <span className="text-[11px] text-[#52525B]">Autocompletado en 1 clic</span>
               </div>
+              <h2 className="mt-2 text-lg font-bold tracking-tight text-[#09090B]">
+                Acceso Rápido Demo (4 Roles)
+              </h2>
             </div>
 
-            <div className="mt-5 grid gap-3 sm:grid-cols-2">
+            <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
               {DEMO_ACCOUNTS.map((account) => {
                 const Icon = account.icon;
                 const isSelected = selectedDemoEmail === account.email;
@@ -245,7 +243,7 @@ export function LoginPage() {
                     key={account.email}
                     type="button"
                     onClick={() => handleFillDemo(account)}
-                    className={`ios-card flex flex-col justify-between p-4 text-left hover:-translate-y-0.5 ${
+                    className={`ios-card flex flex-col justify-between p-3.5 text-left transition ${
                       isSelected
                         ? 'border-[#6D28D9] bg-[#F3E8FF]/35 ring-2 ring-[#9D00FF]/20'
                         : 'hover:border-[#6D28D9]/40'
@@ -253,19 +251,19 @@ export function LoginPage() {
                   >
                     <div>
                       <div className="flex items-center justify-between gap-2">
-                        <span className="ios-pill bg-[#F3E8FF] text-[#6D28D9]">
-                          <Icon className="h-3.5 w-3.5" />
+                        <span className="ios-pill bg-[#F3E8FF] text-[11px] text-[#6D28D9]">
+                          <Icon className="h-3 w-3" />
                           {account.roleLabel}
                         </span>
                         <ArrowRight className="h-3.5 w-3.5 text-[#52525B]" />
                       </div>
-                      <h3 className="mt-3 text-sm font-bold text-[#09090B]">{account.name}</h3>
-                      <p className="mt-1 text-[11px] leading-relaxed text-[#52525B]">
+                      <h3 className="mt-2 text-sm font-bold text-[#09090B]">{account.name}</h3>
+                      <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[#52525B]">
                         {account.description}
                       </p>
                     </div>
 
-                    <div className="mt-3 rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] px-2.5 py-2 font-mono-tech text-[11px] text-[#18181B]">
+                    <div className="mt-2.5 rounded-lg border border-[#E5E7EB] bg-[#F5F5F7] px-2.5 py-1.5 font-mono-tech text-[10px] text-[#18181B]">
                       <div className="truncate">{account.email}</div>
                       <div className="text-[#52525B]">{account.password}</div>
                     </div>

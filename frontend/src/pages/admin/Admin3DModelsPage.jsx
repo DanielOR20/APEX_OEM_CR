@@ -16,6 +16,11 @@ import {
   resolveBackendAssetUrl,
 } from '../../components/OemAssemblyViewer3D';
 import { extractApiError, httpClient } from '../../api/httpClient';
+import {
+  IosPagination,
+  IosSegmentedTabs,
+  paginateItems,
+} from '../../components/ui/IosUiControls';
 
 const SYSTEM_OPTIONS = [
   'Motor y Cilindro',
@@ -57,6 +62,8 @@ export function Admin3DModelsPage() {
   const [linkMeshNodeId, setLinkMeshNodeId] = useState('Part1');
   const [linkRefUsd, setLinkRefUsd] = useState('95.00');
   const [linkingPart, setLinkingPart] = useState(false);
+  const [leftTab, setLeftTab] = useState('upload');
+  const [assetsPage, setAssetsPage] = useState(1);
 
   const checkStarGlbStatus = async () => {
     setStarModelStatus({ checking: true, availableUrl: null, sizeBytes: null });
@@ -139,7 +146,7 @@ export function Admin3DModelsPage() {
       const apiErr = extractApiError(err);
       setErrorMsg(
         apiErr.message ||
-          'Error al subir archivo .glb/.gltf (verifica extensión .glb y magic bytes glTF).'
+          'Error al subir el archivo 3D (verifica que el formato sea compatible).'
       );
     } finally {
       setUploadingGlb(false);
@@ -149,7 +156,7 @@ export function Admin3DModelsPage() {
   const handleRegisterModel3D = async (e) => {
     e.preventDefault();
     if (!motorcycleId || !glbUrl.trim()) {
-      setErrorMsg('Selecciona una motocicleta y sube un archivo .glb o ingresa su URL.');
+      setErrorMsg('Selecciona una motocicleta y sube un archivo 3D o ingresa su ruta.');
       return;
     }
 
@@ -170,12 +177,12 @@ export function Admin3DModelsPage() {
       const created = data?.data;
       setCreatedModelAsset(created);
       setSuccessMsg(
-        `Model3DAsset #${created?.id} registrado para motocicleta #${motorcycleId} (${systemName}).`
+        `Modelo 3D #${created?.id} registrado para motocicleta #${motorcycleId} (${systemName}).`
       );
       await loadCatalog();
     } catch (err) {
       const apiErr = extractApiError(err);
-      setErrorMsg(apiErr.message || 'No se pudo registrar el activo Model3DAsset.');
+      setErrorMsg(apiErr.message || 'No se pudo registrar el modelo 3D.');
     } finally {
       setRegisteringModel(false);
     }
@@ -186,7 +193,7 @@ export function Admin3DModelsPage() {
     const targetModelId =
       createdModelAsset?.id || parts.find((p) => p.model3DAsset?.id)?.model3DAsset?.id;
     if (!targetModelId) {
-      setErrorMsg('Primero registra un activo Model3DAsset en el paso 1.');
+      setErrorMsg('Primero registra un modelo 3D en el paso 1.');
       return;
     }
 
@@ -230,23 +237,45 @@ export function Admin3DModelsPage() {
     }
   }
   const registeredAssets = [...registeredAssetsMap.values()];
+  const {
+    pageItems: pagedAssets,
+    currentPage: safeAssetsPage,
+    totalPages: totalAssetsPages,
+    totalItems: totalAssetsItems,
+  } = paginateItems(registeredAssets, assetsPage, 4);
 
   return (
-    <div className="space-y-6">
-      <section className="ios-card-lg p-7 sm:p-9 space-y-5">
-        <div className="flex flex-wrap items-start justify-between gap-4">
+    <div className="flex h-full flex-col gap-3 overflow-hidden">
+      <section className="ios-card-lg shrink-0 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="ios-pill bg-[#F3E8FF] text-[#6D28D9]">
-              <Box className="h-3.5 w-3.5" />
-              Gestor Admin de Modelos `.GLB` Reales
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="ios-pill bg-[#F3E8FF] text-[#6D28D9]">
+                <Box className="h-3.5 w-3.5" />
+                Gestor de Modelos 3D Interactivos
+              </span>
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono-tech text-[11px] font-semibold ${
+                  starModelStatus.availableUrl
+                    ? 'bg-emerald-50 text-emerald-700'
+                    : 'bg-amber-50 text-amber-800'
+                }`}
+              >
+                <FileCheck2 className="h-3 w-3" />
+                {starModelStatus.checking
+                  ? 'Verificando modelo 3D...'
+                  : starModelStatus.availableUrl
+                  ? `Yamaha 3D ACTIVO${
+                      starModelStatus.sizeBytes
+                        ? ` (${(starModelStatus.sizeBytes / (1024 * 1024)).toFixed(1)} MB)`
+                        : ''
+                    }`
+                  : 'Pendiente modelo principal'}
+              </span>
             </div>
-            <h1 className="mt-3 text-2xl font-bold tracking-tight text-[#09090B] sm:text-3xl">
-              Subir, Verificar y Vincular Modelos 3D (.glb)
+            <h1 className="mt-1.5 text-xl font-bold tracking-tight text-[#09090B]">
+              Subir, Verificar y Vincular Modelos 3D
             </h1>
-            <p className="mt-1.5 max-w-2xl text-sm text-[#52525B]">
-              Verifica el estado de <span className="font-mono-tech">/uploads/models3d/yamaha_yz450f.glb</span> o sube nuevos modelos `.glb` reales hacia{' '}
-              <span className="font-mono-tech">POST /api/v1/uploads/model-3d</span>.
-            </p>
           </div>
 
           <button
@@ -256,269 +285,277 @@ export function Admin3DModelsPage() {
               checkStarGlbStatus();
             }}
             disabled={loading}
-            className="ios-btn-secondary px-4 py-2 text-xs"
+            className="ios-btn-secondary px-3.5 py-1.5 text-xs"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             Verificar y Actualizar
           </button>
         </div>
 
-        {/* Tarjeta Verificación Modelo Estrella en Servidor */}
-        <div
-          className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 text-xs ${
-            starModelStatus.availableUrl
-              ? 'border-emerald-200 bg-emerald-50/75 text-emerald-900'
-              : 'border-amber-200 bg-amber-50/75 text-amber-900'
-          }`}
-        >
-          <div className="flex items-start gap-2.5">
-            <FileCheck2 className="mt-0.5 h-4 w-4 shrink-0" />
-            <div>
-              <p className="font-bold">
-                Estado del archivo estrella `/uploads/models3d/yamaha_yz450f.glb`
-              </p>
-              {starModelStatus.checking ? (
-                <p className="mt-0.5">Comprobando disponibilidad HTTP en el servidor...</p>
-              ) : starModelStatus.availableUrl ? (
-                <p className="mt-0.5 font-mono-tech">
-                  ACTIVO en {starModelStatus.availableUrl}
-                  {starModelStatus.sizeBytes
-                    ? ` · ${(starModelStatus.sizeBytes / (1024 * 1024)).toFixed(2)} MB`
-                    : ''}
-                </p>
-              ) : (
-                <p className="mt-0.5">
-                  No se detectó en el servidor. Puedes subir el archivo `.glb` abajo mediante `POST /uploads/model-3d`.
-                </p>
-              )}
-            </div>
-          </div>
-        </div>
-
         {errorMsg && (
-          <div className="flex items-start gap-2.5 rounded-2xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-800">
+          <div className="mt-3 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-2.5 text-xs text-red-800">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
             <span>{errorMsg}</span>
           </div>
         )}
 
         {successMsg && (
-          <div className="flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs font-medium text-emerald-900">
+          <div className="mt-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-2.5 text-xs font-medium text-emerald-900">
             <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
             <span>{successMsg}</span>
           </div>
         )}
       </section>
 
-      <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
-        <div className="space-y-6 lg:col-span-5">
-          <form onSubmit={handleRegisterModel3D} className="ios-card-lg p-6 space-y-4">
-            <h2 className="text-base font-bold text-[#09090B]">
-              1. Subir `.glb` y Registrar en Catálogo
-            </h2>
+      <div className="grid flex-1 min-h-0 gap-4 lg:grid-cols-12 overflow-hidden">
+        {/* Columna Izquierda con Tabs Segmentados */}
+        <div className="ios-card-lg lg:col-span-5 flex h-full min-h-0 flex-col justify-between gap-3 overflow-hidden p-4">
+          <div className="shrink-0">
+            <IosSegmentedTabs
+              value={leftTab}
+              onChange={setLeftTab}
+              tabs={[
+                { id: 'upload', label: '1. Subir Archivo 3D' },
+                { id: 'link', label: '2. Vincular OEM' },
+                { id: 'assets', label: `Activos (${registeredAssets.length})` },
+              ]}
+            />
+          </div>
 
-            <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[#6D28D9]/40 bg-[#F3E8FF]/25 p-5 text-center hover:bg-[#F3E8FF]/45 transition">
-              {uploadingGlb ? (
-                <Loader2 className="h-7 w-7 animate-spin text-[#6D28D9]" />
-              ) : (
-                <Upload className="h-7 w-7 text-[#6D28D9]" />
-              )}
-              <span className="mt-2 text-xs font-bold text-[#09090B]">
-                {uploadingGlb
-                  ? 'Validando firma glTF y guardando...'
-                  : 'Seleccionar archivo .glb o .gltf (máx. 25 MB)'}
-              </span>
-              {uploadedInfo && (
-                <span className="mt-1 font-mono-tech text-[11px] text-emerald-700">
-                  ✓ {uploadedInfo.filename}
-                </span>
-              )}
-              <input
-                type="file"
-                accept=".glb,.gltf"
-                onChange={handleUploadGlbFile}
-                className="hidden"
-              />
-            </label>
-
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-[#18181B]">
-                Motocicleta del Catálogo
-              </label>
-              <select
-                value={motorcycleId}
-                onChange={(e) => setMotorcycleId(e.target.value)}
-                required
-                className="ios-input text-xs"
-              >
-                {vehicles.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.brand} {v.model} ({v.year}) — {v.version}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-[#18181B]">
-                  Sistema Mecánico
-                </label>
-                <select
-                  value={systemName}
-                  onChange={(e) => setSystemName(e.target.value)}
-                  className="ios-input text-xs"
-                >
-                  {SYSTEM_OPTIONS.map((sys) => (
-                    <option key={sys} value={sys}>
-                      {sys}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-[#18181B]">Versión</label>
-                <input
-                  type="text"
-                  value={version}
-                  onChange={(e) => setVersion(e.target.value)}
-                  className="ios-input font-mono-tech text-xs"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-[#18181B]">
-                Ruta `.glb` (`glb_url`)
-              </label>
-              <input
-                type="text"
-                required
-                value={glbUrl}
-                onChange={(e) => setGlbUrl(e.target.value)}
-                placeholder="/uploads/models3d/yamaha_yz450f.glb"
-                className="ios-input font-mono-tech text-xs"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={registeringModel}
-              className="ios-btn-primary w-full text-xs"
+          {leftTab === 'upload' && (
+            <form
+              onSubmit={handleRegisterModel3D}
+              className="flex flex-1 min-h-0 flex-col justify-between gap-2.5 overflow-hidden"
             >
-              <Plus className="h-4 w-4" />
-              {registeringModel ? 'Registrando...' : 'Registrar Model3DAsset'}
-            </button>
-          </form>
-
-          <form onSubmit={handleLinkNewOemPart} className="ios-card-lg p-6 space-y-4">
-            <h2 className="text-base font-bold text-[#09090B]">
-              2. Vincular Pieza OEM a Sub-malla `.glb`
-            </h2>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-[#18181B]">
-                  Código OEM
+              <div className="space-y-2.5">
+                <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[#6D28D9]/40 bg-[#F3E8FF]/25 p-4 text-center hover:bg-[#F3E8FF]/45 transition">
+                  {uploadingGlb ? (
+                    <Loader2 className="h-6 w-6 animate-spin text-[#6D28D9]" />
+                  ) : (
+                    <Upload className="h-6 w-6 text-[#6D28D9]" />
+                  )}
+                  <span className="mt-1.5 text-xs font-bold text-[#09090B]">
+                    {uploadingGlb
+                      ? 'Validando archivo 3D...'
+                      : 'Seleccionar archivo 3D (.glb / .gltf, máx. 25 MB)'}
+                  </span>
+                  {uploadedInfo && (
+                    <span className="mt-1 font-mono-tech text-[11px] text-emerald-700">
+                      ✓ {uploadedInfo.filename}
+                    </span>
+                  )}
+                  <input
+                    type="file"
+                    accept=".glb,.gltf"
+                    onChange={handleUploadGlbFile}
+                    className="hidden"
+                  />
                 </label>
-                <input
-                  type="text"
-                  required
-                  value={linkPartOemCode}
-                  onChange={(e) => setLinkPartOemCode(e.target.value)}
-                  placeholder="Ej. B2W-2581T-00-00"
-                  className="ios-input font-mono-tech text-xs"
-                />
+
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-[#18181B]">
+                    Motocicleta del Catálogo
+                  </label>
+                  <select
+                    value={motorcycleId}
+                    onChange={(e) => setMotorcycleId(e.target.value)}
+                    required
+                    className="ios-input py-1.5 text-xs"
+                  >
+                    {vehicles.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.brand} {v.model} ({v.year}) — {v.version}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-[#18181B]">
+                      Sistema Mecánico
+                    </label>
+                    <select
+                      value={systemName}
+                      onChange={(e) => setSystemName(e.target.value)}
+                      className="ios-input py-1.5 text-xs"
+                    >
+                      {SYSTEM_OPTIONS.map((sys) => (
+                        <option key={sys} value={sys}>
+                          {sys}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-[#18181B]">
+                      Versión
+                    </label>
+                    <input
+                      type="text"
+                      value={version}
+                      onChange={(e) => setVersion(e.target.value)}
+                      className="ios-input py-1.5 font-mono-tech text-xs"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-[#18181B]">
+                    URL del Modelo 3D
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={glbUrl}
+                    onChange={(e) => setGlbUrl(e.target.value)}
+                    placeholder="/uploads/models3d/yamaha_yz450f.glb"
+                    className="ios-input py-1.5 font-mono-tech text-xs"
+                  />
+                </div>
               </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-[#18181B]">
-                  Precio Ref. USD
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  value={linkRefUsd}
-                  onChange={(e) => setLinkRefUsd(e.target.value)}
-                  className="ios-input font-mono-tech text-xs"
-                />
+              <button
+                type="submit"
+                disabled={registeringModel}
+                className="ios-btn-primary w-full py-2 text-xs"
+              >
+                <Plus className="h-4 w-4" />
+                {registeringModel ? 'Registrando...' : 'Guardar Modelo 3D'}
+              </button>
+            </form>
+          )}
+
+          {leftTab === 'link' && (
+            <form
+              onSubmit={handleLinkNewOemPart}
+              className="flex flex-1 min-h-0 flex-col justify-between gap-2.5 overflow-hidden"
+            >
+              <div className="space-y-3">
+                <p className="rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] p-2.5 text-[11px] text-[#52525B]">
+                  Haz clic directamente en cualquier pieza del visor 3D derecho para capturar automáticamente su identificador de componente.
+                </p>
+
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-[#18181B]">
+                      Código OEM
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={linkPartOemCode}
+                      onChange={(e) => setLinkPartOemCode(e.target.value)}
+                      placeholder="Ej. B2W-2581T-00-00"
+                      className="ios-input py-1.5 font-mono-tech text-xs"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-[#18181B]">
+                      Precio Ref. USD
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={linkRefUsd}
+                      onChange={(e) => setLinkRefUsd(e.target.value)}
+                      className="ios-input py-1.5 font-mono-tech text-xs"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-[#18181B]">
+                    Nombre Pieza OEM
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={linkPartName}
+                    onChange={(e) => setLinkPartName(e.target.value)}
+                    placeholder="Ej. Disco Freno Wave Delantero"
+                    className="ios-input py-1.5 text-xs"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-[#18181B]">
+                    Identificador de componente capturado
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={linkMeshNodeId}
+                    onChange={(e) => setLinkMeshNodeId(e.target.value)}
+                    className="ios-input py-1.5 font-mono-tech text-xs font-bold text-[#6D28D9]"
+                  />
+                </div>
               </div>
-            </div>
 
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-[#18181B]">
-                Nombre Pieza OEM
-              </label>
-              <input
-                type="text"
-                required
-                value={linkPartName}
-                onChange={(e) => setLinkPartName(e.target.value)}
-                placeholder="Ej. Disco Freno Wave Delantero"
-                className="ios-input text-xs"
+              <button
+                type="submit"
+                disabled={linkingPart}
+                className="ios-btn-primary w-full py-2 text-xs"
+              >
+                <Layers className="h-4 w-4" />
+                {linkingPart ? 'Vinculando...' : 'Crear y Vincular Pieza OEM'}
+              </button>
+            </form>
+          )}
+
+          {leftTab === 'assets' && (
+            <div className="flex flex-1 min-h-0 flex-col justify-between gap-2 overflow-hidden">
+              <div className="flex-1 min-h-0 space-y-2 overflow-hidden">
+                {pagedAssets.map((asset) => (
+                  <button
+                    key={asset.id}
+                    type="button"
+                    onClick={() => {
+                      setCreatedModelAsset(asset);
+                      setGlbUrl(asset.glb_url || '');
+                    }}
+                    className="ios-card w-full p-3 text-left text-xs hover:border-[#6D28D9]/50"
+                  >
+                    <div className="flex items-center justify-between font-mono-tech">
+                      <span className="font-bold text-[#6D28D9]">Asset #{asset.id}</span>
+                      <span className="text-[10px] text-[#52525B]">v{asset.version}</span>
+                    </div>
+                    <p className="mt-0.5 font-bold text-[#09090B]">{asset.system_name}</p>
+                    <p className="truncate font-mono-tech text-[11px] text-[#52525B]">
+                      {asset.glb_url}
+                    </p>
+                  </button>
+                ))}
+              </div>
+
+              <IosPagination
+                currentPage={safeAssetsPage}
+                totalPages={totalAssetsPages}
+                totalItems={totalAssetsItems}
+                itemLabel="activos 3D"
+                onPageChange={setAssetsPage}
               />
             </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-[#18181B]">
-                Sub-malla (`mesh_node_id`, clic en visor para capturar)
-              </label>
-              <input
-                type="text"
-                required
-                value={linkMeshNodeId}
-                onChange={(e) => setLinkMeshNodeId(e.target.value)}
-                className="ios-input font-mono-tech text-xs"
-              />
-            </div>
-
-            <button type="submit" disabled={linkingPart} className="ios-btn-secondary w-full text-xs">
-              <Layers className="h-4 w-4 text-[#6D28D9]" />
-              {linkingPart ? 'Vinculando...' : 'Crear y Vincular Pieza OEM'}
-            </button>
-          </form>
+          )}
         </div>
 
-        <div className="space-y-6 lg:col-span-7">
+        {/* Columna Derecha: Previsualización en Vivo Sin Scroll */}
+        <div className="lg:col-span-7 flex h-full min-h-0 flex-col">
           <OemAssemblyViewer3D
-            title="Previsualización en Vivo del Modelo .GLB"
+            title="Previsualización en Vivo del Modelo 3D"
             model3DAsset={glbUrl ? { glb_url: glbUrl } : createdModelAsset}
             candidateGlbUrls={DEFAULT_STAR_GLB_CANDIDATES}
+            hideSideInspector={true}
+            viewportHeightClass="flex-1 min-h-0"
+            className="flex-1 min-h-0 h-full"
             onSelectNode={(nodeMeta) => {
               if (nodeMeta?.id) {
                 setLinkMeshNodeId(nodeMeta.id);
               }
             }}
           />
-
-          <div className="ios-card-lg p-6 space-y-3">
-            <h2 className="text-base font-bold text-[#09090B]">
-              Activos `Model3DAsset` en Base de Datos ({registeredAssets.length})
-            </h2>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {registeredAssets.map((asset) => (
-                <button
-                  key={asset.id}
-                  type="button"
-                  onClick={() => {
-                    setCreatedModelAsset(asset);
-                    setGlbUrl(asset.glb_url || '');
-                  }}
-                  className="ios-card p-3.5 text-left text-xs hover:border-[#6D28D9]/50"
-                >
-                  <div className="flex items-center justify-between font-mono-tech">
-                    <span className="font-bold text-[#6D28D9]">Asset #{asset.id}</span>
-                    <span className="text-[10px] text-[#52525B]">v{asset.version}</span>
-                  </div>
-                  <p className="mt-1 font-bold text-[#09090B]">{asset.system_name}</p>
-                  <p className="truncate font-mono-tech text-[11px] text-[#52525B]">
-                    {asset.glb_url}
-                  </p>
-                </button>
-              ))}
-            </div>
-          </div>
         </div>
       </div>
     </div>
