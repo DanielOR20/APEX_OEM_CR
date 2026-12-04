@@ -8,7 +8,9 @@ import {
   PartRequest,
   WorkshopQuote,
   Order,
+  OrderItem,
   OrderTrackingEvent,
+  PaymentTransaction,
   WarrantyClaim,
   LegalPolicy,
   AiExecutionLog,
@@ -204,6 +206,21 @@ export const operationsRepository = {
     );
   },
 
+  async updateInventoryItem(itemId, updates = {}, { transaction } = {}) {
+    const item = await WorkshopInventory.findByPk(itemId, { transaction });
+    if (!item) return null;
+    return item.update(updates, { transaction });
+  },
+
+  async findOffersSummaryByOemPartIds(oemPartIds = []) {
+    const cleanIds = [...new Set(oemPartIds.map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0))];
+    if (cleanIds.length === 0) return [];
+    return WorkshopInventory.findAll({
+      where: { oem_part_id: { [Op.in]: cleanIds } },
+      attributes: ['id', 'workshop_id', 'oem_part_id', 'moderation_status', 'price_usd'],
+    });
+  },
+
   // --- Solicitudes y cotizaciones ---
   async createPartRequest(data, { transaction } = {}) {
     return PartRequest.create(data, { transaction });
@@ -271,7 +288,12 @@ export const operationsRepository = {
         {
           model: OemPart,
           as: 'oemPart',
-          attributes: ['id', 'oem_code', 'name'],
+          attributes: ['id', 'oem_code', 'name', 'image_url'],
+          required: false,
+        },
+        {
+          model: OrderItem,
+          as: 'items',
           required: false,
         },
         {
@@ -290,7 +312,7 @@ export const operationsRepository = {
         {
           model: User,
           as: 'buyer',
-          attributes: ['id', 'full_name', 'email'],
+          attributes: ['id', 'full_name', 'email', 'phone'],
         },
         {
           model: Workshop,
@@ -300,7 +322,43 @@ export const operationsRepository = {
         {
           model: OemPart,
           as: 'oemPart',
-          attributes: ['id', 'oem_code', 'name', 'system_name'],
+          attributes: ['id', 'oem_code', 'name', 'system_name', 'image_url'],
+          include: [
+            {
+              model: MotorcycleCatalog,
+              as: 'motorcycle',
+              attributes: ['id', 'brand', 'model', 'year'],
+              required: false,
+            },
+          ],
+          required: false,
+        },
+        {
+          model: OrderItem,
+          as: 'items',
+          include: [
+            {
+              model: OemPart,
+              as: 'oemPart',
+              attributes: ['id', 'oem_code', 'name', 'system_name', 'image_url'],
+              required: false,
+            },
+          ],
+          required: false,
+        },
+        {
+          model: PaymentTransaction,
+          as: 'paymentTransactions',
+          attributes: [
+            'id',
+            'method',
+            'provider_reference',
+            'amount_usd',
+            'amount_crc',
+            'exchange_rate_bccr',
+            'status',
+            'created_at',
+          ],
           required: false,
         },
         {
@@ -329,6 +387,26 @@ export const operationsRepository = {
     const order = await Order.findByPk(orderId, { transaction });
     if (!order) return null;
     return order.update({ status }, { transaction });
+  },
+
+  async updateOrderFields(orderId, fields = {}, { transaction } = {}) {
+    const order = await Order.findByPk(orderId, { transaction });
+    if (!order) return null;
+    return order.update(fields, { transaction });
+  },
+
+  async markCodPaymentsPaid(orderId, { transaction } = {}) {
+    return PaymentTransaction.update(
+      { status: 'paid' },
+      {
+        where: {
+          order_id: orderId,
+          method: 'cash_on_delivery',
+          status: 'authorized',
+        },
+        transaction,
+      }
+    );
   },
 
   async incrementBuyerCompletedOrderCount(buyerId, { transaction } = {}) {
@@ -390,7 +468,34 @@ export const operationsRepository = {
         {
           model: OemPart,
           as: 'oemPart',
-          attributes: ['id', 'oem_code', 'name', 'system_name'],
+          attributes: ['id', 'oem_code', 'name', 'system_name', 'image_url'],
+          include: [
+            {
+              model: MotorcycleCatalog,
+              as: 'motorcycle',
+              attributes: ['id', 'brand', 'model', 'year'],
+              required: false,
+            },
+          ],
+          required: false,
+        },
+        {
+          model: OrderItem,
+          as: 'items',
+          include: [
+            {
+              model: OemPart,
+              as: 'oemPart',
+              attributes: ['id', 'oem_code', 'name', 'system_name', 'image_url'],
+              required: false,
+            },
+          ],
+          required: false,
+        },
+        {
+          model: PaymentTransaction,
+          as: 'paymentTransactions',
+          attributes: ['id', 'method', 'provider_reference', 'status', 'amount_usd', 'amount_crc'],
           required: false,
         },
         {
@@ -580,7 +685,11 @@ export const operationsRepository = {
     });
   },
 
-  async updateUserRoleAndStatus(userId, { role, status }, { transaction } = {}) {
+  async updateUserRoleAndStatus(
+    userId,
+    { role, status, is_trusted_customer },
+    { transaction } = {}
+  ) {
     const user = await User.findByPk(userId, {
       attributes: { exclude: ['password_hash'] },
       transaction,
@@ -590,6 +699,9 @@ export const operationsRepository = {
     const updates = {};
     if (role !== undefined) updates.role = role;
     if (status !== undefined) updates.status = status;
+    if (is_trusted_customer !== undefined) {
+      updates.is_trusted_customer = Boolean(is_trusted_customer);
+    }
 
     await user.update(updates, { transaction });
     return user;

@@ -2,16 +2,23 @@ import { useEffect, useState } from 'react';
 import {
   Users,
   Scale,
-  ShieldAlert,
   CheckCircle2,
   AlertCircle,
   Plus,
   RefreshCw,
   Trash2,
   Lock,
+  Search,
+  BadgeCheck,
+  History,
+  Loader2,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { httpClient, extractApiError } from '../../api/httpClient';
+import {
+  workshopAndAdminController,
+  ROLE_DISPLAY_LABELS,
+  formatDateTime,
+} from '../../controllers/workshopAndAdminController';
 import {
   IosModal,
   IosPagination,
@@ -37,16 +44,23 @@ export function AdminUsersGovernancePage() {
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
-  // Form edición por fila { [userId]: { role, status, saving } }
+  const [searchQuery, setSearchQuery] = useState('');
   const [rowEdits, setRowEdits] = useState({});
+  const [trustSavingId, setTrustSavingId] = useState(null);
 
-  // Form nueva versión política legal (UI-38) + Navegación sin scroll
+  // Historial por usuario
+  const [auditModalUser, setAuditModalUser] = useState(null);
+  const [auditHistoryLoading, setAuditHistoryLoading] = useState(false);
+  const [auditHistoryItems, setAuditHistoryItems] = useState([]);
+
+  // Políticas legales
   const [policyType, setPolicyType] = useState('privacidad');
   const [policyVersion, setPolicyVersion] = useState('');
   const [policyTitle, setPolicyTitle] = useState('');
   const [policyContent, setPolicyContent] = useState('');
   const [publishingPolicy, setPublishingPolicy] = useState(false);
   const [policyModalOpen, setPolicyModalOpen] = useState(false);
+
   const [activeTab, setActiveTab] = useState('usuarios');
   const [usersPage, setUsersPage] = useState(1);
   const [polPage, setPolPage] = useState(1);
@@ -56,16 +70,11 @@ export function AdminUsersGovernancePage() {
     setLoading(true);
     setErrorMsg('');
     try {
-      const [usersRes, polRes, delRes] = await Promise.all([
-        httpClient.get('/admin/users'),
-        httpClient.get('/privacy/policies'),
-        httpClient.get('/privacy/deletion-requests'),
-      ]);
-
-      const userList = Array.isArray(usersRes.data?.data) ? usersRes.data.data : [];
+      const { users: userList, policies: polList, deletionRequests: delList } =
+        await workshopAndAdminController.loadAdminUsersGovernance();
       setUsers(userList);
-      setPolicies(Array.isArray(polRes.data?.data) ? polRes.data.data : []);
-      setDeletionRequests(Array.isArray(delRes.data?.data) ? delRes.data.data : []);
+      setPolicies(polList);
+      setDeletionRequests(delList);
 
       const initialMap = {};
       for (const u of userList) {
@@ -73,8 +82,8 @@ export function AdminUsersGovernancePage() {
       }
       setRowEdits(initialMap);
     } catch (err) {
-      const apiErr = extractApiError(err);
-      setErrorMsg(apiErr.message || 'No fue posible cargar datos de gobernanza.');
+      const apiErr = workshopAndAdminController.extractError(err);
+      setErrorMsg(apiErr.message || 'No fue posible cargar usuarios y políticas.');
     } finally {
       setLoading(false);
     }
@@ -95,19 +104,62 @@ export function AdminUsersGovernancePage() {
     }));
 
     try {
-      await httpClient.patch(`/admin/users/${targetUser.id}/role-status`, {
+      await workshopAndAdminController.service.updateUserRoleStatus(targetUser.id, {
         role: edit.role,
         status: edit.status,
       });
-      setSuccessMsg(`Cuenta de ${targetUser.email} actualizada (${edit.role} / ${edit.status}).`);
+      setSuccessMsg(
+        `Cuenta de ${targetUser.email} actualizada (${ROLE_DISPLAY_LABELS[edit.role] || edit.role} / ${edit.status}).`
+      );
       await loadAll();
     } catch (err) {
-      const apiErr = extractApiError(err);
+      const apiErr = workshopAndAdminController.extractError(err);
       setErrorMsg(apiErr.message || 'No se pudo actualizar rol o estado del usuario.');
       setRowEdits((prev) => ({
         ...prev,
         [targetUser.id]: { ...prev[targetUser.id], saving: false },
       }));
+    }
+  };
+
+  const handleToggleTrustedCustomer = async (targetUser) => {
+    const nextTrusted = !targetUser.is_trusted_customer;
+    setTrustSavingId(targetUser.id);
+    setErrorMsg('');
+    setSuccessMsg('');
+    try {
+      await workshopAndAdminController.service.updateUserTrust(
+        targetUser.id,
+        nextTrusted,
+        nextTrusted
+          ? 'Verificado manualmente por Administración como Cliente de Confianza'
+          : 'Verificación de Cliente de Confianza removida por Administración'
+      );
+      setSuccessMsg(
+        nextTrusted
+          ? `${targetUser.full_name} verificado como Cliente de Confianza.`
+          : `Nivel Cliente de Confianza retirado para ${targetUser.full_name}.`
+      );
+      await loadAll();
+    } catch (err) {
+      const apiErr = workshopAndAdminController.extractError(err);
+      setErrorMsg(apiErr.message || 'No se pudo actualizar la verificación de confianza.');
+    } finally {
+      setTrustSavingId(null);
+    }
+  };
+
+  const handleOpenAuditHistory = async (targetUser) => {
+    setAuditModalUser(targetUser);
+    setAuditHistoryLoading(true);
+    setAuditHistoryItems([]);
+    try {
+      const res = await workshopAndAdminController.loadUserAuditHistory(targetUser.id);
+      setAuditHistoryItems(Array.isArray(res?.items) ? res.items : []);
+    } catch {
+      setAuditHistoryItems([]);
+    } finally {
+      setAuditHistoryLoading(false);
     }
   };
 
@@ -123,14 +175,14 @@ export function AdminUsersGovernancePage() {
 
     setPublishingPolicy(true);
     try {
-      const { data } = await httpClient.post('/admin/policies', {
+      const created = await workshopAndAdminController.service.publishPolicy({
         policy_type: policyType,
         version: policyVersion.trim(),
         title: policyTitle.trim(),
         content: policyContent.trim(),
       });
       setSuccessMsg(
-        `Nueva versión "${data?.data?.version}" (${data?.data?.policy_type}) publicada como vigente.`
+        `Nueva versión "${created?.version}" (${created?.policy_type}) publicada como vigente.`
       );
       setPolicyVersion('');
       setPolicyTitle('');
@@ -140,33 +192,43 @@ export function AdminUsersGovernancePage() {
       setPolPage(1);
       await loadAll();
     } catch (err) {
-      const apiErr = extractApiError(err);
+      const apiErr = workshopAndAdminController.extractError(err);
       setErrorMsg(apiErr.message || 'No fue posible publicar la nueva versión de política.');
     } finally {
       setPublishingPolicy(false);
     }
   };
 
+  const normalizedSearch = searchQuery.trim().toLowerCase();
+  const filteredUsers = users.filter((u) => {
+    if (!normalizedSearch) return true;
+    return (
+      String(u.full_name || '').toLowerCase().includes(normalizedSearch) ||
+      String(u.email || '').toLowerCase().includes(normalizedSearch) ||
+      String(u.phone || '').toLowerCase().includes(normalizedSearch)
+    );
+  });
+
   const {
     pageItems: pagedUsers,
     currentPage: safeUsersPage,
     totalPages: totalUsersPages,
     totalItems: totalUsersItems,
-  } = paginateItems(users, usersPage, 4);
+  } = paginateItems(filteredUsers, usersPage, 6);
 
   const {
     pageItems: pagedPolicies,
     currentPage: safePolPage,
     totalPages: totalPolPages,
     totalItems: totalPolItems,
-  } = paginateItems(policies, polPage, 4);
+  } = paginateItems(policies, polPage, 6);
 
   const {
     pageItems: pagedArco,
     currentPage: safeArcoPage,
     totalPages: totalArcoPages,
     totalItems: totalArcoItems,
-  } = paginateItems(deletionRequests, arcoPage, 4);
+  } = paginateItems(deletionRequests, arcoPage, 6);
 
   return (
     <div className="flex h-full flex-col gap-3 overflow-hidden">
@@ -180,11 +242,11 @@ export function AdminUsersGovernancePage() {
               </span>
               <span className="inline-flex items-center gap-1 rounded-full bg-[#F5F5F7] px-2.5 py-0.5 text-[11px] text-[#52525B]">
                 <Lock className="h-3 w-3 text-[#6D28D9]" />
-                Protección anti auto-degradación ({currentUser?.email})
+                Sesión protegida ({currentUser?.email})
               </span>
             </div>
             <h1 className="mt-1.5 text-xl font-bold tracking-tight text-[#09090B]">
-              Control de Usuarios, Políticas Versionadas y Bajas ARCO
+              Control de Usuarios, Cliente de Confianza y Políticas
             </h1>
           </div>
 
@@ -219,6 +281,22 @@ export function AdminUsersGovernancePage() {
               { id: 'arco', label: `Bajas ARCO (${deletionRequests.length})`, icon: Trash2 },
             ]}
           />
+
+          {activeTab === 'usuarios' && (
+            <div className="relative w-full sm:w-72">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#52525B]" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setUsersPage(1);
+                }}
+                placeholder="Buscar por nombre o correo..."
+                className="ios-input py-1.5 pl-8 text-xs"
+              />
+            </div>
+          )}
         </div>
 
         {errorMsg && (
@@ -236,14 +314,17 @@ export function AdminUsersGovernancePage() {
         )}
       </section>
 
-      {/* Contenido Principal Paginado */}
       <section className="ios-card-lg flex flex-1 min-h-0 flex-col justify-between gap-3 overflow-hidden p-4">
         {activeTab === 'usuarios' && (
           <>
             {loading ? (
               <div className="flex-1 animate-pulse rounded-2xl bg-[#F5F5F7]" />
+            ) : filteredUsers.length === 0 ? (
+              <div className="flex flex-1 items-center justify-center rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-8 text-xs text-[#52525B]">
+                No se encontraron usuarios con "{searchQuery}".
+              </div>
             ) : (
-              <div className="flex-1 min-h-0 space-y-2 overflow-hidden">
+              <div className="flex-1 min-h-0 space-y-2 apple-scroll pb-6 pr-1">
                 {pagedUsers.map((u) => {
                   const isSelf = Number(u.id) === Number(currentUser?.id);
                   const edit = rowEdits[u.id] || { role: u.role, status: u.status, saving: false };
@@ -251,23 +332,60 @@ export function AdminUsersGovernancePage() {
                   return (
                     <div
                       key={u.id}
-                      className="flex flex-col justify-between gap-2 rounded-xl border border-[#E5E7EB] bg-[#F5F5F7]/75 p-3 lg:flex-row lg:items-center"
+                      className="flex flex-col justify-between gap-2.5 rounded-xl border border-[#E5E7EB] bg-[#F5F5F7]/75 p-3 lg:flex-row lg:items-center"
                     >
-                      <div className="min-w-0">
+                      <div className="min-w-0 space-y-0.5">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="truncate text-sm font-bold text-[#09090B]">{u.full_name}</span>
+                          <span className="truncate text-sm font-bold text-[#09090B]">
+                            {u.full_name}
+                          </span>
                           {isSelf && (
                             <span className="rounded-full bg-[#F3E8FF] px-2 py-0.5 text-[10px] font-bold text-[#6D28D9]">
                               TU SESIÓN
                             </span>
                           )}
+                          {u.is_trusted_customer && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                              <BadgeCheck className="h-3 w-3" />
+                              Cliente de Confianza
+                            </span>
+                          )}
                         </div>
                         <p className="truncate font-mono-tech text-[11px] text-[#52525B]">
-                          {u.email} · {u.phone || '—'}
+                          {u.email} · {u.phone || '—'} · Órdenes completadas:{' '}
+                          <strong className="text-[#09090B]">{u.completed_orders_count || 0}</strong>
                         </p>
                       </div>
 
-                      <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenAuditHistory(u)}
+                          className="ios-btn-secondary px-2.5 py-1.5 text-[11px]"
+                        >
+                          <History className="h-3.5 w-3.5 text-[#6D28D9]" />
+                          Historial
+                        </button>
+
+                        {u.role === 'comprador' && (
+                          <button
+                            type="button"
+                            disabled={trustSavingId === u.id}
+                            onClick={() => handleToggleTrustedCustomer(u)}
+                            className={`rounded-full px-2.5 py-1.5 text-[11px] font-semibold transition ${
+                              u.is_trusted_customer
+                                ? 'border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                                : 'border border-[#DDD6FE] bg-white text-[#6D28D9] hover:bg-[#FAF5FF]'
+                            }`}
+                          >
+                            {trustSavingId === u.id
+                              ? 'Actualizando...'
+                              : u.is_trusted_customer
+                                ? '✓ Confianza Verificada'
+                                : 'Verificar Confianza'}
+                          </button>
+                        )}
+
                         <select
                           value={edit.role}
                           disabled={isSelf}
@@ -278,11 +396,11 @@ export function AdminUsersGovernancePage() {
                             }))
                           }
                           aria-label={`Rol de ${u.email}`}
-                          className="rounded-xl border border-[#E5E7EB] bg-white px-2.5 py-1.5 font-mono-tech text-xs disabled:opacity-60"
+                          className="rounded-xl border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs disabled:opacity-60"
                         >
                           {ROLE_OPTIONS.map((r) => (
                             <option key={r} value={r}>
-                              {r}
+                              {ROLE_DISPLAY_LABELS[r] || r}
                             </option>
                           ))}
                         </select>
@@ -297,7 +415,7 @@ export function AdminUsersGovernancePage() {
                             }))
                           }
                           aria-label={`Estado de ${u.email}`}
-                          className="rounded-xl border border-[#E5E7EB] bg-white px-2.5 py-1.5 font-mono-tech text-xs disabled:opacity-60"
+                          className="rounded-xl border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs disabled:opacity-60"
                         >
                           {STATUS_OPTIONS.map((s) => (
                             <option key={s} value={s}>
@@ -346,7 +464,7 @@ export function AdminUsersGovernancePage() {
               </button>
             </div>
 
-            <div className="grid flex-1 min-h-0 gap-3 md:grid-cols-2 overflow-hidden">
+            <div className="grid flex-1 min-h-0 gap-3 md:grid-cols-2 items-start content-start apple-scroll pb-6 pr-1">
               {pagedPolicies.map((pol) => (
                 <div
                   key={pol.id}
@@ -382,7 +500,7 @@ export function AdminUsersGovernancePage() {
                 No se registran solicitudes de cancelación o baja actualmente.
               </div>
             ) : (
-              <div className="grid flex-1 min-h-0 gap-3 md:grid-cols-2 overflow-hidden">
+              <div className="grid flex-1 min-h-0 gap-3 md:grid-cols-2 items-start content-start apple-scroll pb-6 pr-1">
                 {pagedArco.map((req) => (
                   <div
                     key={req.id}
@@ -394,7 +512,7 @@ export function AdminUsersGovernancePage() {
                           ARCO #{req.id} · Usuario #{req.user_id}
                         </span>
                         <span
-                          className={`rounded-full px-2.5 py-0.5 font-mono-tech text-[10px] font-bold ${
+                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
                             req.status === 'procesado'
                               ? 'bg-emerald-50 text-emerald-700'
                               : req.status === 'retenido_legal'
@@ -428,7 +546,46 @@ export function AdminUsersGovernancePage() {
         )}
       </section>
 
-      {/* Modal Apple: Publicar Política Legal (UI-38) */}
+      {/* Modal: Historial de Auditoría por Usuario */}
+      <IosModal
+        open={Boolean(auditModalUser)}
+        onClose={() => setAuditModalUser(null)}
+        title={`Bitácora de Acciones · ${auditModalUser?.full_name || ''}`}
+        subtitle={auditModalUser?.email || ''}
+        maxWidth="max-w-2xl"
+      >
+        {auditHistoryLoading ? (
+          <div className="flex items-center justify-center gap-2 py-8 text-xs text-[#52525B]">
+            <Loader2 className="h-4 w-4 animate-spin text-[#6D28D9]" />
+            Cargando eventos registrados...
+          </div>
+        ) : auditHistoryItems.length === 0 ? (
+          <div className="rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-6 text-center text-xs text-[#52525B]">
+            Sin eventos de actividad recientes registrados para este usuario.
+          </div>
+        ) : (
+          <div className="max-h-96 space-y-2 apple-scroll pb-6 pr-1">
+            {auditHistoryItems.map((log) => (
+              <div
+                key={log.id}
+                className="rounded-xl border border-[#E5E7EB] bg-[#F5F5F7]/75 p-3 text-xs space-y-0.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono-tech font-bold text-[#6D28D9]">{log.action}</span>
+                  <span className="font-mono-tech text-[10px] text-[#52525B]">
+                    {formatDateTime(log.created_at)}
+                  </span>
+                </div>
+                <div className="text-[11px] text-[#52525B]">
+                  Registro: {log.entity_type} #{log.entity_id || '—'}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </IosModal>
+
+      {/* Modal Apple: Publicar Política Legal */}
       <IosModal
         open={policyModalOpen}
         onClose={() => setPolicyModalOpen(false)}

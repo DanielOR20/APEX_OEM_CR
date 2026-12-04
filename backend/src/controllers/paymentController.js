@@ -23,6 +23,21 @@ export function createPaymentController({ service = paymentGatewayService } = {}
       }
     },
 
+    async chargeCard(req, res, next) {
+      try {
+        const result = await service.processPayment(req.user.id, {
+          ...(req.body || {}),
+          payment_method: 'card',
+        });
+        return res.status(result.deduplicated ? 200 : 201).json({
+          success: true,
+          data: result,
+        });
+      } catch (error) {
+        return next(error);
+      }
+    },
+
     async createPaypalOrder(req, res, next) {
       try {
         const result = await service.createPaypalOrder(req.user.id, req.body);
@@ -59,6 +74,7 @@ export const paymentController = createPaymentController();
 export const listAvailableMethods = (...args) =>
   paymentController.listAvailableMethods(...args);
 export const processPayment = (...args) => paymentController.processPayment(...args);
+export const chargeCard = (...args) => paymentController.chargeCard(...args);
 export const createPaypalOrder = (...args) => paymentController.createPaypalOrder(...args);
 export const capturePaypalOrder = (...args) => paymentController.capturePaypalOrder(...args);
 export const listMyTransactions = (...args) => paymentController.listMyTransactions(...args);

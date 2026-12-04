@@ -16,6 +16,11 @@ export const paymentAndLoyaltyService = {
     return data?.data || null;
   },
 
+  async chargeCard(payload) {
+    const { data } = await apiClient.post('/payments/card/charge', payload);
+    return data?.data || null;
+  },
+
   async createPaypalOrder(payload) {
     const { data } = await apiClient.post('/payments/paypal/create-order', payload);
     return data?.data || null;
@@ -34,6 +39,16 @@ export const paymentAndLoyaltyService = {
   async listMyOrders() {
     const { data } = await apiClient.get('/orders/my-orders');
     return Array.isArray(data?.data) ? data.data : [];
+  },
+
+  async getOrderTracking(orderId) {
+    const { data } = await apiClient.get(`/orders/${orderId}/tracking`);
+    return data?.data || null;
+  },
+
+  async confirmOrderDelivery(orderId) {
+    const { data } = await apiClient.post(`/orders/${orderId}/confirm-delivery`);
+    return data?.data || null;
   },
 
   async getOrderReceipt(orderId) {

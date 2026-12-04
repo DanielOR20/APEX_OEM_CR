@@ -10,6 +10,7 @@ import {
   addMilestone,
   createClaim,
   getReceipt,
+  confirmDelivery,
 } from '../controllers/orderController.js';
 import { authenticateJWT, authorizeRoles } from '../middlewares/authMiddleware.js';
 import { paymentLimiter } from '../middlewares/integrationRateLimiter.js';
@@ -53,6 +54,11 @@ router.post(
   '/:id/tracking',
   authorizeRoles(USER_ROLES.ADMIN, USER_ROLES.COLABORADOR),
   addMilestone
+);
+router.post(
+  '/:id/confirm-delivery',
+  authorizeRoles(USER_ROLES.COMPRADOR),
+  confirmDelivery
 );
 
 export default router;

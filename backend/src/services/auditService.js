@@ -24,6 +24,10 @@ export function createAuditService({ auditRepo = auditRepository } = {}) {
       return auditRepo.listAuditLogs(filters);
     },
 
+    async getSystemIntegritySnapshot(filters = {}) {
+      return auditRepo.getIntegritySnapshot(filters);
+    },
+
     async exportAuditLogsCsv(filters = {}) {
       const rows = await auditRepo.exportAuditLogs(filters);
       const headers = [
@@ -67,4 +71,6 @@ export function createAuditService({ auditRepo = auditRepository } = {}) {
 
 export const auditService = createAuditService();
 export const getAuditLogs = (...args) => auditService.getAuditLogs(...args);
+export const getSystemIntegritySnapshot = (...args) =>
+  auditService.getSystemIntegritySnapshot(...args);
 export const exportAuditLogsCsv = (...args) => auditService.exportAuditLogsCsv(...args);

@@ -36,10 +36,18 @@ const updateUserRoleStatusSchema = z
   .object({
     role: z.enum(Object.values(USER_ROLES)).optional(),
     status: z.enum(Object.values(USER_STATUSES)).optional(),
+    is_trusted_customer: z.boolean().optional(),
+    trust_note: z.string().trim().max(300).optional().nullable(),
   })
-  .refine((data) => data.role !== undefined || data.status !== undefined, {
-    message: 'Debes indicar al menos un nuevo rol o estado para actualizar.',
-  });
+  .refine(
+    (data) =>
+      data.role !== undefined ||
+      data.status !== undefined ||
+      data.is_trusted_customer !== undefined,
+    {
+      message: 'Debes indicar al menos un nuevo rol, estado o nivel de confianza.',
+    }
+  );
 
 const publishPolicySchema = z.object({
   policy_type: z.enum(Object.values(LEGAL_POLICY_TYPES)),
@@ -121,7 +129,44 @@ export function createAdminModerationService({
     },
 
     async getPendingInventory() {
-      return operationsRepo.listPendingInventory();
+      const items = await operationsRepo.listPendingInventory();
+      if (!Array.isArray(items) || items.length === 0) {
+        return items;
+      }
+
+      const partIds = items.map((item) => item.oem_part_id).filter(Boolean);
+      const summaryRows =
+        typeof operationsRepo.findOffersSummaryByOemPartIds === 'function'
+          ? await operationsRepo.findOffersSummaryByOemPartIds(partIds)
+          : [];
+
+      const byPart = new Map();
+      for (const row of summaryRows) {
+        const key = Number(row.oem_part_id);
+        if (!byPart.has(key)) byPart.set(key, []);
+        byPart.get(key).push(row);
+      }
+
+      return items.map((item) => {
+        const plain = typeof item.toJSON === 'function' ? item.toJSON() : { ...item };
+        const refUsd = Number(plain.oemPart?.reference_usd || 0);
+        const priceUsd = Number(plain.price_usd || 0);
+        const deviationPct =
+          refUsd > 0 ? Math.round((Math.abs(priceUsd - refUsd) / refUsd) * 1000) / 10 : 0;
+        const related = byPart.get(Number(plain.oem_part_id)) || [];
+        const otherOffers = related.filter((r) => Number(r.id) !== Number(plain.id));
+        const sameWorkshopDuplicates = otherOffers.filter(
+          (r) => Number(r.workshop_id) === Number(plain.workshop_id)
+        ).length;
+
+        return {
+          ...plain,
+          price_deviation_pct: deviationPct,
+          is_price_anomaly: refUsd > 0 && deviationPct >= 40,
+          duplicate_offers_count: otherOffers.length,
+          same_workshop_duplicates: sameWorkshopDuplicates,
+        };
+      });
     },
 
     async moderateInventoryItem(adminId, rawItemId, decision, notes = null) {
@@ -207,6 +252,7 @@ export function createAdminModerationService({
 
       const previousRole = targetUser.role;
       const previousStatus = targetUser.status;
+      const previousTrusted = Boolean(targetUser.is_trusted_customer);
 
       return runInTransaction(async (transaction) => {
         const updated = await operationsRepo.updateUserRoleAndStatus(targetUserId, data, {
@@ -217,7 +263,12 @@ export function createAdminModerationService({
           {
             actor_id: adminId,
             actor_role: USER_ROLES.ADMIN,
-            action: 'ADMIN_USER_ROLE_STATUS_UPDATED',
+            action:
+              data.is_trusted_customer !== undefined &&
+              data.role === undefined &&
+              data.status === undefined
+                ? 'ADMIN_USER_TRUST_UPDATED'
+                : 'ADMIN_USER_ROLE_STATUS_UPDATED',
             entity_type: 'User',
             entity_id: targetUserId,
             details: {
@@ -225,6 +276,9 @@ export function createAdminModerationService({
               new_role: updated.role,
               previous_status: previousStatus,
               new_status: updated.status,
+              previous_trusted: previousTrusted,
+              new_trusted: Boolean(updated.is_trusted_customer),
+              ...(data.trust_note ? { trust_note: data.trust_note } : {}),
             },
           },
           { transaction }

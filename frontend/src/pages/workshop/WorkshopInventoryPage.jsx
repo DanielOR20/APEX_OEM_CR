@@ -3,39 +3,32 @@ import {
   Package,
   Plus,
   Upload,
-  Cpu,
-  ShieldCheck,
-  AlertCircle,
   CheckCircle2,
-  Clock,
   AlertTriangle,
+  Clock,
+  RefreshCw,
+  Cpu,
+  AlertCircle,
+  ShieldCheck,
   Loader2,
   Sparkles,
-  RefreshCw,
+  Search,
+  Pencil,
 } from 'lucide-react';
-import { httpClient, extractApiError } from '../../api/httpClient';
+import { PartImage } from '../../components/PartImage';
+import {
+  workshopAndAdminController,
+  formatUsd,
+  formatCrc,
+  getFriendlyModerationStatus,
+  getFriendlyAvailability,
+} from '../../controllers/workshopAndAdminController';
 import {
   IosModal,
   IosPagination,
   IosSegmentedTabs,
   paginateItems,
 } from '../../components/ui/IosUiControls';
-import { PartImage } from '../../components/PartImage';
-
-function formatUsd(amount) {
-  const num = Number(amount);
-  if (!Number.isFinite(num)) return '$0.00';
-  return `$${num.toLocaleString('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-}
-
-function formatCrc(amount) {
-  const num = Number(amount);
-  if (!Number.isFinite(num)) return '₡0';
-  return `₡${Math.round(num).toLocaleString('es-CR')}`;
-}
 
 export function WorkshopInventoryPage() {
   const [byStatus, setByStatus] = useState({
@@ -45,13 +38,19 @@ export function WorkshopInventoryPage() {
     rechazado: [],
   });
   const [masterParts, setMasterParts] = useState([]);
+  const [masterTotal, setMasterTotal] = useState(0);
+  const [catalogSearch, setCatalogSearch] = useState('');
+  const [searchingCatalog, setSearchingCatalog] = useState(false);
+
+  const [inventorySearch, setInventorySearch] = useState('');
   const [activeTab, setActiveTab] = useState('aprobado_produccion');
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
-  // Form Publicar Repuesto OEM (UI-27)
+  // Modal Publicar / Editar Oferta OEM
   const [oemPartId, setOemPartId] = useState('');
+  const [editingOffer, setEditingOffer] = useState(null);
   const [priceUsd, setPriceUsd] = useState('45.00');
   const [stockQty, setStockQty] = useState('4');
   const [deliveryDays, setDeliveryDays] = useState('1');
@@ -61,22 +60,21 @@ export function WorkshopInventoryPage() {
   const [evidenceUrl, setEvidenceUrl] = useState('');
   const [uploadingFile, setUploadingFile] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [publishModalOpen, setPublishModalOpen] = useState(false);
+  const [offerModalOpen, setOfferModalOpen] = useState(false);
   const [page, setPage] = useState(1);
 
-  // Agente 07 Copiloto del Taller
-  const [agent7Loading, setAgent7Loading] = useState(false);
-  const [agent7Result, setAgent7Result] = useState(null);
+  const [precheckLoading, setPrecheckLoading] = useState(false);
+  const [precheckResult, setPrecheckResult] = useState(null);
 
   const loadData = async () => {
     setLoading(true);
     setErrorMsg('');
     try {
-      const [dashRes, partsRes] = await Promise.all([
-        httpClient.get('/workshops/me/dashboard'),
-        httpClient.get('/catalog/parts', { params: { limit: 100 } }),
+      const [dash, catalogRes] = await Promise.all([
+        workshopAndAdminController.service.getWorkshopDashboard(),
+        workshopAndAdminController.searchCatalogParts('', 30),
       ]);
-      const inv = dashRes.data?.data?.inventory_by_status;
+      const inv = dash?.inventory_by_status;
       if (inv) {
         setByStatus({
           aprobado_produccion: inv.aprobado_produccion || [],
@@ -85,14 +83,13 @@ export function WorkshopInventoryPage() {
           rechazado: inv.rechazado || [],
         });
       }
-
-      const parts = Array.isArray(partsRes.data?.data?.items) ? partsRes.data.data.items : [];
-      setMasterParts(parts);
-      if (parts.length > 0 && !oemPartId) {
-        setOemPartId(String(parts[0].id));
+      setMasterParts(catalogRes.items);
+      setMasterTotal(catalogRes.total);
+      if (catalogRes.items.length > 0 && !oemPartId) {
+        setOemPartId(String(catalogRes.items[0].id));
       }
     } catch (err) {
-      const apiErr = extractApiError(err);
+      const apiErr = workshopAndAdminController.extractError(err);
       setErrorMsg(apiErr.message || 'No fue posible cargar inventario y catálogo OEM.');
     } finally {
       setLoading(false);
@@ -104,7 +101,62 @@ export function WorkshopInventoryPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const selectedMasterPart = masterParts.find((p) => String(p.id) === String(oemPartId)) || null;
+  // Búsqueda en vivo sobre los 4,208+ repuestos del catálogo maestro
+  useEffect(() => {
+    if (!offerModalOpen || editingOffer) return;
+    const handle = setTimeout(async () => {
+      setSearchingCatalog(true);
+      try {
+        const res = await workshopAndAdminController.searchCatalogParts(catalogSearch, 30);
+        setMasterParts(res.items);
+        setMasterTotal(res.total);
+        if (res.items.length > 0 && !res.items.some((p) => String(p.id) === String(oemPartId))) {
+          setOemPartId(String(res.items[0].id));
+        }
+      } catch {
+        // Mantiene lista actual ante fallos transitorios de búsqueda
+      } finally {
+        setSearchingCatalog(false);
+      }
+    }, 280);
+    return () => clearTimeout(handle);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [catalogSearch, offerModalOpen, editingOffer]);
+
+  const selectedMasterPart =
+    editingOffer?.oemPart ||
+    masterParts.find((p) => String(p.id) === String(oemPartId)) ||
+    null;
+
+  const openNewOfferModal = () => {
+    setEditingOffer(null);
+    setCatalogSearch('');
+    setPriceUsd('45.00');
+    setStockQty('4');
+    setDeliveryDays('1');
+    setWarrantyDays('60');
+    setAvailabilityType('inmediato_cr');
+    setOriginalityDeclared(false);
+    setEvidenceUrl('');
+    setPrecheckResult(null);
+    setErrorMsg('');
+    setOfferModalOpen(true);
+  };
+
+  const openEditOfferModal = (item) => {
+    setEditingOffer(item);
+    setOemPartId(String(item.oem_part_id));
+    setPriceUsd(String(item.price_usd || '0'));
+    setStockQty(String(item.stock_qty ?? 0));
+    setDeliveryDays(String(item.delivery_days ?? 1));
+    setWarrantyDays(String(item.warranty_days ?? 30));
+    setAvailabilityType(item.availability_type || 'inmediato_cr');
+    setOriginalityDeclared(true);
+    setEvidenceUrl(item.evidence_url || '');
+    setPrecheckResult(null);
+    setErrorMsg('');
+    setOfferModalOpen(true);
+  };
 
   const handleUploadEvidence = async (e) => {
     const file = e.target.files?.[0];
@@ -112,111 +164,122 @@ export function WorkshopInventoryPage() {
     setUploadingFile(true);
     setErrorMsg('');
     try {
-      const formData = new FormData();
-      formData.append('file', file);
-      const { data } = await httpClient.post('/uploads/evidence', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
-      setEvidenceUrl(data?.data?.url || '');
+      const uploaded = await workshopAndAdminController.service.uploadEvidenceFile(file);
+      setEvidenceUrl(uploaded?.url || '');
     } catch (err) {
-      const apiErr = extractApiError(err);
+      const apiErr = workshopAndAdminController.extractError(err);
       setErrorMsg(apiErr.message || 'No fue posible subir la factura o evidencia.');
     } finally {
       setUploadingFile(false);
     }
   };
 
-  const handleRunAgent7 = async () => {
+  const handleRunPrecheck = async () => {
     if (!selectedMasterPart?.oem_code) return;
-    setAgent7Loading(true);
+    setPrecheckLoading(true);
     setErrorMsg('');
     try {
-      const { data } = await httpClient.post('/ai/agents/7/execute', {
+      const res = await workshopAndAdminController.service.runWorkshopPrecheck({
         oem_code: selectedMasterPart.oem_code,
         evidence_url: evidenceUrl.trim() || undefined,
       });
-      setAgent7Result(data?.data || null);
+      setPrecheckResult(res);
     } catch (err) {
-      const apiErr = extractApiError(err);
-      setErrorMsg(apiErr.message || 'No se pudo consultar el asistente de validación técnica.');
+      const apiErr = workshopAndAdminController.extractError(err);
+      setErrorMsg(apiErr.message || 'No se pudo consultar la verificación técnica.');
     } finally {
-      setAgent7Loading(false);
+      setPrecheckLoading(false);
     }
   };
 
-  const handlePublishSubmit = async (e) => {
+  const handleOfferSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg('');
     setSuccessMsg('');
 
-    if (!originalityDeclared) {
-      setErrorMsg(
-        'Debes marcar la declaración obligatoria de originalidad OEM antes de enviar a moderación.'
-      );
+    if (!editingOffer && !originalityDeclared) {
+      setErrorMsg('Debes marcar la declaración obligatoria de originalidad OEM antes de publicar.');
       return;
     }
 
     setSubmitting(true);
     try {
-      await httpClient.post('/workshops/me/inventory', {
-        oem_part_id: Number(oemPartId),
-        price_usd: Number(priceUsd),
-        stock_qty: Number(stockQty),
-        availability_type: availabilityType,
-        delivery_days: Number(deliveryDays),
-        warranty_days: Number(warrantyDays),
-        evidence_url: evidenceUrl.trim() || undefined,
-      });
+      if (editingOffer) {
+        const updated = await workshopAndAdminController.saveWorkshopOffer(editingOffer.id, {
+          price_usd: Number(priceUsd),
+          stock_qty: Number(stockQty),
+          availability_type: availabilityType,
+          delivery_days: Number(deliveryDays),
+          warranty_days: Number(warrantyDays),
+        });
+        setSuccessMsg(
+          updated?.moderation_status === 'pendiente_aprobacion'
+            ? 'Oferta actualizada y enviada a revisión por ajuste de tarifa o subsanación.'
+            : 'Precio, inventario y plazos de tu oferta actualizados correctamente.'
+        );
+      } else {
+        await workshopAndAdminController.saveWorkshopOffer(null, {
+          oem_part_id: Number(oemPartId),
+          price_usd: Number(priceUsd),
+          stock_qty: Number(stockQty),
+          availability_type: availabilityType,
+          delivery_days: Number(deliveryDays),
+          warranty_days: Number(warrantyDays),
+          evidence_url: evidenceUrl.trim() || undefined,
+        });
+        setSuccessMsg('Repuesto enviado a verificación editorial antes de salir en el catálogo.');
+        setActiveTab('pendiente_aprobacion');
+        setPage(1);
+      }
 
-      setSuccessMsg(
-        'Repuesto enviado a cola de moderación administrativa (estado: pendiente_aprobacion).'
-      );
       setOriginalityDeclared(false);
       setEvidenceUrl('');
-      setAgent7Result(null);
-      setActiveTab('pendiente_aprobacion');
-      setPage(1);
-      setPublishModalOpen(false);
+      setPrecheckResult(null);
+      setOfferModalOpen(false);
       await loadData();
     } catch (err) {
-      const apiErr = extractApiError(err);
-      setErrorMsg(apiErr.message || 'No se pudo publicar el repuesto OEM.');
+      const apiErr = workshopAndAdminController.extractError(err);
+      setErrorMsg(apiErr.message || 'No se pudo guardar la oferta OEM.');
     } finally {
       setSubmitting(false);
     }
   };
 
   const tabList = [
-    { id: 'aprobado_produccion', label: 'Aprobados', count: byStatus.aprobado_produccion.length },
-    {
-      id: 'pendiente_aprobacion',
-      label: 'Pendientes',
-      count: byStatus.pendiente_aprobacion.length,
-    },
-    { id: 'observado', label: 'Observados', count: byStatus.observado.length },
+    { id: 'aprobado_produccion', label: 'Activos en Catálogo', count: byStatus.aprobado_produccion.length },
+    { id: 'pendiente_aprobacion', label: 'En Revisión', count: byStatus.pendiente_aprobacion.length },
+    { id: 'observado', label: 'Requieren Ajuste', count: byStatus.observado.length },
   ];
 
-  const currentItems = byStatus[activeTab] || [];
-  const { pageItems, currentPage, totalPages, totalItems } = paginateItems(currentItems, page, 4);
+  const normalizedSearch = inventorySearch.trim().toLowerCase();
+  const currentItems = (byStatus[activeTab] || []).filter((item) => {
+    if (!normalizedSearch) return true;
+    const part = item.oemPart || {};
+    return (
+      String(part.oem_code || '').toLowerCase().includes(normalizedSearch) ||
+      String(part.name || '').toLowerCase().includes(normalizedSearch) ||
+      String(part.motorcycle?.model || '').toLowerCase().includes(normalizedSearch)
+    );
+  });
+  const { pageItems, currentPage, totalPages, totalItems } = paginateItems(currentItems, page, 6);
 
   return (
     <div className="flex h-full flex-col gap-3 overflow-hidden">
-      {/* Cabecera Compacta con Botón Modal + Segmented Tabs */}
       <section className="ios-card-lg shrink-0 p-4 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="ios-pill bg-[#F3E8FF] text-[#6D28D9]">
                 <Package className="h-3.5 w-3.5" />
-                Inventario OEM y Moderación
+                Inventario OEM del Taller
               </span>
               <span className="inline-flex items-center gap-1 rounded-full bg-[#F3E8FF]/60 px-2.5 py-0.5 text-[11px] font-medium text-[#6D28D9]">
                 <ShieldCheck className="h-3 w-3" />
-                Solo artículos aprobados pasan a catálogo público
+                {masterTotal.toLocaleString('es-CR')} piezas maestras disponibles para ofertar
               </span>
             </div>
             <h1 className="mt-1.5 text-xl font-bold tracking-tight text-[#09090B]">
-              Publicación y Gobernanza de Repuestos OEM
+              Publicación, Stock y Tarifas OEM
             </h1>
           </div>
 
@@ -232,7 +295,7 @@ export function WorkshopInventoryPage() {
             </button>
             <button
               type="button"
-              onClick={() => setPublishModalOpen(true)}
+              onClick={openNewOfferModal}
               className="ios-btn-primary px-4 py-1.5 text-xs"
             >
               <Plus className="h-3.5 w-3.5" />
@@ -253,6 +316,20 @@ export function WorkshopInventoryPage() {
               label: `${tab.label} (${tab.count})`,
             }))}
           />
+
+          <div className="relative w-full sm:w-64">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#52525B]" />
+            <input
+              type="text"
+              value={inventorySearch}
+              onChange={(e) => {
+                setInventorySearch(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Filtrar mi inventario..."
+              className="ios-input py-1.5 pl-8 text-xs"
+            />
+          </div>
         </div>
 
         {errorMsg && (
@@ -270,7 +347,7 @@ export function WorkshopInventoryPage() {
         )}
       </section>
 
-      {/* Inventario Paginado Sin Scroll */}
+      {/* Grid de Inventario con Scroll Interno */}
       <section className="ios-card-lg flex flex-1 min-h-0 flex-col justify-between gap-3 overflow-hidden p-4">
         {loading ? (
           <div className="grid flex-1 min-h-0 gap-3 md:grid-cols-2">
@@ -280,16 +357,16 @@ export function WorkshopInventoryPage() {
           </div>
         ) : currentItems.length === 0 ? (
           <div className="flex flex-1 items-center justify-center rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-8 text-center text-xs text-[#52525B]">
-            No tienes ítems en estado <span className="ml-1 font-mono-tech font-bold">{activeTab}</span>.
+            No tienes publicaciones en la pestaña "{tabList.find((t) => t.id === activeTab)?.label}".
           </div>
         ) : (
-          <div className="grid flex-1 min-h-0 gap-3 md:grid-cols-2 overflow-hidden">
+          <div className="grid flex-1 min-h-0 gap-3 md:grid-cols-2 items-start content-start apple-scroll pb-6 pr-1">
             {pageItems.map((item) => {
               const part = item.oemPart || {};
               return (
                 <article
                   key={item.id}
-                  className="ios-card flex h-full flex-col justify-between p-4 overflow-hidden"
+                  className="ios-card flex flex-col justify-between gap-3 p-4 overflow-hidden"
                 >
                   <div className="flex items-start justify-between gap-2.5">
                     <div className="flex min-w-0 items-center gap-3">
@@ -307,7 +384,7 @@ export function WorkshopInventoryPage() {
                             {part.oem_code || `OEM #${item.oem_part_id}`}
                           </span>
                           <span
-                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono-tech text-[10px] font-bold ${
+                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
                               item.moderation_status === 'aprobado_produccion'
                                 ? 'bg-emerald-50 text-emerald-700'
                                 : item.moderation_status === 'observado'
@@ -321,7 +398,7 @@ export function WorkshopInventoryPage() {
                             {item.moderation_status === 'observado' && (
                               <AlertTriangle className="h-3 w-3" />
                             )}
-                            {item.moderation_status}
+                            {getFriendlyModerationStatus(item.moderation_status)}
                           </span>
                         </div>
 
@@ -335,6 +412,15 @@ export function WorkshopInventoryPage() {
                         )}
                       </div>
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={() => openEditOfferModal(item)}
+                      className="ios-btn-secondary shrink-0 px-2.5 py-1 text-[11px]"
+                    >
+                      <Pencil className="h-3 w-3 text-[#6D28D9]" />
+                      Editar
+                    </button>
                   </div>
 
                   <div className="space-y-2">
@@ -347,7 +433,9 @@ export function WorkshopInventoryPage() {
                       <div>
                         <span className="text-[10px] text-[#52525B]">Stock</span>
                         <div className="font-bold text-[#09090B]">{item.stock_qty} u.</div>
-                        <div className="truncate text-[10px] text-[#52525B]">{item.availability_type}</div>
+                        <div className="truncate text-[10px] text-[#52525B]">
+                          {getFriendlyAvailability(item.availability_type)}
+                        </div>
                       </div>
                       <div>
                         <span className="text-[10px] text-[#52525B]">Plazos</span>
@@ -358,7 +446,7 @@ export function WorkshopInventoryPage() {
 
                     {item.moderation_notes && (
                       <div className="truncate rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] text-amber-900">
-                        <strong>Nota:</strong> {item.moderation_notes}
+                        <strong>Observación:</strong> {item.moderation_notes}
                       </div>
                     )}
                   </div>
@@ -377,81 +465,105 @@ export function WorkshopInventoryPage() {
         />
       </section>
 
-      {/* Modal Apple: Publicar Nuevo Repuesto OEM */}
+      {/* Modal Apple: Publicar o Editar Oferta OEM */}
       <IosModal
-        open={publishModalOpen}
-        onClose={() => setPublishModalOpen(false)}
-        title="Publicar Nuevo Repuesto OEM"
-        subtitle="Valida código y requisitos técnicos, adjunta evidencia y certifica originalidad de fábrica"
+        open={offerModalOpen}
+        onClose={() => setOfferModalOpen(false)}
+        title={editingOffer ? 'Actualizar Tarifa y Disponibilidad' : 'Publicar Nuevo Repuesto OEM'}
+        subtitle={
+          editingOffer
+            ? `${editingOffer.oemPart?.oem_code || ''} · ${editingOffer.oemPart?.name || ''}`
+            : `Busca entre ${masterTotal.toLocaleString('es-CR')} códigos OEM de fábrica y certifica tu oferta`
+        }
         maxWidth="max-w-3xl"
       >
-        <form onSubmit={handlePublishSubmit} className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-[#52525B]">
-              Asistente Técnico para Talleres antes de enviar a revisión
-            </span>
-            <button
-              type="button"
-              onClick={handleRunAgent7}
-              disabled={agent7Loading || !selectedMasterPart}
-              className="ios-btn-secondary py-1.5 px-3 text-xs"
-            >
-              {agent7Loading ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#6D28D9]" />
-              ) : (
-                <Cpu className="h-3.5 w-3.5 text-[#6D28D9]" />
-              )}
-              Verificar código y requisitos
-            </button>
-          </div>
+        <form onSubmit={handleOfferSubmit} className="space-y-4">
+          {!editingOffer && (
+            <div className="rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-3 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[#18181B]">
+                  Buscar en Catálogo Maestro OEM ({masterTotal.toLocaleString('es-CR')} referencias)
+                </span>
+                <button
+                  type="button"
+                  onClick={handleRunPrecheck}
+                  disabled={precheckLoading || !selectedMasterPart}
+                  className="ios-btn-secondary py-1 px-3 text-xs"
+                >
+                  {precheckLoading ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#6D28D9]" />
+                  ) : (
+                    <Cpu className="h-3.5 w-3.5 text-[#6D28D9]" />
+                  )}
+                  Validar código y precio ref.
+                </button>
+              </div>
 
-          {agent7Result && (
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#52525B]" />
+                <input
+                  type="text"
+                  value={catalogSearch}
+                  onChange={(e) => setCatalogSearch(e.target.value)}
+                  placeholder="Escribe código OEM, sistema (ej. O-ring, retén, pistón) o modelo (YZ450F, CRF450R)..."
+                  className="ios-input bg-white py-1.5 pl-8 text-xs"
+                />
+                {searchingCatalog && (
+                  <Loader2 className="absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-[#6D28D9]" />
+                )}
+              </div>
+            </div>
+          )}
+
+          {precheckResult && (
             <div className="rounded-xl border border-[#6D28D9]/25 bg-[#F3E8FF]/40 p-3 text-xs space-y-1">
               <div className="flex items-center gap-1.5 font-bold text-[#6D28D9]">
                 <Sparkles className="h-3.5 w-3.5" />
-                Verificación Técnica Preliminar
+                Validación Técnica Preliminar
               </div>
-              <p className="text-[#18181B]">{agent7Result.summary}</p>
+              <p className="text-[#18181B]">{precheckResult.summary}</p>
             </div>
           )}
 
           <div className="grid gap-3 sm:grid-cols-12">
-            <div className="sm:col-span-6">
-              <label className="mb-1 block text-xs font-semibold text-[#18181B]">
-                Pieza Maestra del Catálogo OEM
-              </label>
-              <select
-                value={oemPartId}
-                onChange={(e) => setOemPartId(e.target.value)}
-                required
-                className="ios-input text-xs"
-              >
-                {masterParts.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.oem_code} · {p.name} ({p.motorcycle?.brand} {p.motorcycle?.model})
-                  </option>
-                ))}
-              </select>
-            </div>
+            {!editingOffer && (
+              <div className="sm:col-span-6">
+                <label className="mb-1 block text-xs font-semibold text-[#18181B]">
+                  Repuesto OEM Seleccionado ({masterParts.length} coincidencias)
+                </label>
+                <select
+                  value={oemPartId}
+                  onChange={(e) => setOemPartId(e.target.value)}
+                  required
+                  className="ios-input text-xs"
+                >
+                  {masterParts.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.oem_code} · {p.name} ({p.motorcycle?.brand} {p.motorcycle?.model})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
-            <div className="sm:col-span-3">
+            <div className={editingOffer ? 'sm:col-span-6' : 'sm:col-span-3'}>
               <label className="mb-1 block text-xs font-semibold text-[#18181B]">
-                Modalidad
+                Disponibilidad
               </label>
               <select
                 value={availabilityType}
                 onChange={(e) => setAvailabilityType(e.target.value)}
                 className="ios-input text-xs"
               >
-                <option value="inmediato_cr">Entrega Inmediata CR</option>
+                <option value="inmediato_cr">Stock Inmediato CR</option>
                 <option value="pedido_local">Pedido Local CR</option>
                 <option value="importacion">Importación Bajo Pedido</option>
               </select>
             </div>
 
-            <div className="sm:col-span-3">
+            <div className={editingOffer ? 'sm:col-span-6' : 'sm:col-span-3'}>
               <label className="mb-1 block text-xs font-semibold text-[#18181B]">
-                Precio USD
+                Precio USD {selectedMasterPart?.reference_usd ? `(Ref: $${Number(selectedMasterPart.reference_usd).toFixed(2)})` : ''}
               </label>
               <input
                 type="number"
@@ -464,8 +576,8 @@ export function WorkshopInventoryPage() {
               />
             </div>
 
-            <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs font-semibold text-[#18181B]">Stock</label>
+            <div className="sm:col-span-4">
+              <label className="mb-1 block text-xs font-semibold text-[#18181B]">Stock Disponible</label>
               <input
                 type="number"
                 min="0"
@@ -476,8 +588,8 @@ export function WorkshopInventoryPage() {
               />
             </div>
 
-            <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs font-semibold text-[#18181B]">Entrega (d)</label>
+            <div className="sm:col-span-4">
+              <label className="mb-1 block text-xs font-semibold text-[#18181B]">Entrega (días)</label>
               <input
                 type="number"
                 min="0"
@@ -488,8 +600,8 @@ export function WorkshopInventoryPage() {
               />
             </div>
 
-            <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs font-semibold text-[#18181B]">Garantía (d)</label>
+            <div className="sm:col-span-4">
+              <label className="mb-1 block text-xs font-semibold text-[#18181B]">Garantía (días)</label>
               <input
                 type="number"
                 min="0"
@@ -500,58 +612,66 @@ export function WorkshopInventoryPage() {
               />
             </div>
 
-            <div className="sm:col-span-6">
-              <label className="mb-1 block text-xs font-semibold text-[#18181B]">
-                Evidencia / Factura OEM
-              </label>
-              <div className="flex flex-wrap items-center gap-2">
-                <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-[#6D28D9]/45 bg-[#F5F5F7] px-3 py-2 text-xs font-semibold text-[#6D28D9] hover:bg-[#F3E8FF]/40">
-                  {uploadingFile ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Upload className="h-3.5 w-3.5" />
-                  )}
-                  {uploadingFile ? 'Subiendo...' : 'Subir Factura / Foto'}
-                  <input
-                    type="file"
-                    accept=".jpg,.jpeg,.png,.webp,.pdf"
-                    onChange={handleUploadEvidence}
-                    className="hidden"
-                  />
+            {!editingOffer && (
+              <div className="sm:col-span-12">
+                <label className="mb-1 block text-xs font-semibold text-[#18181B]">
+                  Evidencia / Factura OEM (opcional)
                 </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-[#6D28D9]/45 bg-[#F5F5F7] px-3 py-2 text-xs font-semibold text-[#6D28D9] hover:bg-[#F3E8FF]/40">
+                    {uploadingFile ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="h-3.5 w-3.5" />
+                    )}
+                    {uploadingFile ? 'Subiendo...' : 'Subir Factura / Foto'}
+                    <input
+                      type="file"
+                      accept=".jpg,.jpeg,.png,.webp,.pdf"
+                      onChange={handleUploadEvidence}
+                      className="hidden"
+                    />
+                  </label>
 
-                {evidenceUrl && (
-                  <span className="truncate font-mono-tech text-[10px] text-emerald-700">
-                    ✓ {evidenceUrl.split('/').pop()}
-                  </span>
-                )}
+                  {evidenceUrl && (
+                    <span className="truncate font-mono-tech text-[10px] text-emerald-700">
+                      ✓ {evidenceUrl.split('/').pop()}
+                    </span>
+                  )}
+                </div>
               </div>
-            </div>
+            )}
           </div>
 
-          <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] p-3 text-xs text-[#18181B]">
-            <input
-              type="checkbox"
-              checked={originalityDeclared}
-              onChange={(e) => setOriginalityDeclared(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-[#E5E7EB] text-[#6D28D9]"
-            />
-            <span>
-              <strong>Declaración obligatoria de originalidad:</strong> Certifico que el repuesto es 100% original OEM de fábrica.
-            </span>
-          </label>
+          {!editingOffer && (
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] p-3 text-xs text-[#18181B]">
+              <input
+                type="checkbox"
+                checked={originalityDeclared}
+                onChange={(e) => setOriginalityDeclared(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-[#E5E7EB] text-[#6D28D9]"
+              />
+              <span>
+                <strong>Declaración obligatoria de originalidad:</strong> Certifico que el repuesto ofertado es 100% original OEM de fábrica.
+              </span>
+            </label>
+          )}
 
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
-              onClick={() => setPublishModalOpen(false)}
+              onClick={() => setOfferModalOpen(false)}
               className="ios-btn-secondary py-2 px-4 text-xs"
             >
               Cancelar
             </button>
             <button type="submit" disabled={submitting} className="ios-btn-primary py-2 px-5 text-xs">
-              <Plus className="h-4 w-4" />
-              {submitting ? 'Enviando...' : 'Publicar Repuesto OEM a Moderación'}
+              {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+              {submitting
+                ? 'Guardando...'
+                : editingOffer
+                  ? 'Guardar Cambios de Oferta'
+                  : 'Publicar Repuesto OEM'}
             </button>
           </div>
         </form>

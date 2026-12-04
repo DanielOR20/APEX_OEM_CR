@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   capturePaypalOrder,
+  chargeCard,
   createPaypalOrder,
   listAvailableMethods,
   listMyTransactions,
@@ -29,6 +30,12 @@ router.post(
   paymentLimiter,
   authorizeRoles(USER_ROLES.COMPRADOR, USER_ROLES.ADMIN),
   processPayment
+);
+router.post(
+  '/card/charge',
+  paymentLimiter,
+  authorizeRoles(USER_ROLES.COMPRADOR, USER_ROLES.ADMIN),
+  chargeCard
 );
 router.post(
   '/paypal/create-order',

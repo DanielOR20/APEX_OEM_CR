@@ -9,102 +9,72 @@ import {
   Trash2,
   AlertCircle,
   Filter,
+  CreditCard,
+  Activity,
+  Award,
+  AlertTriangle,
 } from 'lucide-react';
-import { httpClient, extractApiError } from '../../api/httpClient';
+import {
+  workshopAndAdminController,
+  formatUsd,
+  formatCrc,
+  formatDateTime,
+  getFriendlyPaymentMethod,
+  getFriendlyVoucherStatus,
+} from '../../controllers/workshopAndAdminController';
 import {
   IosPagination,
   IosSegmentedTabs,
   paginateItems,
 } from '../../components/ui/IosUiControls';
 
-function formatDate(iso) {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return String(iso);
-  return d.toLocaleString('es-CR', {
-    year: 'numeric',
-    month: 'short',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
 export function AuditorDashboardPage() {
-  const [activeTab, setActiveTab] = useState('audit'); // 'audit' | 'ai' | 'privacy' | 'bccr'
-  const [overview, setOverview] = useState(null);
+  const [activeTab, setActiveTab] = useState('audit');
   const [auditLogs, setAuditLogs] = useState([]);
   const [auditTotal, setAuditTotal] = useState(0);
-  const [aiLogs, setAiLogs] = useState([]);
+  const [integrity, setIntegrity] = useState(null);
   const [deletions, setDeletions] = useState([]);
   const [bccrCurrent, setBccrCurrent] = useState(null);
   const [bccrHistory, setBccrHistory] = useState([]);
 
-  // Filtros bitácora inmutable
   const [filterRole, setFilterRole] = useState('');
   const [filterAction, setFilterAction] = useState('');
 
   const [loading, setLoading] = useState(true);
   const [exportingCsv, setExportingCsv] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
   const [auditPage, setAuditPage] = useState(1);
-  const [aiPage, setAiPage] = useState(1);
+  const [paymentsPage, setPaymentsPage] = useState(1);
+  const [telemetryPage, setTelemetryPage] = useState(1);
+  const [loyaltyPage, setLoyaltyPage] = useState(1);
+  const [consultasPage, setConsultasPage] = useState(1);
   const [privacyPage, setPrivacyPage] = useState(1);
   const [bccrPage, setBccrPage] = useState(1);
 
   const loadAll = async (roleParam = filterRole, actionParam = filterAction) => {
     setLoading(true);
     setErrorMsg('');
-
-    const auditParams = { limit: 60, page: 1 };
-    if (roleParam) auditParams.actor_role = roleParam;
-    if (actionParam.trim()) auditParams.action = actionParam.trim();
-
-    const [ovRes, auditRes, aiRes, delRes, bccrHistRes, bccrCurrRes, intLogsRes] =
-      await Promise.allSettled([
-        httpClient.get('/admin/overview'),
-        httpClient.get('/audit/logs', { params: auditParams }),
-        httpClient.get('/ai/logs', { params: { limit: 60 } }),
-        httpClient.get('/privacy/deletion-requests'),
-        httpClient.get('/integrations/bccr/history'),
-        httpClient.get('/integrations/bccr/current'),
-        httpClient.get('/integrations/logs', { params: { limit: 40 } }),
-      ]);
-
-    if (ovRes.status === 'fulfilled') {
-      setOverview(ovRes.value.data?.data || null);
+    try {
+      const result = await workshopAndAdminController.loadAuditorWorkspace({
+        actor_role: roleParam,
+        action: actionParam,
+      });
+      setAuditLogs(result.auditLogs);
+      setAuditTotal(result.auditTotal);
+      setIntegrity(result.integrity);
+      setDeletions(result.deletions);
+      setBccrCurrent(result.bccrCurrent);
+      setBccrHistory(result.bccrHistory);
+      if (result.auditError) {
+        setErrorMsg(result.auditError);
+      }
+    } catch (err) {
+      const apiErr = workshopAndAdminController.extractError(err);
+      setErrorMsg(apiErr.message || 'No fue posible consultar el tablero de auditoría.');
+    } finally {
+      setLoading(false);
     }
-
-    if (auditRes.status === 'fulfilled') {
-      const payload = auditRes.value.data?.data || {};
-      setAuditLogs(Array.isArray(payload.items) ? payload.items : []);
-      setAuditTotal(Number(payload.total || 0));
-    } else {
-      const apiErr = extractApiError(auditRes.reason);
-      setErrorMsg(apiErr.message || 'No fue posible consultar la bitácora de auditoría.');
-    }
-
-    if (aiRes.status === 'fulfilled') {
-      setAiLogs(Array.isArray(aiRes.value.data?.data) ? aiRes.value.data.data : []);
-    }
-
-    if (delRes.status === 'fulfilled') {
-      setDeletions(Array.isArray(delRes.value.data?.data) ? delRes.value.data.data : []);
-    }
-
-    if (bccrCurrRes.status === 'fulfilled') {
-      setBccrCurrent(bccrCurrRes.value.data?.data || null);
-    }
-
-    // Usa /integrations/bccr/history si existe, y respalda con /integrations/logs
-    if (bccrHistRes.status === 'fulfilled' && Array.isArray(bccrHistRes.value.data?.data)) {
-      setBccrHistory(bccrHistRes.value.data.data);
-    } else if (intLogsRes.status === 'fulfilled') {
-      const logs = Array.isArray(intLogsRes.value.data?.data) ? intLogsRes.value.data.data : [];
-      setBccrHistory(logs);
-    }
-
-    setLoading(false);
   };
 
   useEffect(() => {
@@ -126,12 +96,8 @@ export function AuditorDashboardPage() {
       if (filterRole) params.actor_role = filterRole;
       if (filterAction.trim()) params.action = filterAction.trim();
 
-      const response = await httpClient.get('/audit/export/csv', {
-        params,
-        responseType: 'blob',
-      });
-
-      const blob = new Blob([response.data], { type: 'text/csv;charset=utf-8;' });
+      const blobData = await workshopAndAdminController.service.exportAuditCsvBlob(params);
+      const blob = new Blob([blobData], { type: 'text/csv;charset=utf-8;' });
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
@@ -144,21 +110,36 @@ export function AuditorDashboardPage() {
       link.remove();
       window.URL.revokeObjectURL(url);
     } catch (err) {
-      const apiErr = extractApiError(err);
+      const apiErr = workshopAndAdminController.extractError(err);
       setErrorMsg(apiErr.message || 'No fue posible descargar el archivo CSV oficial.');
     } finally {
       setExportingCsv(false);
     }
   };
 
-  const pagedAudit = paginateItems(auditLogs, auditPage, 4);
-  const pagedAi = paginateItems(aiLogs, aiPage, 4);
-  const pagedPrivacy = paginateItems(deletions, privacyPage, 4);
-  const pagedBccr = paginateItems(bccrHistory, bccrPage, 4);
+  const paymentTransactions = Array.isArray(integrity?.payment_transactions)
+    ? integrity.payment_transactions
+    : [];
+  const telemetryAnomalies = Array.isArray(integrity?.telemetry_anomalies)
+    ? integrity.telemetry_anomalies
+    : [];
+  const loyaltyRedemptions = Array.isArray(integrity?.loyalty_redemptions)
+    ? integrity.loyalty_redemptions
+    : [];
+  const sanitizedLogs = Array.isArray(integrity?.sanitized_ai_logs)
+    ? integrity.sanitized_ai_logs
+    : [];
+
+  const pagedAudit = paginateItems(auditLogs, auditPage, 6);
+  const pagedPayments = paginateItems(paymentTransactions, paymentsPage, 6);
+  const pagedTelemetry = paginateItems(telemetryAnomalies, telemetryPage, 6);
+  const pagedLoyalty = paginateItems(loyaltyRedemptions, loyaltyPage, 6);
+  const pagedConsultas = paginateItems(sanitizedLogs, consultasPage, 6);
+  const pagedPrivacy = paginateItems(deletions, privacyPage, 6);
+  const pagedBccr = paginateItems(bccrHistory, bccrPage, 6);
 
   return (
     <div className="flex h-full flex-col gap-3 overflow-hidden">
-      {/* Cabecera Auditor Solo Lectura */}
       <section className="ios-card-lg shrink-0 p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -167,7 +148,7 @@ export function AuditorDashboardPage() {
               Portal del Auditor · Solo Lectura
             </div>
             <h1 className="mt-1.5 text-xl font-bold tracking-tight text-[#09090B]">
-              Auditoría Inmutable, Ley N.° 8968 y Trazabilidad IA
+              Integridad Transaccional, Telemetría, Lealtad y Bitácora
             </h1>
           </div>
 
@@ -201,8 +182,7 @@ export function AuditorDashboardPage() {
           </div>
         )}
 
-        {/* KPIs Globales Compactos */}
-        <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-5">
           <div className="ios-card p-3">
             <span className="text-[11px] font-semibold text-[#52525B]">Bitácora Inmutable</span>
             <div className="font-mono-tech text-xl font-bold text-[#09090B]">
@@ -211,16 +191,23 @@ export function AuditorDashboardPage() {
           </div>
 
           <div className="ios-card p-3">
-            <span className="text-[11px] font-semibold text-[#52525B]">Ejecuciones IA</span>
+            <span className="text-[11px] font-semibold text-[#52525B]">Transacciones de Pago</span>
             <div className="font-mono-tech text-xl font-bold text-[#09090B]">
-              {loading ? '—' : overview?.ai_executions_total ?? aiLogs.length}
+              {loading ? '—' : paymentTransactions.length}
             </div>
           </div>
 
           <div className="ios-card p-3">
-            <span className="text-[11px] font-semibold text-[#52525B]">Solicitudes ARCO 8968</span>
-            <div className="font-mono-tech text-xl font-bold text-[#09090B]">
-              {loading ? '—' : deletions.length}
+            <span className="text-[11px] font-semibold text-[#52525B]">Anomalías Horómetro</span>
+            <div className="font-mono-tech text-xl font-bold text-amber-700">
+              {loading ? '—' : integrity?.summary?.telemetry_flagged_count ?? telemetryAnomalies.length}
+            </div>
+          </div>
+
+          <div className="ios-card p-3">
+            <span className="text-[11px] font-semibold text-[#52525B]">Canjes Lealtad 4=1</span>
+            <div className="font-mono-tech text-xl font-bold text-[#6D28D9]">
+              {loading ? '—' : loyaltyRedemptions.length}
             </div>
           </div>
 
@@ -232,14 +219,16 @@ export function AuditorDashboardPage() {
           </div>
         </div>
 
-        {/* Pestañas de Auditoría */}
-        <div>
+        <div className="overflow-x-auto pb-0.5">
           <IosSegmentedTabs
             value={activeTab}
             onChange={setActiveTab}
             tabs={[
               { id: 'audit', label: `Bitácora (${auditTotal})`, icon: ShieldCheck },
-              { id: 'ai', label: `Auditoría IA (${aiLogs.length})`, icon: Cpu },
+              { id: 'payments', label: `Pagos (${paymentTransactions.length})`, icon: CreditCard },
+              { id: 'telemetry', label: `Horómetro (${telemetryAnomalies.length})`, icon: Activity },
+              { id: 'loyalty', label: `Lealtad (${loyaltyRedemptions.length})`, icon: Award },
+              { id: 'consultas', label: `Consultas (${sanitizedLogs.length})`, icon: Cpu },
               { id: 'privacy', label: `Ley 8968 (${deletions.length})`, icon: Trash2 },
               { id: 'bccr', label: `BCCR (${bccrHistory.length})`, icon: TrendingUp },
             ]}
@@ -247,7 +236,6 @@ export function AuditorDashboardPage() {
         </div>
       </section>
 
-      {/* TAB 1: BITÁCORA INMUTABLE */}
       {activeTab === 'audit' && (
         <section className="ios-card-lg flex flex-1 min-h-0 flex-col justify-between gap-2.5 overflow-hidden p-4">
           <form onSubmit={handleFilterSubmit} className="flex shrink-0 flex-wrap items-center gap-2">
@@ -255,21 +243,21 @@ export function AuditorDashboardPage() {
               value={filterRole}
               onChange={(e) => setFilterRole(e.target.value)}
               aria-label="Filtrar por rol actor"
-              className="ios-input w-40 py-1.5 text-xs"
+              className="ios-input w-44 py-1.5 text-xs"
             >
               <option value="">Todos los roles</option>
-              <option value="comprador">comprador</option>
-              <option value="colaborador">colaborador</option>
-              <option value="admin">admin</option>
-              <option value="auditor">auditor</option>
-              <option value="system">system</option>
+              <option value="comprador">Comprador</option>
+              <option value="colaborador">Taller Colaborador</option>
+              <option value="admin">Administrador</option>
+              <option value="auditor">Auditor</option>
+              <option value="system">Sistema</option>
             </select>
 
             <input
               type="text"
               value={filterAction}
               onChange={(e) => setFilterAction(e.target.value)}
-              placeholder="Acción (ej. ORDER_CREATED, ADMIN_WORKSHOP, LOGIN)..."
+              placeholder="Filtrar por acción (ej. ORDER_CREATED, ADMIN_WORKSHOP, LOGIN)..."
               className="ios-input flex-1 min-w-[180px] py-1.5 font-mono-tech text-xs"
             />
 
@@ -279,7 +267,7 @@ export function AuditorDashboardPage() {
             </button>
           </form>
 
-          <div className="flex-1 min-h-0 space-y-2 overflow-hidden">
+          <div className="flex-1 min-h-0 space-y-2 apple-scroll pb-6 pr-1">
             {pagedAudit.pageItems.map((log) => (
               <div
                 key={log.id}
@@ -288,15 +276,15 @@ export function AuditorDashboardPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono-tech font-bold text-[#6D28D9]">{log.action}</span>
-                    <span className="rounded-full bg-white px-2 py-0.5 font-mono-tech text-[10px] font-semibold text-[#18181B]">
-                      {log.actor_role || 'system'}
+                    <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-[#18181B]">
+                      {log.actor_role || 'sistema'}
                     </span>
                     <span className="font-mono-tech text-[11px] text-[#52525B]">
                       {log.entity_type} #{log.entity_id || '—'}
                     </span>
                   </div>
                   <span className="font-mono-tech text-[10px] text-[#52525B]">
-                    {formatDate(log.created_at)}
+                    {formatDateTime(log.created_at)}
                   </span>
                 </div>
                 {log.details && (
@@ -318,43 +306,206 @@ export function AuditorDashboardPage() {
         </section>
       )}
 
-      {/* TAB 2: AUDITORÍA IA */}
-      {activeTab === 'ai' && (
+      {activeTab === 'payments' && (
         <section className="ios-card-lg flex flex-1 min-h-0 flex-col justify-between gap-2.5 overflow-hidden p-4">
-          <div className="flex-1 min-h-0 space-y-2 overflow-hidden">
-            {pagedAi.pageItems.map((log) => (
-              <div
-                key={log.id}
-                className="rounded-xl border border-[#E5E7EB] bg-[#F5F5F7]/75 p-3 text-xs space-y-1"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2 font-mono-tech">
-                  <span className="font-bold text-[#6D28D9]">
-                    {String(log.agent_name || 'Módulo').replace(/^Agente\s*\d+\s*[-·:]?\s*/i, '')}
-                  </span>
-                  <span className="text-[10px] text-[#52525B]">
-                    rol: {log.user_role} · {log.status} · {log.latency_ms}ms ·{' '}
-                    {formatDate(log.created_at)}
-                  </span>
+          {paymentTransactions.length === 0 ? (
+            <div className="flex flex-1 items-center justify-center text-xs text-[#52525B]">
+              No hay transacciones de pago registradas todavía.
+            </div>
+          ) : (
+            <div className="flex-1 min-h-0 space-y-2 apple-scroll pb-6 pr-1">
+              {pagedPayments.pageItems.map((tx) => (
+                <div
+                  key={tx.id}
+                  className="flex flex-col justify-between gap-2 rounded-xl border border-[#E5E7EB] bg-[#F5F5F7]/75 p-3 text-xs sm:flex-row sm:items-center"
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono-tech font-bold text-[#6D28D9]">
+                        {tx.order?.order_code || `Orden #${tx.order_id}`}
+                      </span>
+                      <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-[#09090B]">
+                        {getFriendlyPaymentMethod(tx.method)}
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          tx.status === 'paid'
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : tx.status === 'authorized'
+                              ? 'bg-amber-50 text-amber-800'
+                              : 'bg-red-50 text-red-700'
+                        }`}
+                      >
+                        {tx.status}
+                      </span>
+                    </div>
+                    <p className="truncate text-[11px] text-[#52525B]">
+                      Cliente: {tx.user?.full_name || '—'} · Ref.: {tx.provider_reference || '—'} ·
+                      Tasa BCCR: ₡{Number(tx.exchange_rate_bccr || 0).toFixed(2)}
+                    </p>
+                  </div>
+
+                  <div className="shrink-0 text-right font-mono-tech">
+                    <div className="font-bold text-[#09090B]">{formatUsd(tx.amount_usd)}</div>
+                    <div className="text-[11px] text-[#6D28D9]">{formatCrc(tx.amount_crc)}</div>
+                  </div>
                 </div>
-                <p className="line-clamp-1 text-[#18181B]">{log.output_summary}</p>
-                <p className="truncate font-mono-tech text-[10px] text-[#52525B]">
-                  Input sanitizado: {log.sanitized_input}
-                </p>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
 
           <IosPagination
-            currentPage={pagedAi.currentPage}
-            totalPages={pagedAi.totalPages}
-            totalItems={pagedAi.totalItems}
-            itemLabel="ejecuciones IA"
-            onPageChange={setAiPage}
+            currentPage={pagedPayments.currentPage}
+            totalPages={pagedPayments.totalPages}
+            totalItems={pagedPayments.totalItems}
+            itemLabel="transacciones"
+            onPageChange={setPaymentsPage}
           />
         </section>
       )}
 
-      {/* TAB 3: LEY 8968 */}
+      {activeTab === 'telemetry' && (
+        <section className="ios-card-lg flex flex-1 min-h-0 flex-col justify-between gap-2.5 overflow-hidden p-4">
+          {telemetryAnomalies.length === 0 ? (
+            <div className="flex flex-1 items-center justify-center rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] text-xs text-[#52525B]">
+              Sin lecturas marcadas como anomalía de horómetro actualmente.
+            </div>
+          ) : (
+            <div className="flex-1 min-h-0 space-y-2 apple-scroll pb-6 pr-1">
+              {pagedTelemetry.pageItems.map((reading) => (
+                <div
+                  key={reading.id}
+                  className="rounded-xl border border-amber-200 bg-amber-50/45 p-3 text-xs space-y-1"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
+                      <span className="font-bold text-[#09090B]">
+                        {reading.motorcycle
+                          ? `${reading.motorcycle.brand} ${reading.motorcycle.model} (${reading.motorcycle.year})`
+                          : `Motocicleta #${reading.motorcycle_id}`}
+                      </span>
+                      <span className="rounded-full bg-amber-100 px-2 py-0.5 font-mono-tech text-[10px] font-bold text-amber-900">
+                        {reading.hours_recorded} h registradas
+                      </span>
+                    </div>
+                    <span className="font-mono-tech text-[10px] text-[#52525B]">
+                      {formatDateTime(reading.recorded_at)}
+                    </span>
+                  </div>
+                  <p className="text-[#18181B]">
+                    Motivo: {reading.anomaly_reason || 'Lectura atípica detectada automáticamente'}
+                  </p>
+                  <p className="text-[11px] text-[#52525B]">
+                    Piloto: {reading.user?.full_name || `Usuario #${reading.user_id}`} · Método:{' '}
+                    {reading.capture_method}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <IosPagination
+            currentPage={pagedTelemetry.currentPage}
+            totalPages={pagedTelemetry.totalPages}
+            totalItems={pagedTelemetry.totalItems}
+            itemLabel="alertas de horómetro"
+            onPageChange={setTelemetryPage}
+          />
+        </section>
+      )}
+
+      {activeTab === 'loyalty' && (
+        <section className="ios-card-lg flex flex-1 min-h-0 flex-col justify-between gap-2.5 overflow-hidden p-4">
+          {loyaltyRedemptions.length === 0 ? (
+            <div className="flex flex-1 items-center justify-center text-xs text-[#52525B]">
+              No hay registros de mantenimientos o canjes de lealtad 4=1 todavía.
+            </div>
+          ) : (
+            <div className="flex-1 min-h-0 space-y-2 apple-scroll pb-6 pr-1">
+              {pagedLoyalty.pageItems.map((log) => (
+                <div
+                  key={log.id}
+                  className="flex flex-col justify-between gap-2 rounded-xl border border-[#E5E7EB] bg-[#F5F5F7]/75 p-3 text-xs sm:flex-row sm:items-center"
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono-tech font-bold text-[#6D28D9]">
+                        {log.voucher_code || `Servicio #${log.id}`}
+                      </span>
+                      <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-[#09090B]">
+                        {log.voucher_status
+                          ? getFriendlyVoucherStatus(log.voucher_status)
+                          : log.service_type}
+                      </span>
+                    </div>
+                    <p className="truncate text-[11px] text-[#52525B]">
+                      Cliente: {log.user?.full_name || '—'} · Taller:{' '}
+                      {log.workshop?.business_name || 'No asignado'}
+                    </p>
+                  </div>
+
+                  <div className="shrink-0 text-right font-mono-tech">
+                    <div className="font-bold text-[#09090B]">
+                      {log.settlement_amount_crc ? formatCrc(log.settlement_amount_crc) : '—'}
+                    </div>
+                    <div className="text-[10px] text-[#52525B]">
+                      {formatDateTime(log.service_date)}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <IosPagination
+            currentPage={pagedLoyalty.currentPage}
+            totalPages={pagedLoyalty.totalPages}
+            totalItems={pagedLoyalty.totalItems}
+            itemLabel="registros de lealtad"
+            onPageChange={setLoyaltyPage}
+          />
+        </section>
+      )}
+
+      {activeTab === 'consultas' && (
+        <section className="ios-card-lg flex flex-1 min-h-0 flex-col justify-between gap-2.5 overflow-hidden p-4">
+          {sanitizedLogs.length === 0 ? (
+            <div className="flex flex-1 items-center justify-center text-xs text-[#52525B]">
+              Sin registros de consultas automatizadas todavía.
+            </div>
+          ) : (
+            <div className="flex-1 min-h-0 space-y-2 apple-scroll pb-6 pr-1">
+              {pagedConsultas.pageItems.map((log) => (
+                <div
+                  key={log.id}
+                  className="rounded-xl border border-[#E5E7EB] bg-[#F5F5F7]/75 p-3 text-xs space-y-1"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 font-mono-tech">
+                    <span className="font-bold text-[#6D28D9]">
+                      {String(log.agent_name || 'Asistente').replace(/^Agente\s*\d+\s*[-·:]?\s*/i, '')}
+                    </span>
+                    <span className="text-[10px] text-[#52525B]">
+                      rol: {log.user_role} · {log.status} · {log.latency_ms}ms ·{' '}
+                      {formatDateTime(log.created_at)}
+                    </span>
+                  </div>
+                  <p className="line-clamp-2 text-[#18181B]">{log.output_summary}</p>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <IosPagination
+            currentPage={pagedConsultas.currentPage}
+            totalPages={pagedConsultas.totalPages}
+            totalItems={pagedConsultas.totalItems}
+            itemLabel="consultas"
+            onPageChange={setConsultasPage}
+          />
+        </section>
+      )}
+
       {activeTab === 'privacy' && (
         <section className="ios-card-lg flex flex-1 min-h-0 flex-col justify-between gap-2.5 overflow-hidden p-4">
           {deletions.length === 0 ? (
@@ -362,7 +513,7 @@ export function AuditorDashboardPage() {
               Sin solicitudes de cancelación o baja registradas.
             </div>
           ) : (
-            <div className="flex-1 min-h-0 space-y-2 overflow-hidden">
+            <div className="flex-1 min-h-0 space-y-2 apple-scroll pb-6 pr-1">
               {pagedPrivacy.pageItems.map((req) => (
                 <div
                   key={req.id}
@@ -372,7 +523,7 @@ export function AuditorDashboardPage() {
                     <span className="font-mono-tech font-bold text-[#09090B]">
                       Solicitud #{req.id} · Usuario #{req.user_id}
                     </span>
-                    <span className="rounded-full bg-[#F3E8FF] px-2.5 py-0.5 font-mono-tech text-[10px] font-bold text-[#6D28D9]">
+                    <span className="rounded-full bg-[#F3E8FF] px-2.5 py-0.5 text-[10px] font-bold text-[#6D28D9]">
                       {req.status}
                     </span>
                   </div>
@@ -392,7 +543,6 @@ export function AuditorDashboardPage() {
         </section>
       )}
 
-      {/* TAB 4: BCCR E INTEGRACIONES */}
       {activeTab === 'bccr' && (
         <section className="ios-card-lg flex flex-1 min-h-0 flex-col justify-between gap-2.5 overflow-hidden p-4">
           {bccrCurrent && (
@@ -403,7 +553,7 @@ export function AuditorDashboardPage() {
             </div>
           )}
 
-          <div className="flex-1 min-h-0 space-y-2 overflow-hidden">
+          <div className="flex-1 min-h-0 space-y-2 apple-scroll pb-6 pr-1">
             {pagedBccr.pageItems.map((item, idx) => (
               <div
                 key={item.id || idx}
@@ -414,7 +564,7 @@ export function AuditorDashboardPage() {
                     {item.action || item.source || 'BCCR'}
                   </span>
                   <span className="text-[11px] text-[#52525B]">
-                    {formatDate(item.created_at || item.effective_date)}
+                    {formatDateTime(item.created_at || item.effective_date)}
                   </span>
                 </div>
                 <div className="truncate text-[11px] text-[#18181B]">

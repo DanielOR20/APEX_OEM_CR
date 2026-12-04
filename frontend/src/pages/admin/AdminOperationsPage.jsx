@@ -11,7 +11,15 @@ import {
   Handshake,
   Ticket,
 } from 'lucide-react';
-import { httpClient, extractApiError } from '../../api/httpClient';
+import {
+  workshopAndAdminController,
+  CARRIER_OPTIONS,
+  formatCrc,
+  formatUsd,
+  getFriendlyOrderStatus,
+  getFriendlyAgreementStatus,
+  getFriendlyVoucherStatus,
+} from '../../controllers/workshopAndAdminController';
 import {
   IosPagination,
   IosSegmentedTabs,
@@ -19,10 +27,10 @@ import {
 } from '../../components/ui/IosUiControls';
 
 const MILESTONE_OPTIONS = [
-  { value: 'despacho_origen', label: 'Despacho en Origen' },
-  { value: 'transito_aereo', label: 'Tránsito Aéreo' },
-  { value: 'aduana_cr', label: 'Aduana CR' },
-  { value: 'ruta_local', label: 'Ruta Local CR' },
+  { value: 'despacho_origen', label: 'En Preparación / Listo para Envío' },
+  { value: 'transito_aereo', label: 'Tránsito Internacional' },
+  { value: 'aduana_cr', label: 'Revisión Aduanal CR' },
+  { value: 'ruta_local', label: 'Despachada en Ruta' },
   { value: 'entregada', label: 'Entregada' },
 ];
 
@@ -33,14 +41,8 @@ const CLAIM_RESOLUTION_STATUSES = [
   { value: 'cerrado', label: 'Cerrado' },
 ];
 
-function formatCrc(amount) {
-  const num = Number(amount);
-  if (!Number.isFinite(num)) return '₡0';
-  return `₡${Math.round(num).toLocaleString('es-CR')}`;
-}
-
 export function AdminOperationsPage() {
-  const [activeTab, setActiveTab] = useState('orders');
+  const [activeTab, setActiveTab] = useState('agreements');
   const [orders, setOrders] = useState([]);
   const [claims, setClaims] = useState([]);
   const [selectedOrderId, setSelectedOrderId] = useState(null);
@@ -48,18 +50,17 @@ export function AdminOperationsPage() {
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
-  // Form hito logístico admin
   const [milestone, setMilestone] = useState('aduana_cr');
+  const [carrierName, setCarrierName] = useState(CARRIER_OPTIONS[0]);
+  const [trackingNumber, setTrackingNumber] = useState('');
   const [locationText, setLocationText] = useState('Aduana Santamaría, Alajuela');
   const [descriptionText, setDescriptionText] = useState('');
   const [submittingMilestone, setSubmittingMilestone] = useState(false);
 
-  // Estado resolución reclamos { [claimId]: { status, notes, saving } }
   const [claimForms, setClaimForms] = useState({});
   const [ordersPage, setOrdersPage] = useState(1);
   const [claimsPage, setClaimsPage] = useState(1);
 
-  // Estado Convenios y Liquidaciones Admin
   const [agreementsData, setAgreementsData] = useState({ workshops: [], vouchers: [], summary: {} });
   const [agreementsPage, setAgreementsPage] = useState(1);
   const [vouchersPage, setVouchersPage] = useState(1);
@@ -71,33 +72,32 @@ export function AdminOperationsPage() {
     setErrorMsg('');
     try {
       const [ordersRes, claimsRes, agreementsRes] = await Promise.allSettled([
-        httpClient.get('/admin/orders'),
-        httpClient.get('/admin/claims'),
-        httpClient.get('/admin/agreements'),
+        workshopAndAdminController.service.listAllOrders(),
+        workshopAndAdminController.service.listAllClaims(),
+        workshopAndAdminController.service.listAgreementsAndSettlements(),
       ]);
-      const orderList =
-        ordersRes.status === 'fulfilled' && Array.isArray(ordersRes.value.data?.data)
-          ? ordersRes.value.data.data
-          : [];
-      const claimList =
-        claimsRes.status === 'fulfilled' && Array.isArray(claimsRes.value.data?.data)
-          ? claimsRes.value.data.data
-          : [];
+      const orderList = ordersRes.status === 'fulfilled' ? ordersRes.value : [];
+      const claimList = claimsRes.status === 'fulfilled' ? claimsRes.value : [];
       setOrders(orderList);
       setClaims(claimList);
-      if (agreementsRes.status === 'fulfilled' && agreementsRes.value.data?.data) {
-        setAgreementsData(agreementsRes.value.data.data);
+      if (agreementsRes.status === 'fulfilled' && agreementsRes.value) {
+        setAgreementsData(agreementsRes.value);
       }
       if (!selectedOrderId && orderList.length > 0) {
         setSelectedOrderId(orderList[0].id);
       }
     } catch (err) {
-      const apiErr = extractApiError(err);
-      setErrorMsg(apiErr.message || 'No fue posible cargar órdenes, reclamos y convenios.');
+      const apiErr = workshopAndAdminController.extractError(err);
+      setErrorMsg(apiErr.message || 'No fue posible cargar operaciones y convenios.');
     } finally {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    loadData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleUpdateWorkshopAgreement = async (ws, nextStatus) => {
     const form = agreementForms[ws.id] || {
@@ -108,17 +108,21 @@ export function AdminOperationsPage() {
     setErrorMsg('');
     setSuccessMsg('');
     try {
-      await httpClient.patch(`/admin/workshops/${ws.id}/agreement`, {
+      await workshopAndAdminController.service.updateWorkshopAgreement(ws.id, {
         agreement_status: nextStatus || ws.agreement_status,
         agreement_code: form.agreement_code,
         commission_rate: Number(form.commission_rate),
         loyalty_reimbursement_crc: Number(form.loyalty_reimbursement_crc),
         participates_in_loyalty: true,
       });
-      setSuccessMsg(`Convenio de "${ws.business_name}" actualizado a "${nextStatus || ws.agreement_status}".`);
+      setSuccessMsg(
+        `Convenio de "${ws.business_name}" actualizado a ${getFriendlyAgreementStatus(
+          nextStatus || ws.agreement_status
+        )}.`
+      );
       await loadData();
     } catch (err) {
-      const apiErr = extractApiError(err);
+      const apiErr = workshopAndAdminController.extractError(err);
       setErrorMsg(apiErr.message || 'No se pudo actualizar el convenio del taller.');
     }
   };
@@ -128,23 +132,18 @@ export function AdminOperationsPage() {
     setErrorMsg('');
     setSuccessMsg('');
     try {
-      await httpClient.patch(`/admin/loyalty/vouchers/${voucher.id}/settle`, {
+      await workshopAndAdminController.service.settleLoyaltyVoucher(voucher.id, {
         settlement_amount_crc: Number(voucher.settlement_amount_crc || 25000),
       });
-      setSuccessMsg(`Cupón ${voucher.voucher_code} liquidado y reembolsado al taller.`);
+      setSuccessMsg(`Cupón ${voucher.voucher_code} marcado como reembolsado al taller.`);
       await loadData();
     } catch (err) {
-      const apiErr = extractApiError(err);
+      const apiErr = workshopAndAdminController.extractError(err);
       setErrorMsg(apiErr.message || 'No se pudo liquidar el cupón.');
     } finally {
       setSettlingVoucherId(null);
     }
   };
-
-  useEffect(() => {
-    loadData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const handleAddMilestone = async (e) => {
     e.preventDefault();
@@ -153,17 +152,22 @@ export function AdminOperationsPage() {
     setSuccessMsg('');
     setSubmittingMilestone(true);
     try {
-      await httpClient.post(`/orders/${selectedOrderId}/tracking`, {
+      await workshopAndAdminController.dispatchWorkshopOrder(selectedOrderId, {
         milestone,
-        location: locationText.trim(),
-        description: descriptionText.trim(),
+        location: locationText,
+        carrier_name: carrierName,
+        tracking_number: trackingNumber,
+        description: descriptionText,
       });
-      setSuccessMsg(`Hito "${milestone}" agregado a la orden #${selectedOrderId}.`);
+      setSuccessMsg(
+        `Orden #${selectedOrderId} actualizada a "${getFriendlyOrderStatus(milestone)}".`
+      );
       setDescriptionText('');
+      setTrackingNumber('');
       await loadData();
     } catch (err) {
-      const apiErr = extractApiError(err);
-      setErrorMsg(apiErr.message || 'No se pudo actualizar el hito logístico.');
+      const apiErr = workshopAndAdminController.extractError(err);
+      setErrorMsg(apiErr.message || 'No se pudo registrar la actualización.');
     } finally {
       setSubmittingMilestone(false);
     }
@@ -187,14 +191,14 @@ export function AdminOperationsPage() {
     }));
 
     try {
-      await httpClient.patch(`/admin/claims/${claim.id}/resolve`, {
+      await workshopAndAdminController.service.resolveClaim(claim.id, {
         status: form.status,
         resolution_notes: form.notes.trim(),
       });
-      setSuccessMsg(`Reclamo #${claim.id} actualizado a estado "${form.status}".`);
+      setSuccessMsg(`Reclamo #${claim.id} actualizado correctamente.`);
       await loadData();
     } catch (err) {
-      const apiErr = extractApiError(err);
+      const apiErr = workshopAndAdminController.extractError(err);
       setErrorMsg(apiErr.message || 'No se pudo actualizar el reclamo.');
     } finally {
       setClaimForms((prev) => ({
@@ -211,28 +215,28 @@ export function AdminOperationsPage() {
     currentPage: safeOrdersPage,
     totalPages: totalOrdersPages,
     totalItems: totalOrdersItems,
-  } = paginateItems(orders, ordersPage, 4);
+  } = paginateItems(orders, ordersPage, 6);
 
   const {
     pageItems: pagedClaims,
     currentPage: safeClaimsPage,
     totalPages: totalClaimsPages,
     totalItems: totalClaimsItems,
-  } = paginateItems(claims, claimsPage, 2);
+  } = paginateItems(claims, claimsPage, 4);
 
   const {
     pageItems: pagedWorkshops,
     currentPage: safeAgreementsPage,
     totalPages: totalAgreementsPages,
     totalItems: totalAgreementsItems,
-  } = paginateItems(agreementsData.workshops || [], agreementsPage, 2);
+  } = paginateItems(agreementsData.workshops || [], agreementsPage, 4);
 
   const {
     pageItems: pagedAdminVouchers,
     currentPage: safeAdminVouchersPage,
     totalPages: totalAdminVouchersPages,
     totalItems: totalAdminVouchersItems,
-  } = paginateItems(agreementsData.vouchers || [], vouchersPage, 3);
+  } = paginateItems(agreementsData.vouchers || [], vouchersPage, 5);
 
   return (
     <div className="flex h-full flex-col gap-3 overflow-hidden">
@@ -240,11 +244,11 @@ export function AdminOperationsPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="ios-pill bg-[#F3E8FF] text-[#6D28D9]">
-              <Truck className="h-3.5 w-3.5" />
-              Supervisión Logística y Garantías
+              <Handshake className="h-3.5 w-3.5" />
+              Convenios, Logística y Garantías
             </div>
             <h1 className="mt-1.5 text-xl font-bold tracking-tight text-[#09090B]">
-              Órdenes Globales y Reclamos Postventa
+              Operaciones Comerciales y Red de Talleres
             </h1>
           </div>
 
@@ -253,13 +257,13 @@ export function AdminOperationsPage() {
               value={activeTab}
               onChange={setActiveTab}
               tabs={[
-                { id: 'orders', label: `Órdenes (${orders.length})`, icon: Truck },
-                { id: 'claims', label: `Reclamos (${claims.length})`, icon: ShieldAlert },
                 {
                   id: 'agreements',
-                  label: `Convenios y Liquidaciones (${(agreementsData.workshops || []).length})`,
+                  label: `Convenios y 4=1 (${(agreementsData.workshops || []).length})`,
                   icon: Handshake,
                 },
+                { id: 'orders', label: `Órdenes (${orders.length})`, icon: Truck },
+                { id: 'claims', label: `Reclamos (${claims.length})`, icon: ShieldAlert },
               ]}
             />
             <button
@@ -292,7 +296,7 @@ export function AdminOperationsPage() {
       {activeTab === 'orders' && (
         <div className="grid flex-1 min-h-0 gap-4 lg:grid-cols-12 overflow-hidden">
           <div className="ios-card-lg lg:col-span-5 flex h-full min-h-0 flex-col justify-between gap-2 overflow-hidden p-3.5">
-            <div className="flex-1 min-h-0 space-y-2 overflow-hidden">
+            <div className="flex-1 min-h-0 space-y-2 apple-scroll pb-6 pr-1">
               {pagedOrders.map((order) => (
                 <button
                   key={order.id}
@@ -308,8 +312,8 @@ export function AdminOperationsPage() {
                     <span className="font-mono-tech text-xs font-bold text-[#6D28D9]">
                       {order.order_code}
                     </span>
-                    <span className="rounded-full bg-[#F3E8FF] px-2 py-0.5 font-mono-tech text-[10px] font-bold text-[#6D28D9]">
-                      {order.status}
+                    <span className="rounded-full bg-[#F3E8FF] px-2 py-0.5 text-[10px] font-bold text-[#6D28D9]">
+                      {getFriendlyOrderStatus(order.status)}
                     </span>
                   </div>
                   <p className="mt-1 truncate text-xs font-bold text-[#09090B]">
@@ -319,7 +323,7 @@ export function AdminOperationsPage() {
                     {order.buyer?.full_name || '—'} · {order.workshop?.business_name || '—'}
                   </p>
                   <div className="mt-1 font-mono-tech text-xs font-bold text-[#09090B]">
-                    {formatCrc(order.total_crc)} (${Number(order.total_usd || 0).toFixed(2)})
+                    {formatCrc(order.total_crc)} ({formatUsd(order.total_usd)})
                   </div>
                 </button>
               ))}
@@ -341,7 +345,7 @@ export function AdminOperationsPage() {
                   {activeOrder.order_code}
                 </span>
                 <h2 className="text-base font-bold text-[#09090B]">
-                  Actualizar Hito Logístico Global
+                  Control de Envío y Trazabilidad Global
                 </h2>
               </div>
 
@@ -352,7 +356,7 @@ export function AdminOperationsPage() {
                 <div className="grid gap-2.5 sm:grid-cols-2">
                   <div>
                     <label className="mb-1 block text-[11px] font-semibold text-[#18181B]">
-                      Hito Logístico
+                      Etapa de Envío
                     </label>
                     <select
                       value={milestone}
@@ -367,6 +371,37 @@ export function AdminOperationsPage() {
                     </select>
                   </div>
 
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-[#18181B]">
+                      Transportista
+                    </label>
+                    <select
+                      value={carrierName}
+                      onChange={(e) => setCarrierName(e.target.value)}
+                      className="ios-input py-1.5 text-xs"
+                    >
+                      {CARRIER_OPTIONS.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-[#18181B]">
+                      Número de Guía (opcional)
+                    </label>
+                    <input
+                      type="text"
+                      value={trackingNumber}
+                      onChange={(e) => setTrackingNumber(e.target.value)}
+                      placeholder="Ej. CCR-2026-8812"
+                      className="ios-input py-1.5 font-mono-tech text-xs"
+                    />
+                  </div>
                   <div>
                     <label className="mb-1 block text-[11px] font-semibold text-[#18181B]">
                       Ubicación
@@ -388,7 +423,7 @@ export function AdminOperationsPage() {
                     minLength={3}
                     value={descriptionText}
                     onChange={(e) => setDescriptionText(e.target.value)}
-                    placeholder="Descripción administrativa (ej. Liberación aduanal)..."
+                    placeholder="Detalle operativo (ej. Liberación aduanal completada)..."
                     className="ios-input py-1.5 text-xs"
                   />
                   <button
@@ -401,20 +436,20 @@ export function AdminOperationsPage() {
                     ) : (
                       <Plus className="h-3.5 w-3.5" />
                     )}
-                    Registrar Hito
+                    Actualizar Envío
                   </button>
                 </div>
               </form>
 
-              <div className="flex-1 min-h-0 space-y-2 overflow-y-auto pr-1">
+              <div className="flex-1 min-h-0 space-y-2 apple-scroll pb-6 pr-1">
                 {(activeOrder.trackingEvents || []).map((ev) => (
                   <div
                     key={ev.id}
                     className="rounded-xl border border-[#E5E7EB] bg-white p-3 text-xs"
                   >
                     <div className="flex items-center gap-2">
-                      <span className="font-mono-tech font-bold text-[#6D28D9]">
-                        {ev.milestone}
+                      <span className="font-bold text-[#6D28D9]">
+                        {getFriendlyOrderStatus(ev.milestone)}
                       </span>
                       <span className="inline-flex items-center gap-1 text-[#52525B]">
                         <MapPin className="h-3 w-3" />
@@ -437,7 +472,7 @@ export function AdminOperationsPage() {
               No hay reclamos ni casos de garantía registrados.
             </div>
           ) : (
-            <div className="grid flex-1 min-h-0 gap-4 md:grid-cols-2 overflow-hidden">
+            <div className="grid flex-1 min-h-0 gap-4 md:grid-cols-2 items-start content-start apple-scroll pb-6 pr-1">
               {pagedClaims.map((claim) => {
                 const form = claimForms[claim.id] || {
                   status: claim.status === 'abierto' ? 'en_revision' : claim.status,
@@ -447,7 +482,7 @@ export function AdminOperationsPage() {
                 return (
                   <article
                     key={claim.id}
-                    className="ios-card-lg flex h-full flex-col justify-between p-5 overflow-hidden"
+                    className="ios-card-lg flex flex-col justify-between p-5 overflow-hidden"
                   >
                     <div className="space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -461,15 +496,15 @@ export function AdminOperationsPage() {
                             {claim.workshop?.business_name || '—'}
                           </p>
                         </div>
-                        <span className="rounded-full bg-[#F3E8FF] px-3 py-1 font-mono-tech text-xs font-bold text-[#6D28D9]">
-                          {claim.status}
+                        <span className="rounded-full bg-[#F3E8FF] px-3 py-1 text-xs font-bold text-[#6D28D9]">
+                          {CLAIM_RESOLUTION_STATUSES.find((s) => s.value === claim.status)?.label || 'Abierto'}
                         </span>
                       </div>
 
                       <p className="line-clamp-3 text-xs text-[#18181B]">{claim.description}</p>
                     </div>
 
-                    <div className="space-y-2 border-t border-[#E5E7EB] pt-3">
+                    <div className="space-y-2 border-t border-[#E5E7EB] pt-3 mt-3">
                       <select
                         value={form.status}
                         onChange={(e) =>
@@ -529,18 +564,17 @@ export function AdminOperationsPage() {
 
       {activeTab === 'agreements' && (
         <div className="grid flex-1 min-h-0 gap-4 lg:grid-cols-12 overflow-hidden">
-          {/* Columna Izquierda: Convenios con Talleres */}
           <div className="ios-card-lg lg:col-span-7 flex h-full min-h-0 flex-col justify-between gap-2.5 overflow-hidden p-4">
             <div className="flex shrink-0 items-center justify-between">
               <h2 className="text-sm font-bold text-[#09090B]">
-                Convenios Comerciales y Tarifa Preferencial
+                Convenios Comerciales y Tarifa de Talleres
               </h2>
               <span className="font-mono-tech text-[11px] font-semibold text-[#6D28D9]">
                 Activos: {agreementsData.summary?.active_agreements || 0}
               </span>
             </div>
 
-            <div className="flex-1 min-h-0 space-y-2.5 overflow-hidden">
+            <div className="flex-1 min-h-0 space-y-2.5 apple-scroll pb-6 pr-1">
               {pagedWorkshops.map((ws) => {
                 const form = agreementForms[ws.id] || {
                   commission_rate: Number(ws.commission_rate || 8),
@@ -560,7 +594,7 @@ export function AdminOperationsPage() {
                         </span>
                       </div>
                       <span
-                        className={`rounded-full px-2.5 py-0.5 font-mono-tech text-[10px] font-bold ${
+                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
                           ws.agreement_status === 'active'
                             ? 'bg-emerald-100 text-emerald-800'
                             : ws.agreement_status === 'suspended'
@@ -568,7 +602,7 @@ export function AdminOperationsPage() {
                               : 'bg-amber-100 text-amber-800'
                         }`}
                       >
-                        {ws.agreement_status}
+                        {getFriendlyAgreementStatus(ws.agreement_status)}
                       </span>
                     </div>
 
@@ -643,19 +677,18 @@ export function AdminOperationsPage() {
             />
           </div>
 
-          {/* Columna Derecha: Liquidación de Cupones de Mantenimiento Gratis */}
           <div className="ios-card-lg lg:col-span-5 flex h-full min-h-0 flex-col justify-between gap-2.5 overflow-hidden p-4">
             <div className="flex shrink-0 items-center justify-between">
               <h2 className="inline-flex items-center gap-1.5 text-sm font-bold text-[#09090B]">
                 <Ticket className="h-4 w-4 text-[#6D28D9]" />
-                Liquidación de Mantenimientos Gratis
+                Liquidación Mantenimientos (4=1)
               </h2>
               <span className="font-mono-tech text-[11px] font-bold text-emerald-700">
                 {formatCrc(agreementsData.summary?.settled_total_crc || 0)}
               </span>
             </div>
 
-            <div className="flex-1 min-h-0 space-y-2 overflow-hidden">
+            <div className="flex-1 min-h-0 space-y-2 apple-scroll pb-6 pr-1">
               {pagedAdminVouchers.length === 0 ? (
                 <div className="flex h-full items-center justify-center rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] p-6 text-center text-xs text-[#52525B]">
                   No hay cupones pendientes o liquidados todavía.
@@ -679,7 +712,7 @@ export function AdminOperationsPage() {
                               : 'bg-[#F3E8FF] text-[#6D28D9]'
                         }`}
                       >
-                        {v.voucher_status}
+                        {getFriendlyVoucherStatus(v.voucher_status)}
                       </span>
                     </div>
 

@@ -33,6 +33,22 @@ export async function updateUserRoleStatus(req, res, next) {
   }
 }
 
+export async function updateUserTrust(req, res, next) {
+  try {
+    const updated = await adminModerationService.updateUserRoleAndStatus(
+      req.user.id,
+      req.params.id,
+      {
+        is_trusted_customer: Boolean(req.body?.is_trusted_customer),
+        trust_note: req.body?.trust_note ?? req.body?.notes ?? null,
+      }
+    );
+    return res.status(200).json({ success: true, data: updated });
+  } catch (error) {
+    return next(error);
+  }
+}
+
 export async function listAllOrders(_req, res, next) {
   try {
     const orders = await adminModerationService.listAllOrders();

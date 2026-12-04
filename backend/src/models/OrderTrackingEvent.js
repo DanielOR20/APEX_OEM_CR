@@ -21,6 +21,14 @@ export const OrderTrackingEvent = sequelize.define(
       type: DataTypes.STRING(80),
       allowNull: false,
     },
+    status: {
+      type: DataTypes.STRING(60),
+      allowNull: true,
+    },
+    title: {
+      type: DataTypes.STRING(180),
+      allowNull: true,
+    },
     description: {
       type: DataTypes.TEXT,
       allowNull: true,

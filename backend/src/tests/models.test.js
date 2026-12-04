@@ -11,7 +11,7 @@ describe('Sequelize Models and Associations', () => {
     await sequelize.close();
   });
 
-  test('registers all 30 domain models in Sequelize', () => {
+  test('registers all 31 domain models in Sequelize', () => {
     const expectedModels = [
       'User',
       'LegalPolicy',
@@ -26,6 +26,7 @@ describe('Sequelize Models and Associations', () => {
       'PartRequest',
       'WorkshopQuote',
       'Order',
+      'OrderItem',
       'OrderTrackingEvent',
       'WarrantyClaim',
       'ExchangeRateLog',
@@ -45,7 +46,7 @@ describe('Sequelize Models and Associations', () => {
       'CompatibleHardwareItem',
     ];
 
-    expect(Object.keys(models)).toHaveLength(30);
+    expect(Object.keys(models)).toHaveLength(31);
     for (const modelName of expectedModels) {
       expect(models[modelName]).toBeDefined();
       expect(sequelize.models[modelName]).toBeDefined();
@@ -78,6 +79,7 @@ describe('Sequelize Models and Associations', () => {
     expect(models.OemPart.associations.workshopOffers).toBeDefined();
     expect(models.OemPart.associations.wishlistAlerts).toBeDefined();
     expect(models.PartRequest.associations.quotes).toBeDefined();
+    expect(models.Order.associations.items).toBeDefined();
     expect(models.Order.associations.trackingEvents).toBeDefined();
     expect(models.Order.associations.warrantyClaims).toBeDefined();
   });

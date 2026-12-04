@@ -19,6 +19,7 @@ import { operationsRepository } from '../repositories/operationsRepository.js';
 import { auditRepository } from '../repositories/auditRepository.js';
 import { integrationRepository } from '../repositories/integrationRepository.js';
 import { gmailClient, renderOrderConfirmationHtml } from '../integrations/gmailClient.js';
+import { loyaltyService } from './loyaltyService.js';
 import { pricingService } from './pricingService.js';
 
 const createPartRequestSchema = z.object({
@@ -57,6 +58,18 @@ const addMilestoneSchema = z.object({
   ]),
   description: z.string().trim().min(3).max(500),
   location: z.string().trim().min(2).max(150),
+  tracking_number: z.string().trim().max(80).optional().nullable(),
+  carrier_name: z.string().trim().max(100).optional().nullable(),
+});
+
+const MILESTONE_DISPLAY_TITLES = Object.freeze({
+  [ORDER_STATUSES.CONFIRMADA]: 'Orden confirmada y en preparación',
+  [ORDER_STATUSES.CONTACTO_HABILITADO]: 'Orden confirmada en taller autorizado CR',
+  [ORDER_STATUSES.DESPACHO_ORIGEN]: 'Orden despachada y lista para envío',
+  [ORDER_STATUSES.TRANSITO_AEREO]: 'En tránsito aéreo internacional',
+  [ORDER_STATUSES.ADUANA_CR]: 'En revisión aduanal en Costa Rica',
+  [ORDER_STATUSES.RUTA_LOCAL]: 'Despachada en ruta de entrega',
+  [ORDER_STATUSES.ENTREGADA]: 'Orden entregada al comprador',
 });
 
 const createClaimSchema = z.object({
@@ -92,6 +105,7 @@ export function createOrderAndLogisticsService({
   auditRepo = auditRepository,
   integrationRepo = integrationRepository,
   comparatorPricingService = pricingService,
+  loyaltySvc = loyaltyService,
   emailClient = gmailClient,
   runInTransaction = defaultRunInTransaction,
 } = {}) {
@@ -410,6 +424,8 @@ export function createOrderAndLogisticsService({
           {
             order_id: order.id,
             milestone: data.milestone,
+            status: data.milestone,
+            title: MILESTONE_DISPLAY_TITLES[data.milestone] || 'Actualización de envío',
             description: data.description,
             location: data.location,
             updated_by: actorUser.id,
@@ -419,7 +435,17 @@ export function createOrderAndLogisticsService({
         );
 
         const wasAlreadyDelivered = order.status === ORDER_STATUSES.ENTREGADA;
-        await operationsRepo.updateOrderStatus(order.id, data.milestone, { transaction });
+        const orderPatch = {
+          status: data.milestone,
+          ...(data.tracking_number ? { tracking_number: data.tracking_number } : {}),
+          ...(data.carrier_name ? { carrier_name: data.carrier_name } : {}),
+          ...(data.milestone === ORDER_STATUSES.ENTREGADA ? { delivered_at: new Date() } : {}),
+        };
+        if (typeof operationsRepo.updateOrderFields === 'function') {
+          await operationsRepo.updateOrderFields(order.id, orderPatch, { transaction });
+        } else {
+          await operationsRepo.updateOrderStatus(order.id, data.milestone, { transaction });
+        }
 
         let trustProgress = null;
         if (
@@ -442,6 +468,7 @@ export function createOrderAndLogisticsService({
             details: {
               milestone: data.milestone,
               location: data.location,
+              tracking_number: data.tracking_number || order.tracking_number || null,
               ...(trustProgress ? { buyer_trust_progress: trustProgress } : {}),
             },
           },
@@ -451,8 +478,131 @@ export function createOrderAndLogisticsService({
         return {
           order_id: order.id,
           new_status: data.milestone,
+          tracking_number: data.tracking_number || order.tracking_number || null,
+          carrier_name: data.carrier_name || order.carrier_name || null,
           event,
           ...(trustProgress ? { buyer_trust_progress: trustProgress } : {}),
+        };
+      });
+    },
+
+    async confirmOrderDelivery(buyerId, rawOrderId) {
+      const orderId = parsePositiveId(rawOrderId, 'orden');
+      const order = await operationsRepo.findOrderWithTracking(orderId);
+      if (!order) {
+        throw new AppError('Orden no encontrada.', 404, 'ORDER_NOT_FOUND');
+      }
+      if (Number(order.buyer_id) !== Number(buyerId)) {
+        throw new AppError(
+          'Acceso denegado: solo el comprador titular puede confirmar la recepción de esta orden.',
+          403,
+          'FORBIDDEN'
+        );
+      }
+      if (order.status === ORDER_STATUSES.ENTREGADA) {
+        throw new AppError(
+          'Esta orden ya fue confirmada como entregada.',
+          409,
+          'ORDER_ALREADY_DELIVERED'
+        );
+      }
+
+      const dispatchableStatuses = new Set([
+        ORDER_STATUSES.DESPACHO_ORIGEN,
+        ORDER_STATUSES.TRANSITO_AEREO,
+        ORDER_STATUSES.ADUANA_CR,
+        ORDER_STATUSES.RUTA_LOCAL,
+        ORDER_STATUSES.CONTACTO_HABILITADO,
+      ]);
+      if (!dispatchableStatuses.has(order.status)) {
+        throw new AppError(
+          'Tu orden aún está en preparación. Podrás confirmar la entrega una vez sea despachada.',
+          409,
+          'ORDER_NOT_DISPATCHED'
+        );
+      }
+
+      return runInTransaction(async (transaction) => {
+        const deliveryPatch = {
+          status: ORDER_STATUSES.ENTREGADA,
+          delivered_at: new Date(),
+          delivery_confirmed_by_buyer: true,
+          ...(order.payment_method === 'cash_on_delivery' ? { payment_status: 'paid' } : {}),
+        };
+
+        if (typeof operationsRepo.updateOrderFields === 'function') {
+          await operationsRepo.updateOrderFields(order.id, deliveryPatch, { transaction });
+        } else {
+          await operationsRepo.updateOrderStatus(order.id, ORDER_STATUSES.ENTREGADA, {
+            transaction,
+          });
+        }
+
+        if (
+          order.payment_method === 'cash_on_delivery' &&
+          typeof operationsRepo.markCodPaymentsPaid === 'function'
+        ) {
+          await operationsRepo.markCodPaymentsPaid(order.id, { transaction });
+        }
+
+        const deliveredEvent = await operationsRepo.createTrackingEvent(
+          {
+            order_id: order.id,
+            milestone: ORDER_STATUSES.ENTREGADA,
+            status: 'delivered',
+            title: 'Entrega confirmada por el comprador',
+            description:
+              'El comprador confirmó la recepción conforme del repuesto OEM en Costa Rica.',
+            location: 'Dirección de entrega del comprador',
+            updated_by: buyerId,
+            event_date: new Date(),
+          },
+          { transaction }
+        );
+
+        let trustProgress = null;
+        if (loyaltySvc && typeof loyaltySvc.syncCustomerTrustStatus === 'function') {
+          trustProgress = await loyaltySvc.syncCustomerTrustStatus(buyerId, { transaction });
+        } else if (typeof operationsRepo.incrementBuyerCompletedOrderCount === 'function') {
+          trustProgress = await operationsRepo.incrementBuyerCompletedOrderCount(buyerId, {
+            transaction,
+          });
+        }
+
+        let loyaltyUpdate = null;
+        if (loyaltySvc && typeof loyaltySvc.creditLoyaltyStampFromOrder === 'function') {
+          const motoId = order.oemPart?.motorcycle?.id || null;
+          loyaltyUpdate = await loyaltySvc.creditLoyaltyStampFromOrder(buyerId, order, {
+            transaction,
+            motorcycleId: motoId,
+          });
+        }
+
+        await auditRepo.logAction(
+          {
+            actor_id: buyerId,
+            actor_role: USER_ROLES.COMPRADOR,
+            action: 'ORDER_DELIVERY_CONFIRMED_BY_BUYER',
+            entity_type: 'Order',
+            entity_id: order.id,
+            details: {
+              order_code: order.order_code,
+              previous_status: order.status,
+              new_status: ORDER_STATUSES.ENTREGADA,
+              trust_progress: trustProgress,
+            },
+          },
+          { transaction }
+        );
+
+        return {
+          order_id: order.id,
+          order_code: order.order_code,
+          new_status: ORDER_STATUSES.ENTREGADA,
+          delivered_at: deliveryPatch.delivered_at,
+          event: deliveredEvent,
+          trust_progress: trustProgress,
+          loyalty_metrics: loyaltyUpdate?.metrics || null,
         };
       });
     },
@@ -778,6 +928,10 @@ export function createOrderAndLogisticsService({
           address: order.workshop?.address ?? null,
         },
         oem_part: order.oemPart || null,
+        order_items: Array.isArray(order.items) ? order.items : [],
+        tracking_number: order.tracking_number ?? null,
+        carrier_name: order.carrier_name ?? null,
+        delivery_address_snapshot: order.delivery_address_snapshot ?? null,
         financial_breakdown: {
           part_price_usd: canonicalReceiptData.part_price_usd,
           freight_usd: canonicalReceiptData.freight_usd,
@@ -815,3 +969,5 @@ export const getBuyerClaims = (...args) => orderAndLogisticsService.getBuyerClai
 export const acceptWorkshopQuote = (...args) =>
   orderAndLogisticsService.acceptWorkshopQuote(...args);
 export const getOrderReceipt = (...args) => orderAndLogisticsService.getOrderReceipt(...args);
+export const confirmOrderDelivery = (...args) =>
+  orderAndLogisticsService.confirmOrderDelivery(...args);

@@ -18,9 +18,19 @@ export async function publishInventory(req, res, next) {
   }
 }
 
+export async function updateOffer(req, res, next) {
+  try {
+    const item = await workshopService.updateInventoryOffer(req.user.id, req.params.id, req.body);
+    return res.status(200).json({ success: true, data: item });
+  } catch (error) {
+    return next(error);
+  }
+}
+
 export async function createQuote(req, res, next) {
   try {
-    const quote = await workshopService.submitQuote(req.user.id, req.params.requestId, req.body);
+    const targetRequestId = req.params.requestId ?? req.body?.request_id;
+    const quote = await workshopService.submitQuote(req.user.id, targetRequestId, req.body);
     return res.status(201).json({ success: true, data: quote });
   } catch (error) {
     return next(error);

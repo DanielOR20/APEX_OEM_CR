@@ -796,6 +796,78 @@ export function createLoyaltyService({
       });
     },
 
+    async creditLoyaltyStampFromOrder(
+      buyerId,
+      order,
+      { transaction = null, motorcycleId = null, notes = null } = {}
+    ) {
+      if (!order?.id || !accountModel || !logModel) return null;
+      const existingStamp = await logModel.findOne({
+        where: { user_id: buyerId, order_id: order.id },
+        transaction,
+      });
+      if (existingStamp) {
+        const { metrics } = await aggregateBuyerAccounts(buyerId, { transaction });
+        return { already_stamped: true, metrics, log: existingStamp };
+      }
+
+      const [account] = await accountModel.findOrCreate({
+        where: { user_id: buyerId, motorcycle_id: motorcycleId || null },
+        defaults: {
+          user_id: buyerId,
+          motorcycle_id: motorcycleId || null,
+          oil_change_count: 0,
+          total_services_count: 0,
+          free_vouchers_available: 0,
+          free_vouchers_redeemed: 0,
+        },
+        transaction,
+      });
+
+      const preMetrics = computeServerLoyaltyMetrics({
+        oilChangeCount: account.oil_change_count,
+        redeemedVouchers: account.free_vouchers_redeemed,
+      });
+      const nextOil = Number(account.oil_change_count || 0) + 1;
+      const nextTotal = Number(account.total_services_count || 0) + 1;
+      const nextMetrics = computeServerLoyaltyMetrics({
+        oilChangeCount: nextOil,
+        redeemedVouchers: account.free_vouchers_redeemed,
+      });
+      const voucherEarned = nextMetrics.earned_vouchers_total > preMetrics.earned_vouchers_total;
+
+      await account.update(
+        {
+          oil_change_count: nextMetrics.oil_change_count,
+          total_services_count: nextTotal,
+          free_vouchers_available: nextMetrics.free_vouchers_available,
+        },
+        { transaction }
+      );
+
+      const log = await logModel.create(
+        {
+          loyalty_account_id: account.id,
+          user_id: buyerId,
+          workshop_id: order.workshop_id || null,
+          motorcycle_id: motorcycleId || null,
+          order_id: order.id,
+          service_type: 'confirmacion_entrega_oem',
+          verified_by_workshop: true,
+          voucher_earned: voucherEarned,
+          voucher_redeemed: false,
+          notes:
+            notes ||
+            `Entrega confirmada por comprador para orden ${order.order_code || `#${order.id}`}.`,
+          service_date: new Date(),
+        },
+        { transaction }
+      );
+
+      const { metrics } = await aggregateBuyerAccounts(buyerId, { transaction });
+      return { already_stamped: false, metrics, log, account };
+    },
+
     async listPublicPartnerAgreements() {
       const workshops = await resolvePartnerWorkshops();
       return workshops.map((w) => ({

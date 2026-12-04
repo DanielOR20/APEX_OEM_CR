@@ -94,6 +94,27 @@ export const Order = sequelize.define(
       type: DataTypes.ENUM('pending', 'authorized', 'paid', 'failed', 'refunded'),
       allowNull: true,
     },
+    tracking_number: {
+      type: DataTypes.STRING(80),
+      allowNull: true,
+    },
+    carrier_name: {
+      type: DataTypes.STRING(100),
+      allowNull: true,
+    },
+    delivered_at: {
+      type: DataTypes.DATE,
+      allowNull: true,
+    },
+    delivery_confirmed_by_buyer: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+    },
+    delivery_address_snapshot: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+    },
   },
   {
     tableName: 'orders',

@@ -12,6 +12,20 @@ export async function listAuditLogs(req, res, next) {
   }
 }
 
+export async function getIntegritySnapshot(req, res, next) {
+  try {
+    const snapshot = await auditService.getSystemIntegritySnapshot({
+      limit: req.query?.limit,
+    });
+    return res.status(200).json({
+      success: true,
+      data: snapshot,
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
 export async function exportAuditCsv(req, res, next) {
   try {
     const { filename, csvContent } = await auditService.exportAuditLogsCsv(req.query);

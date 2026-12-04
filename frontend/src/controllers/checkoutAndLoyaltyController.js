@@ -39,6 +39,12 @@ export function formatCardNumberSpacing(rawNumber = '') {
   return digits.replace(/(\d{4})(?=\d)/g, '$1 ');
 }
 
+export function formatCardExpirySlash(rawExpiry = '') {
+  const digits = cleanCardDigits(rawExpiry).slice(0, 4);
+  if (digits.length <= 2) return digits;
+  return `${digits.slice(0, 2)}/${digits.slice(2)}`;
+}
+
 export function validateCardExpiryDate(expiry = '') {
   const match = String(expiry || '').trim().match(/^(\d{2})\/(\d{2}|\d{4})$/);
   if (!match) return { valid: false, message: 'Formato MM/AA requerido.' };
@@ -93,6 +99,10 @@ export const checkoutAndLoyaltyController = {
     return paymentAndLoyaltyService.processPayment(payload);
   },
 
+  async chargeCardOrder(payload) {
+    return paymentAndLoyaltyService.chargeCard(payload);
+  },
+
   async capturePaypalCheckoutOrder(paypalOrderId) {
     return paymentAndLoyaltyService.capturePaypalOrder({
       paypal_order_id: paypalOrderId,
@@ -101,6 +111,33 @@ export const checkoutAndLoyaltyController = {
 
   async getOrderOfficialReceipt(orderId) {
     return paymentAndLoyaltyService.getOrderReceipt(orderId);
+  },
+
+  async getOrderTrackingDetail(orderId) {
+    return paymentAndLoyaltyService.getOrderTracking(orderId);
+  },
+
+  async confirmBuyerOrderDelivery(orderId) {
+    return paymentAndLoyaltyService.confirmOrderDelivery(orderId);
+  },
+
+  async resendOrderConfirmationEmail(order) {
+    if (!order?.id) {
+      throw new Error('Debes seleccionar una orden válida para reenviar el comprobante.');
+    }
+    const primaryItem = Array.isArray(order.items) && order.items.length > 0 ? order.items[0] : null;
+    return integrationService.sendGmailConfirmation({
+      template_type: 'order_confirmation',
+      order_id: Number(order.id),
+      part_name:
+        primaryItem?.part_name || order.oemPart?.name || order.oem_part?.name || 'Repuesto OEM Verificado',
+      oem_code:
+        primaryItem?.oem_code || order.oemPart?.oem_code || order.oem_part?.oem_code || order.order_code,
+      workshop_name:
+        order.workshop?.business_name || order.workshop_fiscal?.business_name || 'Taller Autorizado APEX CR',
+      total_usd: Number(order.total_usd ?? order.financial_breakdown?.total_usd ?? 0),
+      total_crc: Number(order.total_crc ?? order.financial_breakdown?.total_crc ?? 0),
+    });
   },
 
   async loadBuyerDashboardOverview() {
@@ -150,12 +187,25 @@ export function useCheckoutAndLoyaltyController() {
     []
   );
   const processPaymentOrder = useCallback(checkoutAndLoyaltyController.processPaymentOrder, []);
+  const chargeCardOrder = useCallback(checkoutAndLoyaltyController.chargeCardOrder, []);
   const capturePaypalCheckoutOrder = useCallback(
     checkoutAndLoyaltyController.capturePaypalCheckoutOrder,
     []
   );
   const getOrderOfficialReceipt = useCallback(
     checkoutAndLoyaltyController.getOrderOfficialReceipt,
+    []
+  );
+  const getOrderTrackingDetail = useCallback(
+    checkoutAndLoyaltyController.getOrderTrackingDetail,
+    []
+  );
+  const confirmBuyerOrderDelivery = useCallback(
+    checkoutAndLoyaltyController.confirmBuyerOrderDelivery,
+    []
+  );
+  const resendOrderConfirmationEmail = useCallback(
+    checkoutAndLoyaltyController.resendOrderConfirmationEmail,
     []
   );
   const loadBuyerDashboardOverview = useCallback(
@@ -178,8 +228,12 @@ export function useCheckoutAndLoyaltyController() {
     calculatePricingSummary,
     createPaypalCheckoutOrder,
     processPaymentOrder,
+    chargeCardOrder,
     capturePaypalCheckoutOrder,
     getOrderOfficialReceipt,
+    getOrderTrackingDetail,
+    confirmBuyerOrderDelivery,
+    resendOrderConfirmationEmail,
     loadBuyerDashboardOverview,
     redeemFreeMaintenanceVoucher,
     askNormativeComplianceAssistant,
@@ -187,6 +241,7 @@ export function useCheckoutAndLoyaltyController() {
     isValidLuhnCard,
     detectCardBrand,
     formatCardNumberSpacing,
+    formatCardExpirySlash,
     validateCardExpiryDate,
   };
 }

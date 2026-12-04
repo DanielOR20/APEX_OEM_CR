@@ -97,3 +97,15 @@ export async function getReceipt(req, res, next) {
     return next(error);
   }
 }
+
+export async function confirmDelivery(req, res, next) {
+  try {
+    const result = await orderAndLogisticsService.confirmOrderDelivery(
+      req.user.id,
+      req.params.id
+    );
+    return res.status(200).json({ success: true, data: result });
+  } catch (error) {
+    return next(error);
+  }
+}

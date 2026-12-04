@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   getDashboard,
   publishInventory,
+  updateOffer,
   createQuote,
   getMyOrders,
   getMyQuotes,
@@ -17,6 +18,7 @@ router.get('/me/dashboard', getDashboard);
 router.get('/me/orders', getMyOrders);
 router.get('/me/quotes', getMyQuotes);
 router.post('/me/inventory', publishInventory);
+router.patch('/me/inventory/:id', updateOffer);
 router.post('/requests/:requestId/quotes', createQuote);
 
 export default router;

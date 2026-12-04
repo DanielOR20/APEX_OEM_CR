@@ -12,6 +12,7 @@ import { WorkshopInventory } from './WorkshopInventory.js';
 import { PartRequest } from './PartRequest.js';
 import { WorkshopQuote } from './WorkshopQuote.js';
 import { Order } from './Order.js';
+import { OrderItem } from './OrderItem.js';
 import { OrderTrackingEvent } from './OrderTrackingEvent.js';
 import { WarrantyClaim } from './WarrantyClaim.js';
 import { ExchangeRateLog } from './ExchangeRateLog.js';
@@ -114,6 +115,13 @@ Order.belongsTo(WorkshopQuote, { foreignKey: 'quote_id', as: 'quote' });
 Order.hasMany(OrderTrackingEvent, { foreignKey: 'order_id', as: 'trackingEvents', onDelete: 'CASCADE' });
 OrderTrackingEvent.belongsTo(Order, { foreignKey: 'order_id', as: 'order' });
 
+Order.hasMany(OrderItem, { foreignKey: 'order_id', as: 'items', onDelete: 'CASCADE' });
+OrderItem.belongsTo(Order, { foreignKey: 'order_id', as: 'order' });
+OemPart.hasMany(OrderItem, { foreignKey: 'oem_part_id', as: 'orderItems', onDelete: 'SET NULL' });
+OrderItem.belongsTo(OemPart, { foreignKey: 'oem_part_id', as: 'oemPart' });
+WorkshopInventory.hasMany(OrderItem, { foreignKey: 'inventory_item_id', as: 'orderItems', onDelete: 'SET NULL' });
+OrderItem.belongsTo(WorkshopInventory, { foreignKey: 'inventory_item_id', as: 'inventoryItem' });
+
 User.hasMany(OrderTrackingEvent, { foreignKey: 'updated_by', as: 'trackingUpdates', onDelete: 'SET NULL' });
 OrderTrackingEvent.belongsTo(User, { foreignKey: 'updated_by', as: 'updater' });
 
@@ -175,6 +183,7 @@ export const models = {
   PartRequest,
   WorkshopQuote,
   Order,
+  OrderItem,
   OrderTrackingEvent,
   WarrantyClaim,
   ExchangeRateLog,
@@ -209,6 +218,7 @@ export {
   PartRequest,
   WorkshopQuote,
   Order,
+  OrderItem,
   OrderTrackingEvent,
   WarrantyClaim,
   ExchangeRateLog,

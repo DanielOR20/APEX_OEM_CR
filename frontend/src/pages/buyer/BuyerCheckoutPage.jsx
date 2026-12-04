@@ -17,10 +17,12 @@ import {
   Lock,
   Sparkles,
   Pencil,
+  Mail,
 } from 'lucide-react';
 import { checkoutAndLoyaltyController } from '../../controllers/checkoutAndLoyaltyController.js';
 import { useAuth } from '../../context/AuthContext';
 import { IosModal } from '../../components/ui/IosUiControls';
+import { PartImage } from '../../components/PartImage';
 import {
   DeliveryProfileForm,
   isDeliveryProfileComplete,
@@ -119,7 +121,7 @@ export function BuyerCheckoutPage() {
   const [deliveryAddress, setDeliveryAddress] = useState(() =>
     user?.exact_address
       ? `${user.province || ''}, ${user.canton || ''}, ${user.district || ''}. ${user.exact_address}`
-      : 'San José, Curridabat, 100m norte de Plaza del Sol'
+      : ''
   );
   const [deliveryModalOpen, setDeliveryModalOpen] = useState(false);
 
@@ -141,6 +143,8 @@ export function BuyerCheckoutPage() {
   const [submittingOrder, setSubmittingOrder] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [officialReceipt, setOfficialReceipt] = useState(null);
+  const [resendingEmail, setResendingEmail] = useState(false);
+  const [emailToast, setEmailToast] = useState('');
 
   const idempotencyKeyRef = useRef(`chk_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
 
@@ -319,9 +323,15 @@ export function BuyerCheckoutPage() {
     };
 
     try {
+      const baseCheckoutPayload = {
+        ...baseCheckout,
+        part_name: selectedPart?.name || undefined,
+        oem_code: selectedPart?.oem_code || undefined,
+      };
+
       if (paymentMethod === 'paypal') {
         const paypalOrder = await checkoutAndLoyaltyController.createPaypalCheckoutOrder(
-          baseCheckout
+          baseCheckoutPayload
         );
         setPaypalPending(paypalOrder || null);
         setPaypalModalOpen(true);
@@ -329,22 +339,25 @@ export function BuyerCheckoutPage() {
         return;
       }
 
-      const processPayload = {
-        ...baseCheckout,
-        payment_method: paymentMethod,
-        ...(paymentMethod === 'card'
-          ? {
-              card: {
-                card_number: cardDigits,
-                card_holder: cardHolder.trim(),
-                expiry: cardExpiry.trim(),
-                cvv: cardCvv.trim(),
-              },
-            }
-          : {}),
-      };
+      let result = null;
+      if (paymentMethod === 'card') {
+        result = await checkoutAndLoyaltyController.chargeCardOrder({
+          ...baseCheckoutPayload,
+          payment_method: 'card',
+          card: {
+            card_number: cardDigits,
+            card_holder: cardHolder.trim(),
+            expiry: cardExpiry.trim(),
+            cvv: cardCvv.trim(),
+          },
+        });
+      } else {
+        result = await checkoutAndLoyaltyController.processPaymentOrder({
+          ...baseCheckoutPayload,
+          payment_method: paymentMethod,
+        });
+      }
 
-      const result = await checkoutAndLoyaltyController.processPaymentOrder(processPayload);
       const orderId = result?.order?.id;
       if (!orderId) {
         throw new Error('No se recibió confirmación de orden tras procesar el pago.');
@@ -397,7 +410,39 @@ export function BuyerCheckoutPage() {
             Orden Confirmada · Comprobante Oficial
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={resendingEmail}
+              onClick={async () => {
+                setResendingEmail(true);
+                setEmailToast('');
+                try {
+                  await checkoutAndLoyaltyController.resendOrderConfirmationEmail({
+                    id: officialReceipt.order_id,
+                    order_code: officialReceipt.order_code,
+                    oem_part: officialReceipt.oem_part,
+                    workshop_fiscal: officialReceipt.workshop_fiscal,
+                    financial_breakdown: officialReceipt.financial_breakdown,
+                  });
+                  setEmailToast(
+                    `Comprobante enviado correctamente a ${officialReceipt.buyer?.email || user?.email}.`
+                  );
+                } catch {
+                  setEmailToast('No se pudo reenviar el correo en este momento.');
+                } finally {
+                  setResendingEmail(false);
+                }
+              }}
+              className="ios-btn-secondary px-3.5 py-1.5 text-xs"
+            >
+              {resendingEmail ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#6D28D9]" />
+              ) : (
+                <Mail className="h-3.5 w-3.5 text-[#6D28D9]" />
+              )}
+              Reenviar por Correo
+            </button>
             <button
               type="button"
               onClick={() => window.print()}
@@ -416,7 +461,14 @@ export function BuyerCheckoutPage() {
           </div>
         </div>
 
-        <article className="ios-card-lg flex flex-1 min-h-0 flex-col justify-between gap-3 overflow-hidden p-5 sm:p-6">
+        {emailToast && (
+          <div className="shrink-0 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800 print:hidden">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+            <span>{emailToast}</span>
+          </div>
+        )}
+
+        <article className="ios-card-lg flex flex-1 min-h-0 flex-col gap-3 apple-scroll pb-6 pr-1 p-5 sm:p-6">
           <div className="flex shrink-0 flex-wrap items-start justify-between gap-3 border-b border-[#E5E7EB] pb-3">
             <div>
               <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6D28D9]">
@@ -550,8 +602,8 @@ export function BuyerCheckoutPage() {
         className="grid flex-1 min-h-0 gap-3.5 lg:grid-cols-12 overflow-hidden"
       >
         {/* Columna Izquierda: Repuesto, Modalidad, Entrega y Selector de Pago Apple Pay */}
-        <div className="ios-card-lg lg:col-span-7 flex h-full min-h-0 flex-col justify-between gap-2.5 overflow-hidden p-4">
-          <div className="flex items-center justify-between gap-2">
+        <div className="ios-card-lg lg:col-span-7 flex h-full min-h-0 flex-col gap-3 apple-scroll pb-6 pr-2 p-4">
+          <div className="flex shrink-0 items-center justify-between gap-2">
             <div>
               <h1 className="text-lg font-bold tracking-tight text-[#09090B]">
                 Confirmar Pedido y Pago OEM
@@ -561,6 +613,48 @@ export function BuyerCheckoutPage() {
               </p>
             </div>
           </div>
+
+          {/* Tarjeta visual del artículo seleccionado */}
+          {selectedPart && (
+            <div className="flex shrink-0 items-center gap-3 rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-2.5">
+              <div className="h-16 w-20 shrink-0 overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
+                <PartImage
+                  part={selectedPart}
+                  alt={selectedPart.name}
+                  fit="contain"
+                  compact
+                  showBrandBadge={false}
+                  className="h-full w-full border-b-0 bg-white"
+                />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-mono-tech text-[10px] font-bold text-[#6D28D9]">
+                    {selectedPart.oem_code}
+                  </span>
+                  {selectedPart.motorcycle && (
+                    <span className="text-[10px] font-medium text-[#52525B]">
+                      · {selectedPart.motorcycle.brand} {selectedPart.motorcycle.model} (
+                      {selectedPart.motorcycle.year})
+                    </span>
+                  )}
+                </div>
+                <p className="truncate text-xs font-bold text-[#09090B]">{selectedPart.name}</p>
+                <p className="truncate text-[11px] text-[#52525B]">
+                  Proveedor: <strong className="text-[#18181B]">{selectedOffer?.workshop?.business_name || `Taller #${selectedOffer?.workshop_id || 'CR'}`}</strong>{' '}
+                  · Stock: {selectedOffer?.stock_qty ?? 0} uds.
+                </p>
+              </div>
+              <div className="shrink-0 text-right font-mono-tech">
+                <div className="text-xs font-bold text-[#09090B]">
+                  {formatUsd(Number(selectedOffer?.price_usd || 0) * Math.max(1, Number(quantity) || 1))}
+                </div>
+                <div className="text-[10px] font-semibold text-[#6D28D9]">
+                  {formatCrc(activeModalityObj?.total_crc || 0)}
+                </div>
+              </div>
+            </div>
+          )}
 
           {partsWithOffers.length > 0 && (
             <div className="grid gap-2.5 sm:grid-cols-2">
@@ -688,35 +782,73 @@ export function BuyerCheckoutPage() {
             </div>
           </div>
 
-          {/* Resumen de Dirección Obligatoria con edición rápida */}
-          <div className="rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] p-2.5">
+          {/* Bloque de Entrega Obligatoria */}
+          <div
+            className={`rounded-2xl border p-3 ${
+              deliveryComplete
+                ? 'border-[#E5E7EB] bg-[#F5F5F7]'
+                : 'border-amber-300 bg-amber-50/75'
+            }`}
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#18181B]">
-                <MapPin className="h-3.5 w-3.5 text-[#6D28D9]" />
-                Dirección de entrega verificada
+              <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#18181B]">
+                <MapPin className={`h-3.5 w-3.5 ${deliveryComplete ? 'text-[#6D28D9]' : 'text-amber-700'}`} />
+                Entrega Obligatoria en Costa Rica
                 {deliveryComplete ? (
                   <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
-                    Completa ({user?.national_id})
+                    Verificada
                   </span>
                 ) : (
-                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
-                    Pendiente
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900">
+                    Completa estos datos para pagar
                   </span>
                 )}
               </div>
 
-              <button
-                type="button"
-                onClick={() => setDeliveryModalOpen(true)}
-                className="inline-flex items-center gap-1 rounded-full border border-[#E5E7EB] bg-white px-2.5 py-0.5 text-[10px] font-semibold text-[#6D28D9] hover:border-[#6D28D9]"
-              >
-                <Pencil className="h-2.5 w-2.5" />
-                {deliveryComplete ? 'Editar dirección' : 'Completar datos'}
-              </button>
+              {deliveryComplete && (
+                <button
+                  type="button"
+                  onClick={() => setDeliveryModalOpen(true)}
+                  className="inline-flex items-center gap-1 rounded-full border border-[#E5E7EB] bg-white px-2.5 py-0.5 text-[10px] font-semibold text-[#6D28D9] hover:border-[#6D28D9]"
+                >
+                  <Pencil className="h-2.5 w-2.5" />
+                  Editar datos
+                </button>
+              )}
             </div>
-            <p className="mt-1 truncate text-[11px] text-[#52525B]">
-              {deliveryAddress} · Peso ref: {weightKg} kg
-            </p>
+
+            {deliveryComplete ? (
+              <div className="mt-1.5 grid gap-1 text-[11px] text-[#52525B] sm:grid-cols-2">
+                <p className="truncate">
+                  <strong className="text-[#18181B]">Teléfono:</strong>{' '}
+                  <span className="font-mono-tech">{user?.phone}</span>
+                </p>
+                <p className="truncate">
+                  <strong className="text-[#18181B]">Ubicación:</strong> {user?.province}, {user?.canton}, {user?.district}
+                </p>
+                <p className="truncate sm:col-span-2">
+                  <strong className="text-[#18181B]">Señas exactas:</strong> {user?.exact_address}
+                </p>
+              </div>
+            ) : (
+              <div className="mt-2.5 rounded-xl border border-[#E5E7EB] bg-white p-3">
+                <DeliveryProfileForm
+                  compact
+                  initialUser={user}
+                  submitLabel="Guardar Datos y Continuar al Pago"
+                  onSaved={async (updatedUser) => {
+                    if (updatedUser?.exact_address) {
+                      setDeliveryAddress(
+                        `${updatedUser.province}, ${updatedUser.canton}, ${updatedUser.district}. ${updatedUser.exact_address}`
+                      );
+                    }
+                    await refreshProfile?.();
+                    await loadPaymentEligibility();
+                    setErrorMsg('');
+                  }}
+                />
+              </div>
+            )}
           </div>
 
           {/* Selector Visual estilo Apple Pay: Tarjeta / PayPal / Efectivo al Recibir */}
@@ -726,7 +858,7 @@ export function BuyerCheckoutPage() {
                 Método de Pago
               </span>
               <span className="font-mono-tech text-[10px] text-[#52525B]">
-                Cifrado TLS · Idempotente
+                Transacción protegida · Cargo único verificado
               </span>
             </div>
 
@@ -828,7 +960,7 @@ export function BuyerCheckoutPage() {
                       </div>
                       <div className="text-[9px] leading-tight text-[#52525B]">
                         {trustOrdersMissing > 0
-                          ? `Te faltan ${trustOrdersMissing} compras para desbloquear`
+                          ? `${trustOrdersDone} / 3 órdenes completadas`
                           : 'Verifica tu dirección'}
                       </div>
                     </div>
@@ -840,7 +972,7 @@ export function BuyerCheckoutPage() {
         </div>
 
         {/* Columna Derecha: Desglose USD/CRC + Detalles del Método + Botón Pagar */}
-        <div className="ios-card-lg lg:col-span-5 flex h-full min-h-0 flex-col justify-between gap-2.5 overflow-hidden p-4">
+        <div className="ios-card-lg lg:col-span-5 flex h-full min-h-0 flex-col justify-between gap-2.5 apple-scroll pb-6 pr-2 p-4">
           <div className="space-y-2.5 min-h-0">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
@@ -950,7 +1082,9 @@ export function BuyerCheckoutPage() {
                       required
                       maxLength={7}
                       value={cardExpiry}
-                      onChange={(e) => setCardExpiry(e.target.value)}
+                      onChange={(e) =>
+                        setCardExpiry(checkoutAndLoyaltyController.formatCardExpirySlash(e.target.value))
+                      }
                       placeholder="12/28"
                       className="ios-input py-1.5 font-mono-tech text-xs"
                     />
@@ -978,7 +1112,7 @@ export function BuyerCheckoutPage() {
             {paymentMethod === 'paypal' && (
               <div className="rounded-2xl border border-[#BAE6FD] bg-[#F0F9FF] p-3.5 space-y-2 text-xs">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-[#0369A1]">PayPal Checkout v2</span>
+                  <span className="font-bold text-[#0369A1]">PayPal Checkout</span>
                   <span className="rounded-full bg-white px-2 py-0.5 font-mono-tech text-[10px] font-semibold text-[#0369A1]">
                     Protección al Comprador
                   </span>
@@ -1005,7 +1139,12 @@ export function BuyerCheckoutPage() {
           <div className="space-y-2 border-t border-[#E5E7EB] pt-2.5">
             <button
               type="submit"
-              disabled={submittingOrder || !selectedOffer?.workshop_id}
+              disabled={
+                !deliveryComplete ||
+                submittingOrder ||
+                !selectedOffer?.workshop_id ||
+                (paymentMethod === 'cash_on_delivery' && (!codUnlocked || !codWithinLimit))
+              }
               className={`w-full py-2.5 text-xs ${
                 paymentMethod === 'paypal'
                   ? 'inline-flex items-center justify-center gap-2 rounded-full bg-[#0070BA] font-semibold text-white hover:bg-[#005EA6] transition disabled:opacity-50'
@@ -1021,18 +1160,20 @@ export function BuyerCheckoutPage() {
               ) : (
                 <CheckCircle2 className="h-4 w-4" />
               )}
-              {submittingOrder
-                ? 'Procesando transacción...'
-                : paymentMethod === 'paypal'
-                  ? `Continuar con PayPal (${formatUsd(currentTotalUsd)})`
-                  : paymentMethod === 'cash_on_delivery'
-                    ? 'Confirmar Pedido Contra Entrega'
-                    : `Pagar ${formatCrc(activeModalityObj?.total_crc)} con Tarjeta`}
+              {!deliveryComplete
+                ? 'Completa los datos de entrega para pagar'
+                : submittingOrder
+                  ? 'Procesando transacción...'
+                  : paymentMethod === 'paypal'
+                    ? `Continuar con PayPal (${formatUsd(currentTotalUsd)})`
+                    : paymentMethod === 'cash_on_delivery'
+                      ? 'Confirmar Pedido Contra Entrega'
+                      : `Pagar ${formatCrc(activeModalityObj?.total_crc)} con Tarjeta`}
             </button>
 
             <p className="flex items-center gap-1.5 text-[10px] text-[#52525B]">
               <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#6D28D9]" />
-              Stock bloqueado atómicamente y comprobante digital oficial al confirmar.
+              Stock reservado de inmediato y comprobante oficial enviado a tu correo al confirmar.
             </p>
           </div>
         </div>

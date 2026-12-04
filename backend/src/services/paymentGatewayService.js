@@ -11,7 +11,9 @@ import {
 import { AppError } from '../middlewares/errorHandler.js';
 import {
   AuditLog,
+  OemPart,
   Order,
+  OrderItem,
   OrderTrackingEvent,
   PaymentTransaction,
   User,
@@ -122,6 +124,8 @@ function normalizeIdempotencyKey(rawKey, buyerId, method) {
 
 export function createPaymentGatewayService({
   orderModel = Order,
+  orderItemModel = OrderItem,
+  oemPartModel = OemPart,
   trackingModel = OrderTrackingEvent,
   paymentModel = PaymentTransaction,
   userModel = User,
@@ -136,14 +140,23 @@ export function createPaymentGatewayService({
   paymentConfig = env.payments,
   runInTransaction = (cb) => sequelize.transaction(cb),
 } = {}) {
-  async function notifyOrderPaymentEmail(buyer, order, workshopName = 'Taller Autorizado CR') {
+  const canPersistOrderItems =
+    Boolean(orderItemModel && typeof orderItemModel.create === 'function') &&
+    (orderModel === Order || orderItemModel !== OrderItem);
+
+  async function notifyOrderPaymentEmail(
+    buyer,
+    order,
+    workshopName = 'Taller Autorizado CR',
+    partMeta = {}
+  ) {
     if (!emailClient || typeof emailClient.sendEmail !== 'function' || !buyer?.email) return;
     try {
       const html = renderOrderConfirmationHtml({
         orderCode: order.order_code,
         buyerName: buyer.full_name || 'Cliente APEX',
-        partName: 'Repuesto OEM Verificado',
-        oemCode: order.order_code,
+        partName: partMeta.partName || 'Repuesto OEM Verificado',
+        oemCode: partMeta.oemCode || order.order_code,
         workshopName,
         acquisitionMode: order.acquisition_mode,
         totalUsd: Number(order.total_usd || 0),
@@ -199,6 +212,8 @@ export function createPaymentGatewayService({
         : ACQUISITION_MODES.CONTACTO_DIRECTO;
 
     let resolvedPartId = payload.oem_part_id ? Number(payload.oem_part_id) : null;
+    let partName = String(payload.part_name || '').trim() || 'Repuesto OEM Verificado';
+    let oemCode = String(payload.oem_code || '').trim() || '';
     let baseUsd = payload.part_price_usd ? Number(payload.part_price_usd) * quantity : null;
     let localCrc;
     let inventoryItem = null;
@@ -225,6 +240,10 @@ export function createPaymentGatewayService({
         );
       }
       resolvedPartId = inventoryItem.oem_part_id;
+      if (inventoryItem.oemPart) {
+        partName = inventoryItem.oemPart.name || partName;
+        oemCode = inventoryItem.oemPart.oem_code || oemCode;
+      }
       baseUsd = Number(inventoryItem.price_usd) * quantity;
       localCrc = inventoryItem.price_crc ? Number(inventoryItem.price_crc) * quantity : undefined;
     } else if (payload.quote_id && quoteModel) {
@@ -234,6 +253,23 @@ export function createPaymentGatewayService({
       }
       baseUsd = Number(quote.price_usd) * quantity;
       localCrc = quote.price_crc ? Number(quote.price_crc) * quantity : undefined;
+    }
+
+    if (
+      resolvedPartId &&
+      oemPartModel &&
+      typeof oemPartModel.findByPk === 'function' &&
+      orderModel === Order &&
+      (!oemCode || partName === 'Repuesto OEM Verificado')
+    ) {
+      const dbPart = await oemPartModel.findByPk(resolvedPartId, {
+        attributes: ['id', 'name', 'oem_code'],
+        transaction,
+      });
+      if (dbPart) {
+        partName = dbPart.name || partName;
+        oemCode = dbPart.oem_code || oemCode;
+      }
     }
 
     if (!baseUsd || baseUsd <= 0) {
@@ -264,9 +300,13 @@ export function createPaymentGatewayService({
       workshop,
       inventoryItem,
       resolvedPartId,
+      partName,
+      oemCode,
       quoteId: payload.quote_id ? Number(payload.quote_id) : null,
       acquisitionMode,
       quantity,
+      unitPriceUsd: Number((baseUsd / quantity).toFixed(2)),
+      unitPriceCrc: Number(((baseUsd / quantity) * Number(pricing.exchange_rate_used || 512.8)).toFixed(2)),
       weightKg,
       deliveryZone,
       selectedModality,
@@ -276,6 +316,8 @@ export function createPaymentGatewayService({
       snapshot: {
         workshop_id: workshopId,
         oem_part_id: resolvedPartId,
+        part_name: partName,
+        oem_code: oemCode,
         inventory_item_id: payload.inventory_item_id ? Number(payload.inventory_item_id) : null,
         quote_id: payload.quote_id ? Number(payload.quote_id) : null,
         acquisition_mode: acquisitionMode,
@@ -287,7 +329,13 @@ export function createPaymentGatewayService({
     };
   }
 
-  async function persistOrderFromCheckout(buyerId, calc, paymentMethod, paymentStatus, { transaction }) {
+  async function persistOrderFromCheckout(
+    buyerId,
+    calc,
+    paymentMethod,
+    paymentStatus,
+    { transaction, buyer = null }
+  ) {
     if (calc.mode === 'existing_order') {
       if (Number(calc.existingOrder.buyer_id) !== Number(buyerId)) {
         throw new AppError('No puedes pagar una orden de otro usuario.', 403, 'FORBIDDEN');
@@ -307,6 +355,13 @@ export function createPaymentGatewayService({
       ? ORDER_STATUSES.CONTACTO_HABILITADO
       : ORDER_STATUSES.CONFIRMADA;
 
+    const deliveryAddressSnapshot =
+      buyer && hasCompleteDeliveryAddress(buyer)
+        ? `${buyer.province}, ${buyer.canton}, ${buyer.district}. ${buyer.exact_address}${
+            buyer.phone ? ` · Tel: ${buyer.phone}` : ''
+          }`
+        : null;
+
     const order = await orderModel.create(
       {
         order_code: generateOrderCode(),
@@ -325,19 +380,42 @@ export function createPaymentGatewayService({
         status: initialStatus,
         payment_method: paymentMethod,
         payment_status: paymentStatus,
+        ...(deliveryAddressSnapshot ? { delivery_address_snapshot: deliveryAddressSnapshot } : {}),
       },
       { transaction }
     );
+
+    if (canPersistOrderItems) {
+      const subtotalUsd = Number(calc.selectedModality.part_price_usd || calc.unitPriceUsd * calc.quantity);
+      const subtotalCrc = Number((subtotalUsd * Number(calc.exchange_rate_used || 512.8)).toFixed(2));
+      await orderItemModel.create(
+        {
+          order_id: order.id,
+          oem_part_id: calc.resolvedPartId,
+          inventory_item_id: calc.inventoryItem?.id || calc.snapshot?.inventory_item_id || null,
+          part_name: calc.partName || 'Repuesto OEM Verificado',
+          oem_code: calc.oemCode || order.order_code,
+          quantity: calc.quantity,
+          unit_price_usd: calc.unitPriceUsd,
+          unit_price_crc: calc.unitPriceCrc,
+          subtotal_usd: subtotalUsd,
+          subtotal_crc: subtotalCrc,
+        },
+        { transaction }
+      );
+    }
 
     if (trackingModel && typeof trackingModel.create === 'function') {
       await trackingModel.create(
         {
           order_id: order.id,
           milestone: initialStatus,
+          status: 'confirmed',
+          title: 'Orden confirmada y en preparación',
           description: isDirect
-            ? `Orden confirmada (${paymentMethod}): contacto directo habilitado con ${calc.workshop.business_name}.`
-            : `Orden confirmada (${paymentMethod}) bajo Logística Integral Puerta a Puerta.`,
-          location: isDirect ? `${calc.workshop.canton}, ${calc.workshop.province}` : 'Plataforma APEX OEM CR',
+            ? `Orden confirmada y en preparación (${paymentMethod}): contacto directo habilitado con ${calc.workshop.business_name}.`
+            : `Orden confirmada y en preparación (${paymentMethod}) bajo Logística Integral Puerta a Puerta.`,
+          location: 'Centro Logístico / Taller CR',
           updated_by: buyerId,
           event_date: new Date(),
         },
@@ -509,9 +587,9 @@ export function createPaymentGatewayService({
             );
           }
 
-          if (!hasCompleteDeliveryAddress(user)) {
+          if (!hasCompleteDeliveryAddress(user) || !String(user.phone || '').trim()) {
             throw new AppError(
-              'Completa tu dirección exacta de entrega verificada antes de pagar en efectivo al recibir.',
+              'Completa tu teléfono y dirección exacta de entrega verificada antes de pagar en efectivo al recibir.',
               403,
               'COD_ADDRESS_REQUIRED'
             );
@@ -561,7 +639,7 @@ export function createPaymentGatewayService({
           calc,
           method,
           paymentStatus,
-          { transaction }
+          { transaction, buyer: user }
         );
 
         const tx = await paymentModel.create(
@@ -614,14 +692,20 @@ export function createPaymentGatewayService({
           order,
           _emailBuyer: user,
           _emailWorkshopName: calc.workshop?.business_name || 'Taller Autorizado CR',
+          _emailPartMeta: {
+            partName: calc.partName,
+            oemCode: calc.oemCode,
+          },
         };
       });
 
       const buyerForEmail = txResult._emailBuyer;
       const wsNameForEmail = txResult._emailWorkshopName;
+      const partMetaForEmail = txResult._emailPartMeta || {};
       delete txResult._emailBuyer;
       delete txResult._emailWorkshopName;
-      await notifyOrderPaymentEmail(buyerForEmail, txResult.order, wsNameForEmail);
+      delete txResult._emailPartMeta;
+      await notifyOrderPaymentEmail(buyerForEmail, txResult.order, wsNameForEmail, partMetaForEmail);
       return txResult;
     },
 
@@ -783,12 +867,14 @@ export function createPaymentGatewayService({
           deductStock: true,
         });
 
+        const buyer = await userModel.findByPk(buyerId, { transaction });
+
         const order = await persistOrderFromCheckout(
           buyerId,
           calc,
           'paypal',
           'paid',
-          { transaction }
+          { transaction, buyer }
         );
 
         await pendingTx.update(
@@ -827,7 +913,6 @@ export function createPaymentGatewayService({
           );
         }
 
-        const buyer = await userModel.findByPk(buyerId, { transaction });
         return {
           deduplicated: false,
           paypal_order_id: paypalOrderId,
@@ -836,14 +921,20 @@ export function createPaymentGatewayService({
           order,
           _emailBuyer: buyer,
           _emailWorkshopName: calc.workshop?.business_name || 'Taller Autorizado CR',
+          _emailPartMeta: {
+            partName: calc.partName,
+            oemCode: calc.oemCode,
+          },
         };
       });
 
       const ppBuyer = capResult._emailBuyer;
       const ppWsName = capResult._emailWorkshopName;
+      const ppPartMeta = capResult._emailPartMeta || {};
       delete capResult._emailBuyer;
       delete capResult._emailWorkshopName;
-      await notifyOrderPaymentEmail(ppBuyer, capResult.order, ppWsName);
+      delete capResult._emailPartMeta;
+      await notifyOrderPaymentEmail(ppBuyer, capResult.order, ppWsName, ppPartMeta);
       return capResult;
     },
 
