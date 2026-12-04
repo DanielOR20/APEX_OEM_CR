@@ -33,6 +33,16 @@ export const PasswordResetToken = sequelize.define(
   },
   {
     tableName: 'password_reset_tokens',
+    defaultScope: {
+      attributes: {
+        exclude: ['code_hash'],
+      },
+    },
+    scopes: {
+      withSecrets: {
+        attributes: {},
+      },
+    },
     indexes: [
       {
         name: 'idx_password_reset_user_used',

@@ -1,6 +1,7 @@
 import { DataTypes } from 'sequelize';
 import { sequelize } from '../config/database.js';
 import { USER_ROLES, USER_STATUSES } from '../config/constants.js';
+import { decryptPII, encryptPII } from '../utils/cryptoVault.js';
 
 export const User = sequelize.define(
   'User',
@@ -36,8 +37,24 @@ export const User = sequelize.define(
       allowNull: true,
     },
     national_id: {
-      type: DataTypes.STRING(40),
+      type: DataTypes.STRING(255),
       allowNull: true,
+      get() {
+        const raw = this.getDataValue('national_id');
+        if (!raw) return raw;
+        try {
+          return decryptPII(raw);
+        } catch {
+          return '[PII_PROTEGIDO]';
+        }
+      },
+      set(val) {
+        if (val === null || val === undefined || String(val).trim() === '') {
+          this.setDataValue('national_id', val ?? null);
+          return;
+        }
+        this.setDataValue('national_id', encryptPII(String(val).trim()));
+      },
     },
     province: {
       type: DataTypes.STRING(80),
@@ -54,6 +71,22 @@ export const User = sequelize.define(
     exact_address: {
       type: DataTypes.TEXT,
       allowNull: true,
+      get() {
+        const raw = this.getDataValue('exact_address');
+        if (!raw) return raw;
+        try {
+          return decryptPII(raw);
+        } catch {
+          return '[PII_PROTEGIDO]';
+        }
+      },
+      set(val) {
+        if (val === null || val === undefined || String(val).trim() === '') {
+          this.setDataValue('exact_address', val ?? null);
+          return;
+        }
+        this.setDataValue('exact_address', encryptPII(String(val).trim()));
+      },
     },
     delivery_notes: {
       type: DataTypes.TEXT,
@@ -86,6 +119,16 @@ export const User = sequelize.define(
   },
   {
     tableName: 'users',
+    defaultScope: {
+      attributes: {
+        exclude: ['password_hash'],
+      },
+    },
+    scopes: {
+      withSecrets: {
+        attributes: {},
+      },
+    },
     indexes: [
       {
         unique: true,

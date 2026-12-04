@@ -1,4 +1,11 @@
 import crypto from 'node:crypto';
+import bcrypt from 'bcryptjs';
+import {
+  encryptPII,
+  decryptPII,
+  maskPII,
+  isEncryptedPII,
+} from '../utils/cryptoVault.js';
 import {
   guardServerComputedFieldsMiddleware,
   requestSanitizer,
@@ -307,6 +314,39 @@ describe('OWASP Hardening, Google/Phone Auth, Delivery Profile & Loyalty Server 
     expect(updatedProfile.province).toBe('Cartago');
     expect(updatedProfile.national_id).toBe('1-1456-0789');
     expect(updatedProfile.is_trusted_customer).toBe(false);
+  });
+
+  test('cryptoVault encrypts PII with AES-256-GCM, prevents secret leakage via User defaultScope, and hashes OTP with bcrypt', async () => {
+    const sampleCedula = '1-1456-0789';
+    const sampleAddress = 'Escazú, San Rafael, 200m norte de Multiplaza';
+
+    const cipherCedula = encryptPII(sampleCedula);
+    const cipherAddress = encryptPII(sampleAddress);
+
+    expect(isEncryptedPII(cipherCedula)).toBe(true);
+    expect(isEncryptedPII(cipherAddress)).toBe(true);
+    expect(cipherCedula).not.toContain(sampleCedula);
+    expect(encryptPII(cipherCedula)).toBe(cipherCedula); // Idempotente
+    expect(decryptPII(cipherCedula)).toBe(sampleCedula);
+    expect(decryptPII(cipherAddress)).toBe(sampleAddress);
+
+    // Integridad AES-256-GCM: alterar un byte debe invalidar el authTag
+    const parts = cipherCedula.split(':');
+    const tampered = `${parts[0]}:${parts[1]}:${parts[2]}:${'ff'.repeat(16)}:${parts[4]}`;
+    expect(() => decryptPII(tampered)).toThrow();
+
+    expect(maskPII(cipherCedula, 'national_id')).toBe('1******0789');
+    expect(maskPII(cipherAddress, 'exact_address')).toContain('[DIRECCIÓN PROTEGIDA]');
+
+    // Verifica exclusión obligatoria de secretos en defaultScope de Sequelize
+    expect(models.User.options.defaultScope?.attributes?.exclude).toContain('password_hash');
+    expect(models.PhoneOtpCode.options.defaultScope?.attributes?.exclude).toContain('code_hash');
+
+    // Verifica que requestPhoneOtp almacena OTP usando bcrypt >= 10 rondas
+    const ctx = createMemoryAuthContext();
+    await ctx.authService.requestPhoneOtp({ phone: '88776655' });
+    expect(ctx.otps[0].code_hash.startsWith('$2')).toBe(true);
+    expect(bcrypt.getRounds(ctx.otps[0].code_hash)).toBeGreaterThanOrEqual(10);
   });
 
   test('New Sequelize models and 20261202 migrations are properly registered', () => {

@@ -44,6 +44,9 @@ export const env = Object.freeze({
     secret: process.env.JWT_SECRET || 'apex_oem_cr_dev_fallback_secret',
     expiresIn: process.env.JWT_EXPIRES_IN || '8h',
   }),
+  security: Object.freeze({
+    dataEncryptionKey: process.env.DATA_ENCRYPTION_KEY || '',
+  }),
   integrations: Object.freeze({
     bccr: Object.freeze({
       apiUrl:

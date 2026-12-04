@@ -39,6 +39,16 @@ export const PhoneOtpCode = sequelize.define(
   },
   {
     tableName: 'phone_otp_codes',
+    defaultScope: {
+      attributes: {
+        exclude: ['code_hash'],
+      },
+    },
+    scopes: {
+      withSecrets: {
+        attributes: {},
+      },
+    },
     indexes: [
       {
         name: 'idx_phone_otp_lookup',

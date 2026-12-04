@@ -1,0 +1,66 @@
+# Inventario de Datos Personales y Cumplimiento Ley N.° 8968 (Costa Rica)
+
+**Documento:** `GOV-INV-01`  
+**Normativa Aplicable:** Ley de Protección de la Persona frente al Tratamiento de sus Datos Personales (Ley N.° 8968) y su Reglamento, República de Costa Rica.  
+**Alcance:** 30 modelos Sequelize / tablas MySQL 8 de `APEX-OEM-CR`.
+
+---
+
+## 1. Niveles de Clasificación de la Información
+
+- **Público:** Información comercial, técnica o normativa destinada a consulta abierta sin vínculo con personas físicas identificables.
+- **Interno:** Catálogos operativos, métricas agregadas y configuraciones internas sin datos personales directos.
+- **Confidencial / PII:** Datos personales identificativos, de contacto, geolocalización de entrega o telemetría vinculable a un titular físico conforme a la Ley N.° 8968.
+- **Restringido / Secretos:** Credenciales criptográficas, hashes irreversibles, tokens revocados e identificadores transaccionales financieros.
+
+---
+
+## 2. Inventario Exhaustivo de Tablas MySQL (Sequelize ORM)
+
+| Tabla MySQL | Modelo Sequelize | Clasificación | Campos Sensibles / PII | Base Legal (Ley N.° 8968) | Mecanismo de Protección | Política de Retención y Baja ARCO |
+|---|---|---|---|---|---|---|
+| `users` | `User` | **Confidencial / PII + Restringido** | `full_name`, `email`, `phone`, `google_id`, `national_id`, `province`, `canton`, `district`, `exact_address`, `delivery_notes`, `password_hash` | Consentimiento informado expreso (Art. 5) y ejecución contractual de compra/envío. | `password_hash` con `bcrypt` (12 rondas); `defaultScope` excluye `password_hash`; `national_id` y `exact_address` cifrados en reposo con `AES-256-GCM` (`cryptoVault.js`). | Conservación mientras la cuenta esté activa; ante solicitud ARCO sin bloqueos legales se anonimiza (`status = anonimizado`, limpieza de PII en `userRepository.anonymizePersonalData`). |
+| `user_consents` | `UserConsent` | **Confidencial / PII** | `user_id`, `ip_address`, `accepted_at`, `purpose` | Obligación probatoria del consentimiento expreso (Art. 5 Ley 8968). | Asociación protegida por JWT y RBAC; auditoría restringida a `admin`/`auditor`. | Se conserva como prueba histórica vinculada a cuenta anonimizada cuando existió relación jurídica. |
+| `legal_policies` | `LegalPolicy` | **Público** | Ninguno | Deber de información y transparencia (Art. 5 y 6). | Inmutabilidad versionada de textos legales aprobados. | Histórica permanente por versión publicada. |
+| `data_deletion_requests` | `DataDeletionRequest` | **Confidencial / PII** | `user_id`, `reason`, `resolution_notes`, `processed_by` | Ejercicio de derechos ARCO (supresión/cancelación). | `privacyService.getDeletionRequestsForAudit()` enmascara nombre (`maskFullName`) y correo (`maskEmail`). | Bloqueo temporal en `retenido_legal` si existen órdenes en tránsito o reclamos abiertos; cierre en `procesado` tras anonimización. |
+| `revoked_tokens` | `RevokedToken` | **Restringido / Secretos** | `token_jti`, `user_id`, `expires_at` | Seguridad de sesiones JWT. | Almacena únicamente identificador único `jti` para invalidación inmediata tras cierre de sesión. | Purgable una vez superado `expires_at` del token JWT. |
+| `password_reset_tokens` | `PasswordResetToken` | **Restringido / Secretos** | `code_hash`, `user_id`, `expires_at` | Autenticación segura y prevención de secuestro de cuenta. | `code_hash` generado con `bcrypt` (10 rondas), `defaultScope` excluye `code_hash`; expiración corta y un solo uso (`used`). | Inutilización inmediata al usarse o expirar. |
+| `phone_otp_codes` | `PhoneOtpCode` | **Restringido / Secretos** | `phone`, `code_hash`, `attempts`, `max_attempts` | Verificación telefónica consentida (`+506`). | `code_hash` generado con `bcrypt` (>=10 rondas), `defaultScope` excluye `code_hash`; bloqueo estricto a 3 intentos (`expires_at` 5 min). | Expiración automática a los 5 minutos y marcado `used = true`. |
+| `workshops` | `Workshop` | **Interno / Confidencial** | `legal_id`, `exact_address`, `phone_whatsapp`, `agreement_code`, `user_id` | Relación comercial de talleres colaboradores autorizados. | Validación tributaria Hacienda (`haciendaIntegration.js`), RBAC de edición al propietario/admin y moderación previa (`aprobado`). | Retención contractual mientras el convenio comercial o historial de órdenes exista. |
+| `motorcycle_catalog` | `MotorcycleCatalog` | **Público** | Ninguno | Interés comercial y ficha técnica pública de motocicletas. | Validación de esquema en creación/administración. | Permanente en catálogo maestro. |
+| `user_garages` | `UserGarage` | **Confidencial / PII** | `user_id`, `nickname`, `vin_optional`, `total_engine_hours` | Ejecución de servicio personalizado del comprador. | Aislamiento estricto por `user_id` del token JWT. | `nickname` y `vin_optional` se limpian en `anonymizePersonalData` durante baja ARCO. |
+| `model_3d_assets` | `Model3DAsset` | **Público / Interno** | Ninguno (ruta `.glb` / metadatos de mallas) | Servicio técnico y visualizador 3D OEM. | Validación de firmas binarias (`magic bytes`) en subida (`uploadMiddleware.js`). | Permanente mientras el modelo exista en catálogo. |
+| `oem_parts` | `OemPart` | **Público** | Ninguno | Información técnica de catálogo OEM. | Integridad referencial con `motorcycle_catalog`. | Permanente. |
+| `workshop_inventories` | `WorkshopInventory` | **Interno** | `workshop_id`, `oem_part_id`, `evidence_url` | Operación de mercado entre talleres y compradores. | Moderación administrativa (`pendiente_aprobacion` → `aprobado_produccion`), anti-SSRF en `evidence_url` y `LOCK.UPDATE` transaccional. | Retención operativa mientras exista oferta o referencias históricas. |
+| `part_requests` | `PartRequest` | **Confidencial / PII** | `buyer_id`, `evidence_url`, `description` | Prestación del servicio de cotización solicitado por el comprador. | Propiedad validada contra `req.user.id`; `evidence_url` validada por `ssrfGuard.js`. | Conservación operativa vinculada al comprador (anonimizable vía titular). |
+| `workshop_quotes` | `WorkshopQuote` | **Interno** | `workshop_id`, `request_id`, `price_usd` | Negociación comercial B2B/B2C solicitada por el comprador. | Aislamiento por taller cotizante y comprador dueño de la solicitud. | Conservación vinculada al historial comercial. |
+| `orders` | `Order` | **Confidencial / Financiero** | `buyer_id`, `order_code`, `total_usd`, `total_crc`, `payment_method`, `payment_status` | Ejecución contractual y deber legal contable/tributario en Costa Rica. | Precios recalculados exclusivamente en servidor (`pricingService.js`); bloqueo contra doble pago; retención legal ante baja ARCO. | Conservación contable obligatoria preservando integridad referencial aunque se anonimice al titular en `users`. |
+| `order_tracking_events` | `OrderTrackingEvent` | **Interno / Operativo** | `order_id`, `location`, `updated_by` | Trazabilidad logística contractual. | Solo taller asignado o `admin` puede registrar hitos logísticos. | Vinculada al ciclo de vida contable de `orders`. |
+| `warranty_claims` | `WarrantyClaim` | **Confidencial / PII** | `buyer_id`, `order_id`, `description`, `evidence_url` | Garantía comercial OEM y defensa del consumidor. | Anti-SSRF y validación *magic bytes* en evidencias; cierre exclusivo por administrador humano. | Mientras esté abierto bloquea eliminación ARCO (`retenido_legal`); luego se preserva con historial de orden. |
+| `payment_transactions` | `PaymentTransaction` | **Restringido / Financiero** | `user_id`, `idempotency_key`, `card_last4`, `card_brand`, `paypal_order_id`, `status` | Ejecución de pagos y prevención de fraude. | **Nunca almacena PAN completo ni CVV** (cumplimiento PCI-DSS); conserva únicamente `last4`, marca y token/referencia de pasarela con llave de idempotencia única. | Retención contable y antifraude conforme a normativa financiera costarricense. |
+| `loyalty_accounts` | `LoyaltyAccount` | **Confidencial / Operativo** | `user_id`, `oil_change_count`, `free_vouchers_available` | Programa comercial de fidelización 4 mantenimientos = 1 gratis. | Contadores calculados exclusivamente en servidor (`loyaltyService.js`); bloqueada modificación cliente (`requestSanitizer.js`). | Conservación vinculada a vigencia de la cuenta del usuario. |
+| `loyalty_service_logs` | `LoyaltyServiceLog` | **Confidencial / Operativo** | `user_id`, `voucher_code`, `workshop_id`, `notes` | Auditoría y redención de cupones gratuitos entre comprador y taller. | Código de cupón único generado por criptografía en servidor y validado por taller convenio activo. | Retención contable de redenciones por auditoría con talleres. |
+| `hour_meter_devices` | `HourMeterDevice` | **Confidencial / IoT** | `user_id`, `serial_number`, `manufacturer`, `protocol` | Telemetría preventiva autorizada por el propietario de la motocicleta. | Acceso aislado por `user_id`; normalización vía adaptadores estrictos. | Desvinculable por propietario en su garaje o anonimización ARCO. |
+| `motor_hour_readings` | `MotorHourReading` | **Confidencial / IoT** | `user_id`, `hours_recorded`, `idempotency_key`, `status`, `evidence_url` | Registro histórico de horas de motor y control antifraude de horómetro. | Validación monotónica anti-rollback, `idempotency_key` único y `evidence_url` filtrada contra SSRF. | Histórica técnica de mantenimiento mientras la cuenta/moto permanezca activa. |
+| `motorcycle_maintenance_plans` | `MotorcycleMaintenancePlan` | **Interno / Operativo** | `user_id` (nullable para plantillas), `motorcycle_id`, `last_service_hours` | Mantenimiento preventivo programado. | Edición restringida al propietario de la moto en su garaje o al administrador para plantillas globales. | Vinculada al ciclo de vida del garaje o catálogo. |
+| `compatible_hardware_items` | `CompatibleHardwareItem` | **Público** | Ninguno | Exhibición comercial de horómetros y hardware certificado. | Lectura pública controlada; escritura solo administrativa/migración. | Permanente en catálogo de hardware. |
+| `wishlist_alerts` | `WishlistAlert` | **Interno / PII** | `user_id`, `oem_part_id`, `notify_local_stock` | Preferencia explícita del usuario para avisos de stock local. | Acceso limitado al titular de la sesión JWT. | Eliminable inmediatamente por el usuario o en cascada. |
+| `maintenance_kits` | `MaintenanceKit` | **Público** | Ninguno | Catálogo técnico de paquetes de mantenimiento. | Integridad referencial con `MotorcycleCatalog`. | Permanente. |
+| `exchange_rate_logs` | `ExchangeRateLog` | **Público / Financiero** | Ninguno | Transparencia cambiaria BCCR USD ↔ CRC. | Sincronización oficial vía `bccrIntegration.js`. | Histórico permanente para auditoría financiera y contable. |
+| `ai_execution_logs` | `AiExecutionLog` | **Interno / Auditoría** | `user_id`, `sanitized_input`, `output_summary` | Trazabilidad y gobernanza algorítmica. | `sanitizeForAudit` redacta correos, teléfonos, JWT y contraseñas antes de insertar; lectura solo `admin`/`auditor`. | Retención para auditoría técnica y cumplimiento normativo. |
+| `audit_logs` | `AuditLog` | **Interno / Auditoría** | `actor_id`, `action`, `entity_type`, `details` | Seguridad operacional, no repudio y trazabilidad forense. | Registro solo *append-only* desde servicios autorizados; lectura restringida a roles `auditor` y `admin`. | Retención mínima de auditoría de seguridad y contabilidad; sin secretos ni PII en claro. |
+
+---
+
+## 3. Garantías Técnicas de Privacidad en Reposo y en Tránsito
+
+1. **Cifrado en Reposo de Cédula y Dirección (`backend/src/utils/cryptoVault.js`):**
+   - Algoritmo simétrico autenticado **AES-256-GCM** con vector de inicialización aleatorio de 96 bits (`12 bytes`) por cada escritura y etiqueta de autenticación de 128 bits (`16 bytes`), bajo formato `enc:v1:<ivHex>:<tagHex>:<cipherHex>`.
+   - Llave maestra leída desde `process.env.DATA_ENCRYPTION_KEY` (o derivada por `HKDF-SHA256` en desarrollo desde `JWT_SECRET`).
+   - Las búsquedas operativas por `email` y `phone` permanecen indexadas en Sequelize (`uq_users_email`, `uq_users_phone`) sin romper login ni verificación OTP, mientras que `national_id` y `exact_address` permanecen cifrados en la base MySQL.
+2. **Hashing de Credenciales y Secretos Temporales (`User.js`, `PhoneOtpCode.js`, `PasswordResetToken.js`, `authService.js`):**
+   - Contraseñas en `users.password_hash` mediante `bcrypt` con factor de costo **12 rondas**.
+   - Códigos de recuperación y códigos OTP telefónicos mediante `bcrypt` con **>=10 rondas**.
+   - `defaultScope` en los modelos `User`, `PhoneOtpCode` y `PasswordResetToken` excluye por defecto `password_hash` y `code_hash` en toda consulta general (`findAll` / `findOne`), requiriendo explícitamente `.scope('withSecrets')` únicamente dentro de los flujos de autenticación verificada en `userRepository.js`.
+3. **Derechos ARCO y Bloqueo Legal (`privacyService.js`):**
+   - Cualquier comprador o colaborador puede solicitar la baja o anonimización desde su perfil; si no mantiene órdenes en tránsito o reclamos abiertos, `anonymizePersonalData` sobrescribe nombre, correo, teléfono, `national_id`, `exact_address`, `delivery_notes`, `password_hash` y notas de garaje (`nickname`, `vin_optional`), conservando intactos los registros contables por mandato tributario.

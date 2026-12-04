@@ -23,7 +23,8 @@ export function sanitizeUser(userInstance) {
 export const userRepository = {
   async findByEmail(email, { includePassword = false, transaction } = {}) {
     const normalizedEmail = String(email).trim().toLowerCase();
-    return User.findOne({
+    const targetModel = includePassword ? User.scope('withSecrets') : User;
+    return targetModel.findOne({
       where: { email: normalizedEmail },
       attributes: includePassword ? undefined : { exclude: ['password_hash'] },
       transaction,
@@ -35,7 +36,8 @@ export const userRepository = {
     const raw = String(phone).trim();
     const digits = raw.replace(/\D/g, '').slice(-8);
     const candidates = [...new Set([raw, `+506 ${digits.slice(0, 4)}-${digits.slice(4)}`, `+506${digits}`])];
-    return User.findOne({
+    const targetModel = includePassword ? User.scope('withSecrets') : User;
+    return targetModel.findOne({
       where: { phone: { [Op.in]: candidates } },
       attributes: includePassword ? undefined : { exclude: ['password_hash'] },
       transaction,
@@ -44,7 +46,8 @@ export const userRepository = {
 
   async findByGoogleId(googleId, { includePassword = false, transaction } = {}) {
     if (!googleId) return null;
-    return User.findOne({
+    const targetModel = includePassword ? User.scope('withSecrets') : User;
+    return targetModel.findOne({
       where: { google_id: String(googleId).trim() },
       attributes: includePassword ? undefined : { exclude: ['password_hash'] },
       transaction,
@@ -68,7 +71,8 @@ export const userRepository = {
         ]
       : undefined;
 
-    return User.findByPk(id, {
+    const targetModel = includePassword ? User.scope('withSecrets') : User;
+    return targetModel.findByPk(id, {
       attributes: includePassword ? undefined : { exclude: ['password_hash'] },
       include,
       transaction,
@@ -129,6 +133,9 @@ export const userRepository = {
         full_name: `Usuario Anonimizado #${userId}`,
         email: `anon_${userId}@anonimizado.apexcr.local`,
         phone: null,
+        national_id: null,
+        exact_address: null,
+        delivery_notes: null,
         password_hash: 'ANONIMIZADO_SIN_ACCESO',
         status: USER_STATUSES.ANONIMIZADO,
       },
@@ -192,7 +199,7 @@ export const userRepository = {
   },
 
   async findValidPasswordResetToken(userId, { transaction } = {}) {
-    return PasswordResetToken.findOne({
+    return PasswordResetToken.scope('withSecrets').findOne({
       where: {
         user_id: userId,
         used: false,
@@ -229,7 +236,7 @@ export const userRepository = {
   },
 
   async findActivePhoneOtp(phone, { transaction } = {}) {
-    return PhoneOtpCode.findOne({
+    return PhoneOtpCode.scope('withSecrets').findOne({
       where: {
         phone,
         used: false,

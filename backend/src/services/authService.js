@@ -801,7 +801,7 @@ export function createAuthService({
       }
 
       const otpCode = String(crypto.randomInt(100000, 1000000));
-      const codeHash = crypto.createHash('sha256').update(otpCode).digest('hex');
+      const codeHash = await bcrypt.hash(otpCode, 10);
       const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
 
       await userRepo.createPhoneOtp({
@@ -877,11 +877,19 @@ export function createAuthService({
         );
       }
 
-      const candidateHash = crypto.createHash('sha256').update(data.code).digest('hex');
-      const matches = crypto.timingSafeEqual(
-        Buffer.from(candidateHash, 'utf8'),
-        Buffer.from(activeOtp.code_hash, 'utf8')
-      );
+      const storedHash = String(activeOtp.code_hash || '');
+      let matches = false;
+      if (storedHash.startsWith('$2')) {
+        matches = await bcrypt.compare(data.code, storedHash);
+      } else {
+        const candidateHash = crypto.createHash('sha256').update(data.code).digest('hex');
+        matches =
+          candidateHash.length === storedHash.length &&
+          crypto.timingSafeEqual(
+            Buffer.from(candidateHash, 'utf8'),
+            Buffer.from(storedHash, 'utf8')
+          );
+      }
 
       if (!matches) {
         const nextAttempts = Number(activeOtp.attempts || 0) + 1;
