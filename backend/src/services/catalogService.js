@@ -48,6 +48,7 @@ const addGarageSchema = z
     category: z.string().trim().max(80).optional().nullable(),
     nickname: z.string().trim().max(100).optional().nullable(),
     vin_optional: z.string().trim().max(50).optional().nullable(),
+    photo_url: z.string().trim().max(500).optional().nullable(),
   })
   .refine((val) => Boolean(val.motorcycle_id || (val.brand && val.model && val.year)), {
     message: 'Debes seleccionar una motocicleta o ingresar Marca, Modelo y Año.',
@@ -153,6 +154,19 @@ async function defaultRunInTransaction(callback) {
   return sequelize.transaction(callback);
 }
 
+function resolveDefaultMotoPhoto(brand = '', catalogImageUrl = '') {
+  const existing = String(catalogImageUrl || '').trim();
+  if (existing) return existing;
+  const b = String(brand || '').trim().toLowerCase();
+  if (b.includes('yamaha')) return '/images/motos/yamaha-yz450f.jpg';
+  if (b.includes('honda')) return '/images/motos/honda-crf450r.jpg';
+  if (b.includes('ktm')) return '/images/motos/ktm-300-exc.jpg';
+  if (b.includes('kawasaki')) return '/images/motos/kawasaki-kx250.jpg';
+  if (b.includes('husqvarna')) return '/images/motos/husqvarna-fe350.jpg';
+  if (b.includes('gasgas')) return '/images/motos/gasgas-ec300.jpg';
+  return '/images/motos/yamaha-yz450f.jpg';
+}
+
 function inferDisplacementCcFromModelName(modelName = '') {
   const match = String(modelName).match(
     /(?<![0-9])(1290|1200|1100|1000|900|890|850|790|750|700|690|650|600|500|450|400|350|300|250|200|150|125|110|85|65|50)(?![0-9])/
@@ -174,10 +188,17 @@ export function createCatalogService({
     },
 
     async getUserGarage(userId) {
-      return catalogRepo.listUserGarage(userId);
+      const items = await catalogRepo.listUserGarage(userId);
+      return (items || []).map((raw) => {
+        const entry = toPlain(raw);
+        if (!entry.photo_url) {
+          entry.photo_url = resolveDefaultMotoPhoto(entry.motorcycle?.brand, entry.motorcycle?.image_url);
+        }
+        return entry;
+      });
     },
 
-    async addMotorcycleToGarage(userId, payload) {
+    async addMotorcycleToGarage(userId, payload, uploadedFile = null) {
       const data = parseSchema(addGarageSchema, payload);
       let vehicle = null;
 
@@ -202,12 +223,64 @@ export function createCatalogService({
         });
       }
 
-      return catalogRepo.addGarageEntry({
+      const uploadedUrl = uploadedFile?.filename
+        ? `/uploads/garage/${uploadedFile.filename}`
+        : null;
+      const defaultCatalogPhoto = resolveDefaultMotoPhoto(
+        vehicle?.brand || data.brand,
+        vehicle?.image_url
+      );
+      const resolvedPhotoUrl = uploadedUrl || data.photo_url || defaultCatalogPhoto;
+
+      const created = await catalogRepo.addGarageEntry({
         user_id: userId,
         motorcycle_id: vehicle.id,
         nickname: data.nickname ?? null,
         vin_optional: data.vin_optional ?? null,
+        photo_url: resolvedPhotoUrl,
       });
+
+      const plain = toPlain(created);
+      if (!plain.photo_url) {
+        plain.photo_url = resolveDefaultMotoPhoto(plain.motorcycle?.brand, plain.motorcycle?.image_url);
+      }
+      return plain;
+    },
+
+    async updateGaragePhoto(userId, rawGarageId, uploadedFile = null) {
+      const garageId = parsePositiveId(rawGarageId, 'garaje');
+      if (!uploadedFile?.filename) {
+        throw new AppError(
+          'Debes adjuntar una imagen JPG, PNG o WEBP para la motocicleta.',
+          400,
+          'PHOTO_REQUIRED'
+        );
+      }
+
+      const photoUrl = `/uploads/garage/${uploadedFile.filename}`;
+      const result = await catalogRepo.updateGaragePhotoByOwner(garageId, userId, photoUrl);
+
+      if (!result.found) {
+        throw new AppError('Registro de garaje no encontrado.', 404, 'GARAGE_ENTRY_NOT_FOUND');
+      }
+      if (result.forbidden) {
+        throw new AppError(
+          'Acceso denegado: no puedes modificar una motocicleta del garaje de otro comprador.',
+          403,
+          'FORBIDDEN'
+        );
+      }
+
+      await auditRepo.logAction({
+        actor_id: userId,
+        actor_role: 'comprador',
+        action: 'GARAGE_MOTORCYCLE_PHOTO_UPDATED',
+        entity_type: 'UserGarage',
+        entity_id: garageId,
+        details: { photo_url: photoUrl },
+      });
+
+      return toPlain(result.entry);
     },
 
     async removeMotorcycleFromGarage(userId, rawGarageId) {

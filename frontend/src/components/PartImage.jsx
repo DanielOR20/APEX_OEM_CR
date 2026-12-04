@@ -20,6 +20,9 @@ const BRAND_BADGES = {
   kawasaki: 'KAWASAKI OEM',
   husqvarna: 'HUSQVARNA OEM',
   gasgas: 'GASGAS FACTORY',
+  suzuki: 'SUZUKI OEM',
+  beta: 'BETA FACTORY',
+  sherco: 'SHERCO RACING',
 };
 
 function resolveBrandBadgeLabel(brand = '') {
@@ -41,6 +44,15 @@ export function resolveFallbackMotoSlug(brand = '', model = '') {
   if (b.includes('gasgas') || b.includes('gas gas') || m.includes('ec 300') || m.includes('ec300')) {
     return 'gasgas-ec300';
   }
+  if (b.includes('suzuki') || m.includes('rm-z') || m.includes('rmz')) {
+    return 'suzuki-rmz450';
+  }
+  if (b.includes('beta') || m.includes('rr 300') || m.includes('rr300')) {
+    return 'beta-rr300';
+  }
+  if (b.includes('sherco') || m.includes('300 se') || m.includes('300se')) {
+    return 'sherco-300se';
+  }
   return 'yamaha-yz450f';
 }
 
@@ -48,6 +60,10 @@ export function resolveFallbackPartSlug(systemName = '', partName = '') {
   const sys = String(systemName || '').toLowerCase();
   const name = String(partName || '').toLowerCase();
   const combined = `${sys} ${name}`;
+
+  if (/o-?ring|ret[eé]n|empaque|junta|sello|viton|\bnbr\b|t[oó]rica|empaquetadura/.test(combined)) {
+    return 'oring-seal';
+  }
 
   if (sys.includes('culata') || /válvula|valvula|leva|distribuci|taqué|balancín|descompresor/.test(name)) {
     return 'valves-camshaft';
@@ -94,6 +110,34 @@ export function resolveFallbackPartSlug(systemName = '', partName = '') {
   return 'cylinder-head';
 }
 
+// Solo fotografías reales verificadas de repuestos (descarta fotos genéricas de motos/autos completos)
+const VERIFIED_REAL_PART_URLS = new Set([
+  '/images/parts/brake-disc-pads.jpg',
+  '/images/parts/oil-filter-pump.jpg',
+  '/images/parts/piston-kit.jpg',
+]);
+
+function sanitizePartImageUrl(rawUrl, isMotorcycle, fallbackUrl) {
+  const clean = resolveUploadOrAssetUrl(rawUrl);
+  if (!clean) return fallbackUrl;
+  if (isMotorcycle) return clean;
+
+  if (clean.startsWith('/images/motos/')) {
+    return fallbackUrl;
+  }
+
+  if (clean.startsWith('/images/parts/')) {
+    if (clean.endsWith('.svg')) return clean;
+    return VERIFIED_REAL_PART_URLS.has(clean) ? clean : fallbackUrl;
+  }
+
+  if (clean.includes('/uploads/garage/')) {
+    return fallbackUrl;
+  }
+
+  return clean;
+}
+
 export function resolveFallbackImageUrl({
   isMotorcycle = false,
   brand = '',
@@ -111,6 +155,7 @@ export function resolveFallbackImageUrl({
 }
 
 export function PartImage({
+  part = null,
   src = '',
   brand = '',
   model = '',
@@ -121,19 +166,26 @@ export function PartImage({
   alt = '',
   className = '',
   imgClassName = '',
+  fit = 'contain',
   showBrandBadge = true,
   compact = false,
 }) {
+  const effectiveSrc = src || part?.image_url || '';
+  const effectiveBrand = brand || part?.motorcycle?.brand || '';
+  const effectiveModel = model || part?.motorcycle?.model || '';
+  const effectiveSystemName = systemName || part?.system_name || '';
+  const effectivePartName = partName || part?.name || '';
+
   const fallbackUrl = resolveFallbackImageUrl({
     isMotorcycle,
-    brand,
-    model,
-    systemName,
+    brand: effectiveBrand,
+    model: effectiveModel,
+    systemName: effectiveSystemName,
     category,
-    partName,
+    partName: effectivePartName,
   });
 
-  const resolvedSrc = resolveUploadOrAssetUrl(src);
+  const resolvedSrc = sanitizePartImageUrl(effectiveSrc, isMotorcycle, fallbackUrl);
   const initialSrc = resolvedSrc || fallbackUrl;
   const [currentSrc, setCurrentSrc] = useState(initialSrc);
   const [stage, setStage] = useState(initialSrc === fallbackUrl ? 1 : 0);
@@ -153,24 +205,28 @@ export function PartImage({
     }
   };
 
-  const badgeText = resolveBrandBadgeLabel(brand);
-  const isSvgAsset = String(currentSrc || '').toLowerCase().endsWith('.svg');
+  const badgeText = resolveBrandBadgeLabel(effectiveBrand);
+  const resolvedFitClass =
+    fit === 'cover' ? 'object-cover object-center' : 'object-contain p-2';
 
   return (
     <div
-      className={`group relative overflow-hidden bg-gradient-to-b from-[#F5F5F7] to-[#FFFFFF] ${
+      className={`group relative overflow-hidden bg-[#F5F5F7] ${
         compact ? 'border border-[#E5E7EB]' : 'border-b border-[#E5E7EB]'
       } ${className}`}
     >
       {stage < 2 ? (
         <img
           src={currentSrc}
-          alt={alt || partName || `${brand} ${model}`.trim() || 'Imagen OEM'}
+          alt={
+            alt ||
+            effectivePartName ||
+            `${effectiveBrand} ${effectiveModel}`.trim() ||
+            'Imagen OEM'
+          }
           loading="lazy"
           onError={handleError}
-          className={`h-full w-full transition-transform duration-300 ease-out group-hover:scale-105 ${
-            isSvgAsset ? 'object-contain p-1' : 'object-cover'
-          } ${imgClassName}`}
+          className={`h-full w-full transition-transform duration-300 ease-out group-hover:scale-105 ${resolvedFitClass} ${imgClassName}`}
         />
       ) : (
         <div className="flex h-full w-full items-center justify-center text-[#6D28D9]/70">

@@ -16,6 +16,9 @@ export const MOTO_IMAGE_SLUGS = [
   'kawasaki-kx250',
   'husqvarna-fe350',
   'gasgas-ec300',
+  'suzuki-rmz450',
+  'beta-rr300',
+  'sherco-300se',
 ];
 
 export const PART_IMAGE_SLUGS = [
@@ -34,6 +37,7 @@ export const PART_IMAGE_SLUGS = [
   'wheel-hub-spokes',
   'plastics-seat',
   'stator-spark',
+  'oring-seal',
 ];
 
 export function resolveMotoSlug(brand = '', model = '') {
@@ -47,6 +51,15 @@ export function resolveMotoSlug(brand = '', model = '') {
   if (b.includes('gasgas') || b.includes('gas gas') || m.includes('ec 300') || m.includes('ec300')) {
     return 'gasgas-ec300';
   }
+  if (b.includes('suzuki') || m.includes('rm-z') || m.includes('rmz')) {
+    return 'suzuki-rmz450';
+  }
+  if (b.includes('beta') || m.includes('rr 300') || m.includes('rr300')) {
+    return 'beta-rr300';
+  }
+  if (b.includes('sherco') || m.includes('300 se') || m.includes('300se')) {
+    return 'sherco-300se';
+  }
   return 'yamaha-yz450f';
 }
 
@@ -54,6 +67,10 @@ export function resolvePartSlug(systemName = '', partName = '') {
   const sys = String(systemName || '').toLowerCase();
   const name = String(partName || '').toLowerCase();
   const combined = `${sys} ${name}`;
+
+  if (/o-?ring|ret[eé]n|empaque|junta|sello|viton|\bnbr\b|t[oó]rica|empaquetadura/.test(combined)) {
+    return 'oring-seal';
+  }
 
   if (sys.includes('culata') || /válvula|valvula|leva|distribuci|taqué|balancín|descompresor/.test(name)) {
     return 'valves-camshaft';

@@ -78,6 +78,7 @@ const buyerRegisterSchema = z.object({
       'El teléfono debe corresponder al formato de Costa Rica (+506 XXXX-XXXX).'
     ),
   password: passwordSchema,
+  national_id: z.string().trim().min(9).max(40).optional().nullable(),
   ...consentFields,
 });
 
@@ -274,6 +275,7 @@ export function createAuthService({
             full_name: data.full_name,
             email: data.email,
             phone: data.phone,
+            national_id: data.national_id || null,
             password_hash: passwordHash,
             role: USER_ROLES.COMPRADOR,
             status: USER_STATUSES.ACTIVO,

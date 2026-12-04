@@ -5,6 +5,7 @@ import { pricingService } from '../services/pricingService.js';
 import { integrationRepository } from '../repositories/integrationRepository.js';
 import { catalogRepository } from '../repositories/catalogRepository.js';
 import { nhtsaClient } from '../integrations/nhtsaClient.js';
+import { costaRicaRegistryClient } from '../integrations/costaRicaRegistryClient.js';
 import {
   gmailClient,
   renderLoyaltyVoucherHtml,
@@ -66,6 +67,32 @@ export async function lookupHaciendaTaxpayer(req, res, next) {
     return res.status(200).json({
       success: true,
       data: result,
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function lookupCivilRegistryByCedula(req, res, next) {
+  try {
+    const result = await costaRicaRegistryClient.lookupByCedula(req.params?.cedula);
+    if (!result.valid) {
+      throw new AppError(
+        result.reason || 'Formato de cédula inválido.',
+        400,
+        'INVALID_CEDULA_FORMAT'
+      );
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        cedula: result.cedula,
+        full_name: result.full_name,
+        id_type: result.id_type,
+        status: result.status,
+        found: result.found,
+      },
     });
   } catch (error) {
     return next(error);

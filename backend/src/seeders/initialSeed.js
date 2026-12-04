@@ -40,6 +40,7 @@ import {
   AuditLog,
 } from '../models/index.js';
 import { seedMassiveOemCatalog } from './massiveOemCatalogSeeder.js';
+import { seedSealAndOringCatalog } from './sealAndOringCatalogSeeder.js';
 import { seedMotorHoursAndHardware } from './motorHoursAndHardwareSeeder.js';
 import { seedLoyaltyAndAgreements } from './loyaltyAndAgreementsSeeder.js';
 import { getMotoImageUrl, getPartImageUrl } from './imageManifest.js';
@@ -265,24 +266,35 @@ async function seedCatalogGarageAnd3D(buyerUser) {
     { brand: 'Honda', model: 'CRF450R', year: 2023, version: 'Works Edition', engine_cc: 450, category: 'Motocross' },
     { brand: 'Kawasaki', model: 'KX250', year: 2024, version: 'Standard', engine_cc: 250, category: 'Motocross' },
     { brand: 'GasGas', model: 'EC 300', year: 2024, version: 'Standard', engine_cc: 300, category: 'Enduro' },
+    { brand: 'Yamaha', model: 'YZ450F', year: 2024, version: 'Monster Energy Edition', engine_cc: 450, category: 'Motocross' },
+    { brand: 'Suzuki', model: 'RM-Z450', year: 2024, version: 'Doble Viga Aluminio', engine_cc: 450, category: 'Motocross' },
+    { brand: 'Beta', model: 'RR 300 Racing', year: 2024, version: 'Suspensión Kayaba AOS', engine_cc: 300, category: 'Enduro' },
+    { brand: 'Sherco', model: '300 SE Factory', year: 2024, version: 'Válvula Electrónica + Brembo', engine_cc: 300, category: 'Enduro' },
   ];
 
   const vehicles = {};
   for (const spec of vehiclesSpec) {
     const imageUrl = getMotoImageUrl(spec.brand, spec.model);
-    const [moto] = await MotorcycleCatalog.findOrCreate({
+    let moto = await MotorcycleCatalog.findOne({
       where: {
         brand: spec.brand,
         model: spec.model,
-        year: spec.year,
-        version: spec.version,
-      },
-      defaults: {
-        ...spec,
-        image_url: imageUrl,
       },
     });
-    if (!moto.image_url) {
+    if (!moto) {
+      [moto] = await MotorcycleCatalog.findOrCreate({
+        where: {
+          brand: spec.brand,
+          model: spec.model,
+          year: spec.year,
+          version: spec.version,
+        },
+        defaults: {
+          ...spec,
+          image_url: imageUrl,
+        },
+      });
+    } else if (!moto.image_url) {
       await moto.update({ image_url: imageUrl });
     }
     vehicles[`${spec.brand}_${spec.model}`] = moto;
@@ -1143,7 +1155,217 @@ async function seedPartsAndInventory(catalogCtx, workshops) {
     offersCount += missingInventoryRows.length;
   }
 
+  const expansionRes = await seedExpansionMotorcyclesAndParts(workshops);
+  offersCount += expansionRes.insertedOffers || 0;
+  for (const [oemCode, partRow] of Object.entries(expansionRes.partsByCode || {})) {
+    partsMap[oemCode] = partRow;
+  }
+
   return { partsMap, offersCount };
+}
+
+export async function seedExpansionMotorcyclesAndParts(workshopsInput = null) {
+  let motoAsap = workshopsInput?.motoAsap || (await Workshop.findOne({ where: { legal_id: '3-101-845920' } }));
+  let enduroEscazu = workshopsInput?.enduroEscazu || (await Workshop.findOne({ where: { legal_id: '3-101-772419' } }));
+
+  if (!motoAsap || !enduroEscazu) {
+    const usersMap = await seedUsers();
+    const ws = await seedWorkshops(usersMap);
+    motoAsap = ws.motoAsap;
+    enduroEscazu = ws.enduroEscazu;
+  }
+
+  const expansionSpecs = [
+    {
+      brand: 'Suzuki',
+      model: 'RM-Z450',
+      year: 2024,
+      version: 'Doble Viga Aluminio',
+      engine_cc: 450,
+      category: 'Motocross',
+      defaultWorkshop: enduroEscazu,
+      parts: [
+        ['12111-28H30-0F0', 'Motor, Cilindro y Pistón', 'Kit Pistón Forjado Estándar RM-Z450', 'Pistón forjado de alta compresión 4T DOHC medida estándar OEM Suzuki RM-Z450.', 184.0, AVAILABILITY_TYPES.INMEDIATO_CR, 1],
+        ['11211-28H00-0F0', 'Motor, Cilindro y Pistón', 'Cilindro Aluminio Recubrimiento SCEM', 'Bloque cilindro en aleación SCEM OEM Suzuki RM-Z450 (449cc).', 540.0, AVAILABILITY_TYPES.IMPORTACION, 8],
+        ['12911-28H00', 'Culata, Válvulas y Distribución', 'Válvula de Admisión Titanio RM-Z450', 'Válvula de admisión ligera en titanio original Suzuki Racing.', 112.0, AVAILABILITY_TYPES.INMEDIATO_CR, 1],
+        ['12760-28H00', 'Culata, Válvulas y Distribución', 'Cadena de Distribución OEM 126 eslabones', 'Cadena silenciosa de árbol de levas DOHC original Suzuki RM-Z450.', 68.0, AVAILABILITY_TYPES.INMEDIATO_CR, 1],
+        ['12161-28H00-0B0', 'Cigüeñal, Biela y Balanceador', 'Biela Forjada y Kit Muñón Cigüeñal', 'Conjunto biela forjada OEM con rodamiento de aguja inferior RM-Z450.', 265.0, AVAILABILITY_TYPES.IMPORTACION, 9],
+        ['21441-29F30', 'Embrague y Transmisión', 'Juego Discos de Fricción Embrague (8 pzas)', 'Set completo de discos de fibra OEM Suzuki resistentes a alta temperatura.', 118.0, AVAILABILITY_TYPES.INMEDIATO_CR, 1],
+        ['13780-28H00', 'Admisión e Inyección', 'Elemento Filtro de Aire Doble Espuma', 'Filtro de aire OEM pre-engrasado Suzuki RM-Z450.', 29.0, AVAILABILITY_TYPES.INMEDIATO_CR, 1],
+        ['16510-35G00', 'Sistema de Lubricación y Bomba de Aceite', 'Filtro de Aceite OEM Suzuki Cartucho', 'Cartucho filtrante de lubricación de alta presión Suzuki RM-Z450.', 12.5, AVAILABILITY_TYPES.INMEDIATO_CR, 1],
+        ['09280-24011', 'Sistema de Lubricación y Bomba de Aceite', 'O-ring Tapa Filtro de Aceite 24x2.5mm NBR', 'Anillo tórico Viton/NBR 24x2.5 mm para tapa lateral de filtro Suzuki.', 4.5, AVAILABILITY_TYPES.INMEDIATO_CR, 1],
+        ['17710-28H00', 'Sistema de Refrigeración', 'Radiador Derecho Aluminio Soldado OEM', 'Radiador de aluminio de alto flujo OEM Suzuki RM-Z450.', 248.0, AVAILABILITY_TYPES.PEDIDO_LOCAL, 4],
+        ['14771-28H00', 'Sistema de Escape', 'Empaque y Sello Colector Escape Titanio', 'Sello grafitado OEM entre culata y cabezal de escape RM-Z450.', 19.5, AVAILABILITY_TYPES.INMEDIATO_CR, 1],
+        ['51153-28H00', 'Suspensión Delantera', 'Kit Retenes Horquilla Showa 49mm OEM', 'Juego de retenes y guardapolvos Showa BFRC 49 mm.', 42.0, AVAILABILITY_TYPES.INMEDIATO_CR, 1],
+        ['59300-28810', 'Sistema de Frenos Delantero y Trasero', 'Pastillas de Freno Sinterizadas Delanteras', 'Juego de pastillas sinterizadas Nissin OEM para disco 270 mm.', 46.0, AVAILABILITY_TYPES.INMEDIATO_CR, 1],
+        ['32101-28H00', 'Sistema Eléctrico, Encendido y Controles', 'Estator Magneto Inyección Electrónica FI', 'Bobina generadora OEM para encendido e inyector Suzuki RM-Z450.', 235.0, AVAILABILITY_TYPES.IMPORTACION, 8],
+      ],
+    },
+    {
+      brand: 'Beta',
+      model: 'RR 300 Racing',
+      year: 2024,
+      version: 'Suspensión Kayaba AOS',
+      engine_cc: 300,
+      category: 'Enduro',
+      defaultWorkshop: motoAsap,
+      parts: [
+        ['026.01.001.00.00', 'Motor, Cilindro y Pistón', 'Cilindro 300cc 2T Nikasil OEM Beta', 'Cilindro original Beta Motor Italia 300cc 2T con recubrimiento cerámico Nikasil.', 595.0, AVAILABILITY_TYPES.IMPORTACION, 9],
+        ['026.01.030.00.00', 'Motor, Cilindro y Pistón', 'Kit Pistón Forjado Vertex/OEM 72mm (A/B)', 'Kit pistón completo con anillos cromados, bulón y circlips para Beta RR 300.', 192.0, AVAILABILITY_TYPES.INMEDIATO_CR, 1],
+        ['026.02.008.00.00', 'Cigüeñal, Biela y Balanceador', 'Kit Biela y Jaula Cigüeñal Beta 300 2T', 'Biela forjada Beta Italia para cigüeñal contrabalanceado.', 242.0, AVAILABILITY_TYPES.IMPORTACION, 9],
+        ['026.03.010.00.00', 'Admisión e Inyección', 'Caja de Láminas VForce4 Racing Beta 2T', 'Bloque de láminas de carbono OEM para respuesta en bajos Beta RR 300.', 145.0, AVAILABILITY_TYPES.INMEDIATO_CR, 1],
+        ['026.06.012.00.00', 'Embrague y Transmisión', 'Kit Discos Embrague Hidráulico Brembo', 'Juego de discos fricción y separadores acero con resortes DDS OEM Beta.', 124.0, AVAILABILITY_TYPES.INMEDIATO_CR, 1],
+        ['026.38.015.00.00', 'Admisión e Inyección', 'Filtro de Aire Doble Etapa Racing Beta', 'Elemento espuma filtrante de acceso rápido sin herramientas Beta RR.', 27.5, AVAILABILITY_TYPES.INMEDIATO_CR, 1],
+        ['026.07.018.00.00', 'Sistema de Lubricación y Bomba de Aceite', 'Retén Eje Bomba de Agua y Transmisión 10x22x6mm', 'Retén doble labio Viton OEM Beta RR 300 2T.', 14.5, AVAILABILITY_TYPES.INMEDIATO_CR, 1],
+        ['026.40.005.00.00', 'Sistema de Refrigeración', 'Kit Mangueras Silicona Refrigeración Rojo', 'Mangueras reforzadas 4 capas térmicas OEM Beta Racing.', 69.0, AVAILABILITY_TYPES.INMEDIATO_CR, 1],
+        ['026.37.011.00.00', 'Sistema de Escape', 'O-rings Doble Viton Bufanda Escape 44x3mm', 'Par de sellos tóricos de alta temperatura para unión cilindro-bufanda 2T.', 9.8, AVAILABILITY_TYPES.INMEDIATO_CR, 1],
+        ['026.35.020.00.00', 'Suspensión Delantera', 'Kit Retenes Horquilla Kayaba AOS 48mm', 'Juego original KYB AOS de retenes y guardapolvos baja fricción Beta Racing.', 48.0, AVAILABILITY_TYPES.INMEDIATO_CR, 1],
+        ['026.34.014.00.00', 'Suspensión Trasera y Basculante', 'Kit Rodamientos Bieleta y Amortiguador', 'Rodamientos, retenes y pines completos para bieleta trasera Beta RR.', 88.0, AVAILABILITY_TYPES.PEDIDO_LOCAL, 3],
+        ['026.36.010.00.00', 'Sistema de Frenos Delantero y Trasero', 'Pastillas Freno Sinterizadas Delanteras Nissin', 'Pastillas originales Enduro Racing de mordida progresiva en barro.', 44.0, AVAILABILITY_TYPES.INMEDIATO_CR, 1],
+        ['026.41.002.00.00', 'Ruedas, Bujes, Radios y Neumáticos', 'Juego Rayos y Niples Acero Inox 18" Trasero', 'Set de rayos reforzados con cabeza recta anodizada roja Beta Racing.', 76.0, AVAILABILITY_TYPES.PEDIDO_LOCAL, 5],
+        ['026.39.004.00.00', 'Sistema Eléctrico, Encendido y Controles', 'Estator Encendido Dual-Map Beta Racing', 'Estator 12V compatible con selector de mapa Sol/Lluvia en manillar.', 228.0, AVAILABILITY_TYPES.IMPORTACION, 8],
+      ],
+    },
+    {
+      brand: 'Sherco',
+      model: '300 SE Factory',
+      year: 2024,
+      version: 'Válvula Electrónica + Brembo',
+      engine_cc: 300,
+      category: 'Enduro',
+      defaultWorkshop: motoAsap,
+      parts: [
+        ['6894', 'Motor, Cilindro y Pistón', 'Kit Pistón Forjado 72mm Sherco 300 SE', 'Pistón forjado OEM Sherco Francia con 2 anillos, bulón y seguros para 300 SE 2T.', 198.0, AVAILABILITY_TYPES.INMEDIATO_CR, 1],
+        ['6895', 'Motor, Cilindro y Pistón', 'Cilindro 300cc Nikasil Válvula Electrónica', 'Cilindro completo OEM Sherco 300 SE Factory con alojamientos para guillotina.', 615.0, AVAILABILITY_TYPES.IMPORTACION, 10],
+        ['7412', 'Culata, Válvulas y Distribución', 'Actuador Motorizado Válvula Escape Electrónica', 'Servomotor electrónico original Sherco de control progresivo de válvula de escape.', 245.0, AVAILABILITY_TYPES.IMPORTACION, 8],
+        ['6821', 'Cigüeñal, Biela y Balanceador', 'Cigüeñal Completo Balanceado 300 SE Factory', 'Conjunto cigüeñal y biela ensamblados de fábrica Sherco 300 2T.', 520.0, AVAILABILITY_TYPES.IMPORTACION, 10],
+        ['5912', 'Embrague y Transmisión', 'Kit Discos Embrague Hidráulico Brembo Factory', 'Juego completo de discos de fricción y acero OEM Sherco 300 SE.', 129.0, AVAILABILITY_TYPES.INMEDIATO_CR, 1],
+        ['7104', 'Admisión e Inyección', 'Caja de Láminas VForce4R Admisión Directa', 'Bloque VForce4R OEM Sherco para respuesta inmediata del acelerador.', 152.0, AVAILABILITY_TYPES.INMEDIATO_CR, 1],
+        ['6215', 'Sistema de Lubricación y Bomba de Aceite', 'Kit Retén Bomba de Agua y Empaque Tapa', 'Sello mecánico doble labio + junta cárter derecho Sherco 300 SE.', 18.0, AVAILABILITY_TYPES.INMEDIATO_CR, 1],
+        ['7830', 'Sistema de Refrigeración', 'Radiador Aluminio Reforzado Sherco Factory', 'Radiador de alta disipación térmica para trialeras y enduro extremo.', 239.0, AVAILABILITY_TYPES.PEDIDO_LOCAL, 4],
+        ['8109', 'Sistema de Escape', 'O-rings Viton Bufanda Akrapovic / FMF 44mm', 'Kit de juntas tóricas alta temperatura + resortes escape Sherco Factory.', 11.5, AVAILABILITY_TYPES.INMEDIATO_CR, 1],
+        ['8421', 'Suspensión Delantera', 'Kit Retenes Horquilla KYB Closed Cartridge 48mm', 'Retenes originales Kayaba cartucho cerrado montada en Sherco Factory.', 49.5, AVAILABILITY_TYPES.INMEDIATO_CR, 1],
+        ['8602', 'Suspensión Trasera y Basculante', 'Kit Rodamientos Bieleta y Basculante Factory', 'Rodamientos cónicos y retenes OEM para suspensión progresiva Sherco.', 92.0, AVAILABILITY_TYPES.INMEDIATO_CR, 1],
+        ['4418', 'Sistema de Frenos Delantero y Trasero', 'Pastillas Freno Brembo Sinterizadas Serie Factory', 'Compuesto racing sinterizado original Brembo para pinza delantera Sherco.', 48.0, AVAILABILITY_TYPES.INMEDIATO_CR, 1],
+        ['5109', 'Ruedas, Bujes, Radios y Neumáticos', 'Corona Trasera Bimetal 50T Azul Anodizada', 'Sprocket trasero aluminio/acero anodizado Sherco Factory.', 84.0, AVAILABILITY_TYPES.INMEDIATO_CR, 1],
+        ['9204', 'Sistema Eléctrico, Encendido y Controles', 'CDI / ECU Doble Curva Hard-Soft Sherco', 'Centralita electrónica OEM con interruptor de mapa Hard/Soft en manillar.', 289.0, AVAILABILITY_TYPES.IMPORTACION, 9],
+      ],
+    },
+  ];
+
+  const seededBikes = [];
+  const rawPartRows = [];
+  const partOfferMeta = new Map();
+
+  for (const bikeSpec of expansionSpecs) {
+    const motoImg = getMotoImageUrl(bikeSpec.brand, bikeSpec.model);
+    let bike = await MotorcycleCatalog.findOne({
+      where: { brand: bikeSpec.brand, model: bikeSpec.model },
+    });
+    if (!bike) {
+      bike = await MotorcycleCatalog.create({
+        brand: bikeSpec.brand,
+        model: bikeSpec.model,
+        year: bikeSpec.year,
+        version: bikeSpec.version,
+        engine_cc: bikeSpec.engine_cc,
+        category: bikeSpec.category,
+        image_url: motoImg,
+      });
+    } else if (!bike.image_url || bike.image_url !== motoImg) {
+      await bike.update({ image_url: motoImg });
+    }
+    seededBikes.push(bike);
+
+    for (const [oemCode, sysName, partName, desc, refUsd, availability, deliveryDays] of bikeSpec.parts) {
+      partOfferMeta.set(`${bike.id}::${oemCode}`, {
+        workshop: bikeSpec.defaultWorkshop,
+        refUsd,
+        availability,
+        deliveryDays,
+        oemCode,
+      });
+      rawPartRows.push({
+        motorcycle_id: bike.id,
+        model_3d_id: null,
+        mesh_node_id: null,
+        system_name: sysName,
+        oem_code: oemCode,
+        superseded_by_code: null,
+        name: partName,
+        description: desc,
+        verification_level: PART_VERIFICATION_LEVELS.VERIFICADO,
+        reference_usd: refUsd,
+        image_url: getPartImageUrl(sysName, partName),
+      });
+    }
+  }
+
+  const existingParts = await OemPart.findAll({
+    attributes: ['id', 'motorcycle_id', 'oem_code'],
+    raw: true,
+  });
+  const existingPartKeys = new Set(
+    existingParts.map((p) => `${p.motorcycle_id}::${String(p.oem_code).trim()}`)
+  );
+
+  const missingParts = rawPartRows.filter(
+    (row) => !existingPartKeys.has(`${row.motorcycle_id}::${row.oem_code}`)
+  );
+  if (missingParts.length > 0) {
+    await OemPart.bulkCreate(missingParts, { ignoreDuplicates: true });
+  }
+
+  const allDbParts = await OemPart.findAll({
+    attributes: ['id', 'motorcycle_id', 'oem_code', 'name', 'system_name', 'reference_usd'],
+  });
+  const partsByCode = {};
+  const bikeIdSet = new Set(seededBikes.map((b) => Number(b.id)));
+  const expansionDbParts = allDbParts.filter((p) => bikeIdSet.has(Number(p.motorcycle_id)));
+
+  const existingOffers = await WorkshopInventory.findAll({
+    attributes: ['workshop_id', 'oem_part_id'],
+    raw: true,
+  });
+  const existingOfferKeys = new Set(
+    existingOffers.map((o) => `${o.workshop_id}::${o.oem_part_id}`)
+  );
+
+  const offersToCreate = [];
+  for (const partRow of expansionDbParts) {
+    partsByCode[partRow.oem_code] = partRow;
+    const meta = partOfferMeta.get(`${partRow.motorcycle_id}::${partRow.oem_code}`);
+    if (!meta || !meta.workshop) continue;
+    const offerKey = `${meta.workshop.id}::${partRow.id}`;
+    if (existingOfferKeys.has(offerKey)) continue;
+    existingOfferKeys.add(offerKey);
+
+    const priceUsd = Math.round(meta.refUsd * 1.03 * 100) / 100;
+    offersToCreate.push({
+      workshop_id: meta.workshop.id,
+      oem_part_id: partRow.id,
+      price_usd: priceUsd,
+      price_crc: Math.round(priceUsd * SEED_EXCHANGE_RATE * 100) / 100,
+      stock_qty: meta.availability === AVAILABILITY_TYPES.INMEDIATO_CR ? 6 : 2,
+      availability_type: meta.availability,
+      delivery_days: meta.deliveryDays,
+      warranty_days: 90,
+      evidence_url: `/uploads/evidences/seed-${String(partRow.oem_code).toLowerCase().replace(/[^a-z0-9.-]/g, '-')}.pdf`,
+      moderation_status: MODERATION_STATUSES.APROBADO_PRODUCCION,
+      moderation_notes: 'Inventario inicial verificado para catálogo OEM CR.',
+    });
+  }
+
+  if (offersToCreate.length > 0) {
+    await WorkshopInventory.bulkCreate(offersToCreate, { ignoreDuplicates: true });
+  }
+
+  return {
+    motorcyclesCount: seededBikes.length,
+    insertedParts: missingParts.length,
+    insertedOffers: offersToCreate.length,
+    partsByCode,
+  };
 }
 
 async function seedMaintenanceKits(catalogCtx, partsMap) {
@@ -1461,6 +1683,10 @@ export async function runInitialSeed({ sync = true } = {}) {
     finalOffersCount = massiveSummary.totalOffersCount;
   }
 
+  const sealSummary = await seedSealAndOringCatalog({ sync: false, verbose: false });
+  finalPartsCount = await OemPart.count();
+  finalOffersCount += sealSummary.insertedOffers || 0;
+
   return {
     usersCount: Object.keys(usersMap).length,
     policiesCount: policies.length,
@@ -1478,13 +1704,26 @@ export async function runInitialSeed({ sync = true } = {}) {
 }
 
 export async function ensureInitialCatalogSeeded({ minOemParts = 3000 } = {}) {
-  const [partsCount, b2wPart, kxCylinder] = await Promise.all([
-    OemPart.count(),
-    OemPart.findOne({ where: { oem_code: 'B2W-11311-00-00' } }),
-    OemPart.findOne({ where: { oem_code: '11005-0688' } }),
-  ]);
+  const [partsCount, b2wPart, kxCylinder, sealOringPart, suzukiPart, betaPart, shercoPart] =
+    await Promise.all([
+      OemPart.count(),
+      OemPart.findOne({ where: { oem_code: 'B2W-11311-00-00' } }),
+      OemPart.findOne({ where: { oem_code: '11005-0688' } }),
+      OemPart.findOne({ where: { image_url: '/images/parts/oring-seal.svg' } }),
+      OemPart.findOne({ where: { oem_code: '12111-28H30-0F0' } }),
+      OemPart.findOne({ where: { oem_code: '026.01.001.00.00' } }),
+      OemPart.findOne({ where: { oem_code: '6894' } }),
+    ]);
 
-  if (partsCount >= minOemParts && b2wPart && kxCylinder) {
+  if (
+    partsCount >= minOemParts &&
+    b2wPart &&
+    kxCylinder &&
+    sealOringPart &&
+    suzukiPart &&
+    betaPart &&
+    shercoPart
+  ) {
     return {
       seeded: false,
       reason: 'already_populated',
@@ -1500,11 +1739,28 @@ export async function ensureInitialCatalogSeeded({ minOemParts = 3000 } = {}) {
     };
   }
 
-  const massiveSummary = await seedMassiveOemCatalog({ sync: false, verbose: false });
+  let totalPartsCount = partsCount;
+  let totalOffersCount = 0;
+  if (partsCount < minOemParts) {
+    const massiveSummary = await seedMassiveOemCatalog({ sync: false, verbose: false });
+    totalPartsCount = massiveSummary.totalPartsCount;
+    totalOffersCount += massiveSummary.totalOffersCount || 0;
+  }
+  if (!sealOringPart) {
+    const sealSummary = await seedSealAndOringCatalog({ sync: false, verbose: false });
+    totalPartsCount = await OemPart.count();
+    totalOffersCount += sealSummary.insertedOffers || 0;
+  }
+  if (!suzukiPart || !betaPart || !shercoPart) {
+    const expSummary = await seedExpansionMotorcyclesAndParts();
+    totalPartsCount = await OemPart.count();
+    totalOffersCount += expSummary.insertedOffers || 0;
+  }
+
   return {
     seeded: true,
-    partsCount: massiveSummary.totalPartsCount,
-    inventoryOffersCount: massiveSummary.totalOffersCount,
+    partsCount: totalPartsCount,
+    inventoryOffersCount: totalOffersCount,
   };
 }
 

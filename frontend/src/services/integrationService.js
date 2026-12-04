@@ -19,7 +19,7 @@ export const integrationService = {
     message,
     oem_code,
     part_id,
-    channel = 'web_simulator',
+    channel = 'web_chat',
   }) {
     const { data } = await apiClient.post('/integrations/whatsapp/webhook', {
       phone,
@@ -29,6 +29,12 @@ export const integrationService = {
       part_id,
       channel,
     });
+    return data?.data || null;
+  },
+
+  async lookupCivilRegistry(cedula) {
+    const clean = String(cedula || '').replace(/\D/g, '');
+    const { data } = await apiClient.get(`/integrations/civil-registry/${encodeURIComponent(clean)}`);
     return data?.data || null;
   },
 

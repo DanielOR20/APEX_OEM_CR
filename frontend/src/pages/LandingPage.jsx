@@ -445,11 +445,11 @@ export function LandingPage() {
               </div>
             ) : (
               <>
-                <div className="grid flex-1 min-h-0 gap-3 md:grid-cols-3 auto-rows-min overflow-y-auto pr-1">
+                <div className="grid flex-1 min-h-0 items-start content-start gap-3 md:grid-cols-3 apple-scroll pb-6 pr-1">
                   {pageItems.map((part) => (
                     <article
                       key={part.id}
-                      className="ios-card flex h-full flex-col justify-between p-0 overflow-hidden"
+                      className="ios-card flex h-auto flex-col justify-between p-0 overflow-hidden"
                     >
                       <PartImage
                         src={part.image_url}
@@ -457,7 +457,7 @@ export function LandingPage() {
                         systemName={part.system_name}
                         partName={part.name}
                         alt={part.name}
-                        className="h-28 w-full shrink-0"
+                        className="aspect-[4/3] w-full shrink-0"
                       />
 
                       <div className="flex flex-1 flex-col justify-between p-3.5 space-y-2">
@@ -541,7 +541,7 @@ export function LandingPage() {
         )}
 
         {activeTab === 'marcas' && (
-          <div className="grid flex-1 min-h-0 grid-cols-2 gap-3 sm:grid-cols-3 auto-rows-min overflow-y-auto pr-1">
+          <div className="grid flex-1 min-h-0 items-start content-start grid-cols-2 gap-3 sm:grid-cols-3 apple-scroll pb-6 pr-1">
             {SUPPORTED_BRANDS.map((brand) => {
               const isSelected = activeQuery.toLowerCase() === brand.sampleQuery.toLowerCase();
               return (
@@ -549,7 +549,7 @@ export function LandingPage() {
                   key={brand.name}
                   type="button"
                   onClick={() => handleQuickFilter(brand.sampleQuery)}
-                  className={`ios-card flex flex-col justify-between p-0 overflow-hidden text-left transition ${
+                  className={`ios-card flex h-auto flex-col justify-between p-0 overflow-hidden text-left transition ${
                     isSelected
                       ? 'border-[#6D28D9] ring-2 ring-[#9D00FF]/20'
                       : 'hover:border-[#6D28D9]/40'
@@ -560,7 +560,7 @@ export function LandingPage() {
                     brand={brand.name}
                     model={brand.segment}
                     showBrandBadge={false}
-                    className="h-24 w-full shrink-0"
+                    className="aspect-[16/10] w-full shrink-0"
                   />
                   <div className="p-3.5 space-y-1">
                     <div className="flex items-center justify-between">

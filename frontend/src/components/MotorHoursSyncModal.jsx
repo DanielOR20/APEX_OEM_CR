@@ -37,8 +37,9 @@ export function MotorHoursSyncModal({
   garageEntry,
   telemetry,
   onTelemetryUpdated,
+  initialTab = 'ble',
 }) {
-  const [activeTab, setActiveTab] = useState('ble'); // 'ble' | 'esp32' | 'manual' | 'plan' | 'history'
+  const [activeTab, setActiveTab] = useState(initialTab); // 'ble' | 'esp32' | 'manual' | 'plan' | 'history'
   const bleEnv = detectBleEnvironment();
 
   // Bluetooth BLE
@@ -76,6 +77,7 @@ export function MotorHoursSyncModal({
 
   useEffect(() => {
     if (!open) return;
+    setActiveTab(initialTab || 'ble');
     setErrorMsg('');
     setSuccessMsg('');
     setPendingAnomaly(null);
@@ -137,8 +139,8 @@ export function MotorHoursSyncModal({
     if (!bleEnv.supported) {
       setBleStatus(
         bleEnv.isIosSafari
-          ? 'Safari/iOS restringe Web Bluetooth directo. Usa el simulador BLE en vivo o sincroniza con APEX ESP32.'
-          : 'Tu navegador no expone navigator.bluetooth. Usa Chrome/Edge o la simulación BLE en vivo.'
+          ? 'Safari/iOS no expone Web Bluetooth directo. Usa Chrome en escritorio/Android o registra mediante Adaptador Inductivo ESP32 o Registro Manual.'
+          : 'Tu navegador no expone navigator.bluetooth. Utiliza Chrome/Edge o registra tu lectura desde Adaptador Inductivo o Registro Manual.'
       );
       return;
     }
@@ -163,28 +165,13 @@ export function MotorHoursSyncModal({
       });
     } catch (err) {
       if (err?.name === 'NotFoundError') {
-        setBleStatus('Selección Bluetooth cancelada. Puedes usar "Simular Lectura BLE (Demo)".');
+        setBleStatus(
+          'Selección Bluetooth cancelada. Puedes volver a escanear o usar Adaptador Inductivo / Registro Manual.'
+        );
       } else {
         setBleStatus(err?.message || 'No se detectó radio BLE activa.');
       }
     }
-  };
-
-  const handleSimulateRuuviBle = async () => {
-    const simulatedSeconds = Math.round((currentTotalHours + 1.1) * 3600);
-    setBleDeviceName('RuuviTag Pro MX Beacon (Simulador)');
-    setBleStatus('Trama BLE Data Format 5 recibida (+1.1 h).');
-    await submitSyncPayload({
-      motorcycle_id: garageEntry.motorcycle_id,
-      capture_method: 'automatic_ble',
-      device_serial: `RUUVI-MX-${garageEntry.motorcycle_id}01`,
-      manufacturer: 'Ruuvi Innovations',
-      model: 'RuuviTag Pro MX Beacon',
-      runtime_seconds: simulatedSeconds,
-      movement_counter: 42,
-      battery_mv: 3020,
-      notes: 'Sincronización automática BLE RuuviTag Pro (simulación en vivo).',
-    });
   };
 
   const handleEsp32Submit = async (e) => {
@@ -368,7 +355,7 @@ export function MotorHoursSyncModal({
 
             {!bleEnv.supported && (
               <div className="rounded-xl border border-amber-200 bg-white p-2.5 text-[11px] text-[#52525B]">
-                Safari en iPhone/iPad no expone <code className="font-mono-tech">navigator.bluetooth</code> por políticas del sistema. Puedes usar el simulador en vivo abajo, Chrome en Android/Desktop o sincronizar por serie ESP32.
+                Este navegador no expone <code className="font-mono-tech">navigator.bluetooth</code> por restricciones del sistema. Utiliza Chrome en escritorio o Android, o registra tus horas desde <strong>Adaptador Inductivo</strong> o <strong>Registro Manual</strong>.
               </div>
             )}
 
@@ -379,29 +366,19 @@ export function MotorHoursSyncModal({
               </div>
             )}
 
-            <div className="grid gap-2 sm:grid-cols-2">
+            <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                disabled={submitting}
+                disabled={submitting || !bleEnv.supported}
                 onClick={handleRealBluetoothScan}
-                className="ios-btn-secondary py-2 text-xs"
-              >
-                <Bluetooth className="h-3.5 w-3.5 text-[#6D28D9]" />
-                Escanear Dispositivo BLE
-              </button>
-
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={handleSimulateRuuviBle}
-                className="ios-btn-primary py-2 text-xs"
+                className="ios-btn-primary w-full py-2 text-xs disabled:opacity-50"
               >
                 {submitting ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : (
-                  <Sparkles className="h-3.5 w-3.5" />
+                  <Bluetooth className="h-3.5 w-3.5" />
                 )}
-                Simular Lectura BLE (+1.1 h)
+                Escanear Dispositivo Web Bluetooth
               </button>
             </div>
           </div>

@@ -71,17 +71,41 @@ export const catalogRepository = {
     });
   },
 
-  async addGarageEntry({ user_id, motorcycle_id, nickname = null, vin_optional = null }) {
+  async addGarageEntry({
+    user_id,
+    motorcycle_id,
+    nickname = null,
+    vin_optional = null,
+    photo_url = null,
+  }) {
     const created = await UserGarage.create({
       user_id,
       motorcycle_id,
       nickname,
       vin_optional,
+      photo_url,
     });
 
     return UserGarage.findByPk(created.id, {
       include: [{ model: MotorcycleCatalog, as: 'motorcycle' }],
     });
+  },
+
+  async updateGaragePhotoByOwner(garageId, userId, photoUrl) {
+    const entry = await UserGarage.findByPk(garageId, {
+      include: [{ model: MotorcycleCatalog, as: 'motorcycle' }],
+    });
+    if (!entry) {
+      return { found: false, forbidden: false, entry: null };
+    }
+    if (Number(entry.user_id) !== Number(userId)) {
+      return { found: true, forbidden: true, entry: null };
+    }
+    await entry.update({ photo_url: photoUrl });
+    const updated = await UserGarage.findByPk(garageId, {
+      include: [{ model: MotorcycleCatalog, as: 'motorcycle' }],
+    });
+    return { found: true, forbidden: false, entry: updated };
   },
 
   async removeGarageEntryByOwner(garageId, userId) {

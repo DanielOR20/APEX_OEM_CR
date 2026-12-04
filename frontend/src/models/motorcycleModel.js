@@ -27,6 +27,7 @@ export function normalizeMotorcycle(raw) {
 export function normalizeGarageEntry(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const motorcycle = normalizeMotorcycle(raw.motorcycle);
+  const photoUrl = String(raw.photo_url || motorcycle?.image_url || '').trim();
   return {
     ...raw,
     id: Number(raw.id),
@@ -34,6 +35,7 @@ export function normalizeGarageEntry(raw) {
     motorcycle_id: Number(raw.motorcycle_id || motorcycle?.id || 0),
     nickname: raw.nickname ? String(raw.nickname).trim() : '',
     vin: raw.vin ? String(raw.vin).trim().toUpperCase() : '',
+    photo_url: photoUrl,
     total_engine_hours: Number(raw.total_engine_hours || 0),
     hours_offset: Number(raw.hours_offset || 0),
     motorcycle,

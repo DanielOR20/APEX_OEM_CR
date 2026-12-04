@@ -5,6 +5,12 @@ export {
   validateTaxId,
 } from './haciendaIntegration.js';
 export {
+  costaRicaRegistryClient,
+  createCostaRicaRegistryClient,
+  normalizeCostaRicaCedula,
+  toSpanishTitleCase,
+} from './costaRicaRegistryClient.js';
+export {
   nhtsaClient,
   createNhtsaClient,
   normalizeVehicleMake,
@@ -28,3 +34,8 @@ export {
   createYouTubeClient,
   CURATED_MOTO_TUTORIALS,
 } from './youtubeClient.js';
+export {
+  partVisionIdentifier,
+  createPartVisionIdentifier,
+  normalizeSearchText,
+} from './partVisionIdentifier.js';

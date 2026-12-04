@@ -16,7 +16,15 @@ import {
   WifiOff,
   Gauge,
   RotateCcw,
+  Camera,
+  Upload,
+  Info,
+  PenTool,
+  Bluetooth,
+  Clock,
+  X,
 } from 'lucide-react';
+import { resolveBackendAssetUrl } from '../../services/apiClient.js';
 import { garageAndHoursController } from '../../controllers/garageAndHoursController.js';
 import {
   IosModal,
@@ -24,6 +32,26 @@ import {
   paginateItems,
 } from '../../components/ui/IosUiControls';
 import MotorHoursSyncModal from '../../components/MotorHoursSyncModal';
+import { PartVisualIdentifierModal } from '../../components/PartVisualIdentifierModal';
+
+function resolveGaragePhotoUrl(entry) {
+  const moto = entry?.motorcycle || {};
+  const raw = entry?.photo_url || moto.image_url || '';
+  if (raw) {
+    return resolveBackendAssetUrl(raw);
+  }
+  const b = String(moto.brand || '').toLowerCase();
+  if (b.includes('yamaha')) return '/images/motos/yamaha-yz450f.jpg';
+  if (b.includes('honda')) return '/images/motos/honda-crf450r.jpg';
+  if (b.includes('ktm')) return '/images/motos/ktm-300-exc.jpg';
+  if (b.includes('kawasaki')) return '/images/motos/kawasaki-kx250.jpg';
+  if (b.includes('husqvarna')) return '/images/motos/husqvarna-fe350.jpg';
+  if (b.includes('gasgas')) return '/images/motos/gasgas-ec300.jpg';
+  if (b.includes('suzuki')) return '/images/motos/suzuki-rmz450.jpg';
+  if (b.includes('beta')) return '/images/motos/beta-rr300.jpg';
+  if (b.includes('sherco')) return '/images/motos/sherco-300se.jpg';
+  return '/images/motos/yamaha-yz450f.jpg';
+}
 
 const POPULAR_BRANDS = [
   'Yamaha',
@@ -33,10 +61,11 @@ const POPULAR_BRANDS = [
   'Husqvarna',
   'GasGas',
   'Suzuki',
+  'Beta',
+  'Sherco',
   'BMW',
   'Triumph',
   'Ducati',
-  'Beta',
 ];
 
 const YEAR_OPTIONS = Array.from({ length: 32 }, (_, idx) => 2026 - idx);
@@ -67,6 +96,8 @@ export function BuyerGaragePage() {
 
   const [nickname, setNickname] = useState('');
   const [vinOptional, setVinOptional] = useState('');
+  const [selectedPhotoFile, setSelectedPhotoFile] = useState(null);
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState('');
   const [adding, setAdding] = useState(false);
   const [removingId, setRemovingId] = useState(null);
   const [addModalOpen, setAddModalOpen] = useState(false);
@@ -74,15 +105,69 @@ export function BuyerGaragePage() {
 
   const pendingVinModelRef = useRef('');
 
-  // Estado Validación Cruzada en Modal dedicado para evitar desbordamiento vertical
+  // Estado Validación Cruzada e Información Completa en Modales dedicados
   const [activeAgentEntry, setActiveAgentEntry] = useState(null);
   const [agentStates, setAgentStates] = useState({});
+  const [activeInfoEntry, setActiveInfoEntry] = useState(null);
+  const [uploadingPhotoForId, setUploadingPhotoForId] = useState(null);
+  const [infoModalNotice, setInfoModalNotice] = useState({ type: '', text: '' });
 
   // Telemetría de Horómetros y Mantenimiento Predictivo por Motocicleta
   const [telemetryByMoto, setTelemetryByMoto] = useState({});
   const [activeHoursEntry, setActiveHoursEntry] = useState(null);
+  const [hoursModalInitialTab, setHoursModalInitialTab] = useState('ble');
   const [resettingServiceKey, setResettingServiceKey] = useState('');
   const [serviceNotice, setServiceNotice] = useState({ motoId: null, text: '' });
+  const [visualIdentifierOpen, setVisualIdentifierOpen] = useState(false);
+
+  const handleSelectNewMotoPhoto = (e) => {
+    const file = e.target.files?.[0] || null;
+    if (photoPreviewUrl) {
+      URL.revokeObjectURL(photoPreviewUrl);
+    }
+    if (!file) {
+      setSelectedPhotoFile(null);
+      setPhotoPreviewUrl('');
+      return;
+    }
+    setSelectedPhotoFile(file);
+    setPhotoPreviewUrl(URL.createObjectURL(file));
+  };
+
+  const clearNewMotoPhoto = () => {
+    if (photoPreviewUrl) {
+      URL.revokeObjectURL(photoPreviewUrl);
+    }
+    setSelectedPhotoFile(null);
+    setPhotoPreviewUrl('');
+  };
+
+  const handleUpdateExistingPhoto = async (entry, file) => {
+    if (!entry?.id || !file) return;
+    setUploadingPhotoForId(entry.id);
+    setInfoModalNotice({ type: '', text: '' });
+    try {
+      const updated = await garageAndHoursController.updateMotorcyclePhoto(entry.id, file);
+      if (updated) {
+        setGarage((prev) =>
+          prev.map((item) => (Number(item.id) === Number(entry.id) ? updated : item))
+        );
+        setActiveInfoEntry(updated);
+        setInfoModalNotice({
+          type: 'success',
+          text: 'Fotografía real de tu motocicleta actualizada correctamente.',
+        });
+      }
+    } catch (err) {
+      const apiErr = garageAndHoursController.extractError(err);
+      setInfoModalNotice({
+        type: 'error',
+        text: apiErr.message || 'No se pudo subir la imagen seleccionada.',
+      });
+    } finally {
+      setUploadingPhotoForId(null);
+    }
+  };
 
   const effectiveBrand =
     selectedBrand === '__other__' ? customBrand.trim() : selectedBrand.trim();
@@ -334,6 +419,7 @@ export function BuyerGaragePage() {
             motorcycle_id: Number(matchedCatalogVehicle.id),
             nickname: nickname.trim() || undefined,
             vin_optional: vinOptional.trim() || undefined,
+            ...(selectedPhotoFile ? { photoFile: selectedPhotoFile } : {}),
           }
         : {
             brand: effectiveBrand,
@@ -343,6 +429,7 @@ export function BuyerGaragePage() {
               detectedDisplacementCc || selectedModelObj?.displacement_cc || undefined,
             nickname: nickname.trim() || undefined,
             vin_optional: vinOptional.trim() || undefined,
+            ...(selectedPhotoFile ? { photoFile: selectedPhotoFile } : {}),
           };
 
       const createdEntry = await garageAndHoursController.addMotorcycleToGarage(payload);
@@ -354,6 +441,7 @@ export function BuyerGaragePage() {
         setVinFeedback(null);
         setCustomModelText('');
         setDetectedDisplacementCc(null);
+        clearNewMotoPhoto();
         setPage(1);
         setAddModalOpen(false);
         loadData();
@@ -454,14 +542,25 @@ export function BuyerGaragePage() {
             </h1>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setAddModalOpen(true)}
-            className="ios-btn-primary py-2 px-4 text-xs"
-          >
-            <Plus className="h-4 w-4" />
-            Agregar Motocicleta
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setVisualIdentifierOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-2xl border border-[#6D28D9]/30 bg-[#F3E8FF] px-3.5 py-2 text-xs font-semibold text-[#6D28D9] shadow-sm transition hover:bg-[#EDE9FE]"
+            >
+              <Camera className="h-4 w-4" />
+              Identificar Pieza por Foto
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setAddModalOpen(true)}
+              className="ios-btn-primary py-2 px-4 text-xs"
+            >
+              <Plus className="h-4 w-4" />
+              Agregar Motocicleta
+            </button>
+          </div>
         </div>
 
         {errorMsg && (
@@ -496,273 +595,105 @@ export function BuyerGaragePage() {
             </button>
           </div>
         ) : (
-          <div className="grid flex-1 min-h-0 gap-4 md:grid-cols-2 overflow-hidden">
-            {pageItems.map((entry) => {
-              const moto = entry.motorcycle || {};
-              const agentState = agentStates[entry.id] || {};
-              const verdict = agentState.result?.data?.verdict;
+          <div className="flex-1 min-h-0 apple-scroll pb-6 pr-1">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start content-start">
+              {pageItems.map((entry) => {
+                const moto = entry.motorcycle || {};
+                const telemetry = telemetryByMoto[entry.motorcycle_id];
+                const currentHours = Number(
+                  telemetry?.total_engine_hours ?? entry.total_engine_hours ?? 0
+                );
+                const photoSrc = resolveGaragePhotoUrl(entry);
 
-              return (
-                <article
-                  key={entry.id}
-                  className="ios-card-lg flex h-full flex-col justify-between p-5 overflow-hidden"
-                >
-                  <div>
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="ios-pill bg-[#F3E8FF] text-[#6D28D9]">
-                            {moto.category || 'OEM'}
-                          </span>
-                          <span className="font-mono-tech text-xs font-semibold text-[#52525B]">
-                            {moto.year} · {moto.engine_cc}cc
-                          </span>
-                        </div>
-                        <h3 className="mt-2.5 text-lg font-bold text-[#09090B]">
-                          {moto.brand} {moto.model}
-                        </h3>
-                        <p className="text-xs text-[#52525B]">
-                          Versión: {moto.version || 'Standard'}
-                          {entry.nickname ? ` · "${entry.nickname}"` : ''}
-                        </p>
-                        {entry.vin_optional && (
-                          <p className="mt-1 font-mono-tech text-[11px] text-[#52525B]">
-                            VIN: {entry.vin_optional}
-                          </p>
-                        )}
+                return (
+                  <article
+                    key={entry.id}
+                    className="ios-card-lg flex h-auto flex-col justify-between overflow-hidden p-3.5"
+                  >
+                    <div className="space-y-2.5">
+                      {/* Fotografía Real o del Modelo */}
+                      <div className="relative h-32 w-full overflow-hidden rounded-xl border border-[#E5E7EB] bg-[#F5F5F7]">
+                        <img
+                          src={photoSrc}
+                          alt={`${moto.brand || ''} ${moto.model || ''}`}
+                          className="h-full w-full object-contain p-2"
+                        />
+                        <span className="ios-pill absolute left-2.5 top-2.5 bg-white/95 text-[#6D28D9] shadow-sm backdrop-blur-sm">
+                          {moto.category || 'OEM'}
+                        </span>
+                        <span className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-[#09090B]/85 px-2.5 py-1 font-mono-tech text-[11px] font-bold text-white shadow-sm backdrop-blur-sm">
+                          <Gauge className="h-3 w-3 text-[#C4B5FD]" />
+                          {currentHours.toFixed(1)} h
+                        </span>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => handleRemove(entry.id)}
-                        disabled={removingId === entry.id}
-                        title="Eliminar del garaje"
-                        className="rounded-xl border border-[#E5E7EB] p-2 text-[#52525B] hover:border-red-200 hover:bg-red-50 hover:text-red-600 transition"
-                      >
-                        {removingId === entry.id ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : (
-                          <Trash2 className="h-4 w-4" />
-                        )}
-                      </button>
-                    </div>
-
-                    {(() => {
-                      const telemetry = telemetryByMoto[entry.motorcycle_id];
-                      const currentHours = Number(
-                        telemetry?.total_engine_hours ?? entry.total_engine_hours ?? 0,
-                      );
-                      const plans = Array.isArray(telemetry?.maintenance_plans)
-                        ? [...telemetry.maintenance_plans].sort(
-                            (a, b) => Number(b.progress_pct || 0) - Number(a.progress_pct || 0),
-                          )
-                        : [];
-                      const alerts = Array.isArray(telemetry?.alerts) ? telemetry.alerts : [];
-                      const primaryAlert = alerts[0] || null;
-                      const visiblePlans = plans.slice(0, 3);
-                      const activeDevice = telemetry?.active_device;
-
-                      return (
-                        <div className="mt-2.5 rounded-xl border border-[#E5E7EB] bg-[#F5F5F7]/85 p-2.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              <Gauge className="h-3.5 w-3.5 text-[#6D28D9] shrink-0" />
-                              <span className="text-[11px] font-semibold text-[#111827] truncate">
-                                Horómetro Actual
-                              </span>
-                              {activeDevice && (
-                                <span className="rounded-full border border-[#DDD6FE] bg-[#EDE9FE] px-1.5 py-0.5 text-[9px] font-medium text-[#6D28D9] truncate max-w-[110px]">
-                                  {activeDevice.manufacturer || activeDevice.connection_type}
-                                </span>
-                              )}
-                            </div>
-                            <span className="font-mono-tech text-xs font-bold text-[#6D28D9] shrink-0">
-                              {currentHours.toFixed(1)} h
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="truncate text-base sm:text-lg font-bold text-[#09090B]">
+                              {moto.brand} {moto.model}
+                            </h3>
+                            <span className="font-mono-tech text-xs font-semibold text-[#6D28D9]">
+                              {moto.year} · {moto.engine_cc}cc
                             </span>
                           </div>
-
-                          {visiblePlans.length > 0 ? (
-                            <div className="mt-2 space-y-1.5">
-                              {visiblePlans.map((plan) => {
-                                const pct = Math.min(100, Math.max(0, Number(plan.progress_pct || 0)));
-                                const level = plan.alert_level || (pct >= 90 ? 'red' : pct >= 75 ? 'amber' : 'green');
-                                const barColor =
-                                  level === 'red'
-                                    ? 'bg-[#DC2626]'
-                                    : level === 'amber'
-                                      ? 'bg-[#D97706]'
-                                      : 'bg-[#16A34A]';
-                                const textColor =
-                                  level === 'red'
-                                    ? 'text-[#DC2626]'
-                                    : level === 'amber'
-                                      ? 'text-[#B45309]'
-                                      : 'text-[#15803D]';
-                                const resetKey = `${entry.motorcycle_id}-${plan.id}`;
-
-                                return (
-                                  <div key={plan.id} className="space-y-0.5">
-                                    <div className="flex items-center justify-between gap-2 text-[10px]">
-                                      <span className="truncate font-medium text-[#111827]">
-                                        {plan.task_title}
-                                      </span>
-                                      <div className="flex items-center gap-1.5 shrink-0">
-                                        <span className={`font-mono-tech font-semibold ${textColor}`}>
-                                          {Number(plan.hours_used || 0).toFixed(1)} / {Number(plan.interval_hours || 0).toFixed(0)} h ({pct}%)
-                                        </span>
-                                        <button
-                                          type="button"
-                                          onClick={async () => {
-                                            setResettingServiceKey(resetKey);
-                                            setServiceNotice({ motoId: entry.motorcycle_id, text: '' });
-                                            try {
-                                              const refreshed =
-                                                await garageAndHoursController.recordMaintenanceServiceAndRefresh({
-                                                  motorcycle_id: entry.motorcycle_id,
-                                                  plan_id: plan.id,
-                                                });
-                                              if (refreshed) {
-                                                setTelemetryByMoto((prev) => ({
-                                                  ...prev,
-                                                  [entry.motorcycle_id]: refreshed,
-                                                }));
-                                              }
-                                              setServiceNotice({
-                                                motoId: entry.motorcycle_id,
-                                                text: `Servicio "${plan.task_title}" reiniciado en ${currentHours.toFixed(1)} h.`,
-                                              });
-                                            } catch (err) {
-                                              const apiErr =
-                                                garageAndHoursController.extractError(err);
-                                              setServiceNotice({
-                                                motoId: entry.motorcycle_id,
-                                                text: apiErr?.message || 'No fue posible registrar el servicio.',
-                                              });
-                                            } finally {
-                                              setResettingServiceKey('');
-                                            }
-                                          }}
-                                          disabled={resettingServiceKey === resetKey}
-                                          title="Marcar servicio realizado y reiniciar contador"
-                                          className="inline-flex items-center gap-0.5 rounded-md border border-[#E5E7EB] bg-white px-1.5 py-0.5 text-[9px] font-medium text-[#52525B] hover:border-[#6D28D9] hover:text-[#6D28D9] disabled:opacity-50"
-                                        >
-                                          {resettingServiceKey === resetKey ? (
-                                            <Loader2 className="h-2.5 w-2.5 animate-spin" />
-                                          ) : (
-                                            <RotateCcw className="h-2.5 w-2.5" />
-                                          )}
-                                          Servicio
-                                        </button>
-                                      </div>
-                                    </div>
-                                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E5E7EB]">
-                                      <div
-                                        className={`h-full rounded-full transition-all duration-300 ${barColor}`}
-                                        style={{ width: `${pct}%` }}
-                                      />
-                                    </div>
-                                  </div>
-                                );
-                              })}
-
-                              {plans.length > 3 && (
-                                <button
-                                  type="button"
-                                  onClick={() => setActiveHoursEntry(entry)}
-                                  className="text-[10px] font-medium text-[#6D28D9] hover:underline"
-                                >
-                                  Ver los {plans.length} intervalos de mantenimiento
-                                </button>
-                              )}
-                            </div>
-                          ) : (
-                            <p className="mt-1.5 text-[10px] text-[#52525B]">
-                              Sin alertas activas. Puedes personalizar tus intervalos o registrar horas.
+                          <p className="truncate text-xs text-[#52525B]">
+                            Versión: {moto.version || 'Standard'}
+                            {entry.nickname ? ` · "${entry.nickname}"` : ''}
+                          </p>
+                          {entry.vin_optional ? (
+                            <p className="mt-0.5 truncate font-mono-tech text-[11px] text-[#52525B]">
+                              VIN: {entry.vin_optional}
                             </p>
-                          )}
-
-                          {primaryAlert && (
-                            <div
-                              className={`mt-2 flex items-center justify-between gap-2 rounded-lg border px-2 py-1.5 text-[10px] ${
-                                primaryAlert.alert_level === 'red'
-                                  ? 'border-[#FCA5A5] bg-[#FEF2F2] text-[#991B1B]'
-                                  : 'border-[#FCD34D] bg-[#FFFBEB] text-[#92400E]'
-                              }`}
-                            >
-                              <div className="flex items-center gap-1.5 min-w-0">
-                                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                                <span className="truncate font-medium">
-                                  {primaryAlert.task_title} al {primaryAlert.progress_pct}%
-                                </span>
-                              </div>
-                              <Link
-                                to={`/comprador/catalogo?motorcycle_id=${entry.motorcycle_id}&category=${encodeURIComponent(primaryAlert.system_name || '')}`}
-                                className="shrink-0 rounded-md bg-white/90 px-2 py-0.5 font-semibold text-[#6D28D9] border border-[#DDD6FE] hover:bg-white"
-                              >
-                                Ver Repuestos OEM para este Servicio
-                              </Link>
-                            </div>
-                          )}
-
-                          {serviceNotice?.text && serviceNotice.motoId === entry.motorcycle_id && (
-                            <p className="mt-1 text-[10px] font-medium text-[#6D28D9] truncate">
-                              {serviceNotice.text}
+                          ) : (
+                            <p className="mt-0.5 text-[11px] text-[#52525B]/80">
+                              Sin VIN registrado · Catálogo oficial APEX
                             </p>
                           )}
                         </div>
-                      );
-                    })()}
 
-                    {verdict && (
-                      <div className="mt-3 rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] px-3 py-2 text-xs flex items-center justify-between">
-                        <span className="text-[#52525B]">Última verificación OEM:</span>
                         <button
                           type="button"
-                          onClick={() => setActiveAgentEntry(entry)}
-                          className="font-mono-tech font-bold text-[#6D28D9] underline"
+                          onClick={() => handleRemove(entry.id)}
+                          disabled={removingId === entry.id}
+                          title="Eliminar del garaje"
+                          className="shrink-0 rounded-xl border border-[#E5E7EB] p-2 text-[#52525B] hover:border-red-200 hover:bg-red-50 hover:text-red-600 transition"
                         >
-                          {verdict} (Ver detalle)
+                          {removingId === entry.id ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Trash2 className="h-4 w-4" />
+                          )}
                         </button>
                       </div>
-                    )}
-                  </div>
+                    </div>
 
-                  <div className="mt-4 flex flex-wrap gap-2 border-t border-[#E5E7EB] pt-3">
-                    <button
-                      type="button"
-                      onClick={() => runAgent2Validation(entry)}
-                      disabled={agentState.loading}
-                      className="ios-btn-primary flex-1 py-2 text-xs"
-                    >
-                      {agentState.loading ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      ) : (
-                        <Cpu className="h-3.5 w-3.5" />
-                      )}
-                      Validar compatibilidad con mi moto
-                    </button>
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-[#E5E7EB] pt-2.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setInfoModalNotice({ type: '', text: '' });
+                          setActiveInfoEntry(entry);
+                        }}
+                        className="ios-btn-primary flex-1 py-2 text-xs"
+                      >
+                        <Info className="h-3.5 w-3.5" />
+                        Información Completa y Horómetro
+                      </button>
 
-                    <Link
-                      to={`/comprador/catalogo?motorcycle_id=${entry.motorcycle_id}`}
-                      className="ios-btn-secondary py-2 px-3 text-xs"
-                    >
-                      <Search className="h-3.5 w-3.5" />
-                      Piezas OEM
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </Link>
-
-                    <button
-                      type="button"
-                      onClick={() => setActiveHoursEntry(entry)}
-                      className="ios-btn-secondary py-2 px-3 text-xs border-[#DDD6FE] text-[#6D28D9] hover:bg-[#F5F3FF]"
-                    >
-                      <Gauge className="h-3.5 w-3.5" />
-                      Sincronizar / Registrar Horas
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
+                      <Link
+                        to={`/comprador/catalogo?motorcycle_id=${entry.motorcycle_id}`}
+                        className="ios-btn-secondary py-2 px-3 text-xs"
+                      >
+                        <Search className="h-3.5 w-3.5" />
+                        Piezas OEM
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </Link>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
           </div>
         )}
 
@@ -1000,10 +931,61 @@ export function BuyerGaragePage() {
             </div>
           </div>
 
+          {/* Subir foto de tu motocicleta */}
+          <div className="rounded-2xl border border-dashed border-[#CBD5E1] bg-[#F5F5F7] p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                {photoPreviewUrl ? (
+                  <img
+                    src={photoPreviewUrl}
+                    alt="Vista previa de motocicleta"
+                    className="h-16 w-24 rounded-xl border border-[#E5E7EB] object-cover"
+                  />
+                ) : (
+                  <div className="flex h-16 w-24 items-center justify-center rounded-xl border border-[#E5E7EB] bg-white text-[#6D28D9]">
+                    <Camera className="h-6 w-6" />
+                  </div>
+                )}
+                <div>
+                  <p className="text-xs font-bold text-[#09090B]">
+                    Subir foto de tu motocicleta
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#52525B]">
+                    Opcional (JPG, PNG o WEBP · máx. 5 MB). Si la dejas vacía, usaremos la foto oficial del modelo.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <label className="ios-btn-secondary cursor-pointer py-1.5 px-3 text-xs">
+                  <Upload className="h-3.5 w-3.5 text-[#6D28D9]" />
+                  {selectedPhotoFile ? 'Cambiar foto' : 'Elegir imagen'}
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={handleSelectNewMotoPhoto}
+                    className="sr-only"
+                  />
+                </label>
+                {selectedPhotoFile && (
+                  <button
+                    type="button"
+                    onClick={clearNewMotoPhoto}
+                    className="rounded-xl border border-[#E5E7EB] bg-white p-1.5 text-[#52525B] hover:text-red-600"
+                    title="Quitar imagen seleccionada"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
               onClick={() => {
+                clearNewMotoPhoto();
                 setAddModalOpen(false);
                 setModalErrorMsg('');
               }}
@@ -1114,8 +1096,385 @@ export function BuyerGaragePage() {
         )}
       </IosModal>
 
+      {/* Modal Apple: Información Completa y Horómetro */}
+      <IosModal
+        open={Boolean(activeInfoEntry)}
+        onClose={() => setActiveInfoEntry(null)}
+        title={
+          activeInfoEntry
+            ? `${activeInfoEntry.motorcycle?.brand || ''} ${activeInfoEntry.motorcycle?.model || ''} (${activeInfoEntry.motorcycle?.year || ''})`
+            : 'Información Completa'
+        }
+        subtitle="Ficha técnica, fotografía de tu motocicleta, horómetro y mantenimiento preventivo"
+        maxWidth="max-w-4xl"
+      >
+        {activeInfoEntry && (() => {
+          const infoEntry =
+            garage.find((g) => Number(g.id) === Number(activeInfoEntry.id)) || activeInfoEntry;
+          const moto = infoEntry.motorcycle || {};
+          const telemetry = telemetryByMoto[infoEntry.motorcycle_id];
+          const currentHours = Number(
+            telemetry?.total_engine_hours ?? infoEntry.total_engine_hours ?? 0
+          );
+          const plans = Array.isArray(telemetry?.maintenance_plans)
+            ? [...telemetry.maintenance_plans].sort(
+                (a, b) => Number(b.progress_pct || 0) - Number(a.progress_pct || 0)
+              )
+            : [];
+          const alerts = Array.isArray(telemetry?.alerts) ? telemetry.alerts : [];
+          const readings = Array.isArray(telemetry?.readings_history)
+            ? telemetry.readings_history
+            : [];
+          const activeDevice = telemetry?.active_device;
+          const photoSrc = resolveGaragePhotoUrl(infoEntry);
+
+          return (
+            <div className="space-y-4 text-xs">
+              {infoModalNotice.text && (
+                <div
+                  className={`flex items-center gap-2 rounded-xl border px-3 py-2 font-medium ${
+                    infoModalNotice.type === 'error'
+                      ? 'border-red-200 bg-red-50 text-red-800'
+                      : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                  }`}
+                >
+                  {infoModalNotice.type === 'error' ? (
+                    <AlertCircle className="h-4 w-4 shrink-0" />
+                  ) : (
+                    <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  )}
+                  <span>{infoModalNotice.text}</span>
+                </div>
+              )}
+
+              <div className="grid gap-4 lg:grid-cols-12">
+                {/* Columna Izquierda: Fotografía, Ficha Técnica y Cambio de Foto */}
+                <div className="space-y-3 lg:col-span-5">
+                  <div className="relative overflow-hidden rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7]">
+                    <img
+                      src={photoSrc}
+                      alt={`${moto.brand || ''} ${moto.model || ''}`}
+                      className="h-48 w-full object-cover"
+                    />
+                    <span className="ios-pill absolute left-3 top-3 bg-white/95 text-[#6D28D9] shadow-sm">
+                      {moto.category || 'Motocicleta OEM'}
+                    </span>
+                  </div>
+
+                  <label className="ios-btn-secondary w-full cursor-pointer py-2 text-xs">
+                    {uploadingPhotoForId === infoEntry.id ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-[#6D28D9]" />
+                    ) : (
+                      <Camera className="h-3.5 w-3.5 text-[#6D28D9]" />
+                    )}
+                    {uploadingPhotoForId === infoEntry.id
+                      ? 'Subiendo fotografía...'
+                      : 'Actualizar Fotografía Real'}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      disabled={uploadingPhotoForId === infoEntry.id}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) handleUpdateExistingPhoto(infoEntry, file);
+                        e.target.value = '';
+                      }}
+                      className="sr-only"
+                    />
+                  </label>
+
+                  <div className="rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-3.5 space-y-2">
+                    <h3 className="font-bold text-[#09090B]">Ficha Técnica</h3>
+                    <div className="grid grid-cols-2 gap-y-1.5 gap-x-2 text-[11px]">
+                      <span className="text-[#52525B]">Marca / Modelo:</span>
+                      <span className="font-semibold text-[#09090B] text-right">
+                        {moto.brand} {moto.model}
+                      </span>
+                      <span className="text-[#52525B]">Año / Cilindraje:</span>
+                      <span className="font-mono-tech font-semibold text-[#09090B] text-right">
+                        {moto.year} · {moto.engine_cc}cc
+                      </span>
+                      <span className="text-[#52525B]">Versión:</span>
+                      <span className="font-medium text-[#18181B] text-right">
+                        {moto.version || 'Standard'}
+                      </span>
+                      <span className="text-[#52525B]">Apodo:</span>
+                      <span className="font-medium text-[#18181B] text-right">
+                        {infoEntry.nickname || 'Sin apodo'}
+                      </span>
+                      <span className="text-[#52525B]">VIN / Chasis:</span>
+                      <span className="font-mono-tech font-medium text-[#18181B] text-right break-all">
+                        {infoEntry.vin_optional || 'No especificado'}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2 border-t border-[#E5E7EB] pt-2.5">
+                      <button
+                        type="button"
+                        onClick={() => runAgent2Validation(infoEntry)}
+                        className="ios-btn-secondary flex-1 py-1.5 text-[11px]"
+                      >
+                        <Cpu className="h-3.5 w-3.5 text-[#6D28D9]" />
+                        Validar Compatibilidad
+                      </button>
+                      <Link
+                        to={`/comprador/catalogo?motorcycle_id=${infoEntry.motorcycle_id}`}
+                        className="ios-btn-secondary py-1.5 px-3 text-[11px]"
+                      >
+                        Catálogo OEM
+                      </Link>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Columna Derecha: Panel Completo de Horómetro y Mantenimiento */}
+                <div className="space-y-3 lg:col-span-7">
+                  <div className="rounded-2xl border border-[#DDD6FE] bg-[#F5F3FF]/80 p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6D28D9]">
+                          Horómetro y Mantenimiento
+                        </p>
+                        <div className="mt-0.5 flex items-center gap-2">
+                          <span className="font-mono-tech text-2xl font-bold text-[#09090B]">
+                            {currentHours.toFixed(1)} h
+                          </span>
+                          {activeDevice && (
+                            <span className="rounded-full border border-[#DDD6FE] bg-white px-2.5 py-0.5 text-[10px] font-semibold text-[#6D28D9]">
+                              {activeDevice.manufacturer || activeDevice.connection_type}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setHoursModalInitialTab('manual');
+                            setActiveHoursEntry(infoEntry);
+                          }}
+                          className="ios-btn-secondary bg-white py-1.5 px-3 text-[11px]"
+                        >
+                          <PenTool className="h-3.5 w-3.5 text-[#6D28D9]" />
+                          Registrar Horas Manualmente
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setHoursModalInitialTab('ble');
+                            setActiveHoursEntry(infoEntry);
+                          }}
+                          className="ios-btn-primary py-1.5 px-3 text-[11px]"
+                        >
+                          <Bluetooth className="h-3.5 w-3.5" />
+                          Conectar Horómetro
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {alerts.length > 0 && (
+                    <div className="space-y-1.5">
+                      {alerts.map((al) => (
+                        <div
+                          key={`${al.plan_id}-${al.task_title}`}
+                          className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-[11px] ${
+                            al.alert_level === 'red'
+                              ? 'border-[#FCA5A5] bg-[#FEF2F2] text-[#991B1B]'
+                              : 'border-[#FCD34D] bg-[#FFFBEB] text-[#92400E]'
+                          }`}
+                        >
+                          <div className="flex items-center gap-1.5 font-medium">
+                            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                            <span>
+                              {al.task_title} al {al.progress_pct}% ({al.message})
+                            </span>
+                          </div>
+                          <Link
+                            to={`/comprador/catalogo?motorcycle_id=${infoEntry.motorcycle_id}&category=${encodeURIComponent(al.system_name || '')}`}
+                            className="rounded-lg border border-[#DDD6FE] bg-white px-2 py-0.5 font-semibold text-[#6D28D9]"
+                          >
+                            Ver Repuestos OEM
+                          </Link>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Barras completas de desgaste por subsistema */}
+                  <div className="rounded-2xl border border-[#E5E7EB] bg-white p-3.5 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <h4 className="font-bold text-[#09090B]">
+                        Desgaste por Subsistema ({plans.length})
+                      </h4>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHoursModalInitialTab('plan');
+                          setActiveHoursEntry(infoEntry);
+                        }}
+                        className="text-[11px] font-semibold text-[#6D28D9] hover:underline"
+                      >
+                        Configurar intervalos →
+                      </button>
+                    </div>
+
+                    {plans.length > 0 ? (
+                      <div className="space-y-2.5 max-h-48 overflow-y-auto pr-1">
+                        {plans.map((plan) => {
+                          const pct = Math.min(100, Math.max(0, Number(plan.progress_pct || 0)));
+                          const level =
+                            plan.alert_level || (pct >= 90 ? 'red' : pct >= 75 ? 'amber' : 'green');
+                          const barColor =
+                            level === 'red'
+                              ? 'bg-[#DC2626]'
+                              : level === 'amber'
+                                ? 'bg-[#D97706]'
+                                : 'bg-[#16A34A]';
+                          const textColor =
+                            level === 'red'
+                              ? 'text-[#DC2626]'
+                              : level === 'amber'
+                                ? 'text-[#B45309]'
+                                : 'text-[#15803D]';
+                          const resetKey = `${infoEntry.motorcycle_id}-${plan.id}`;
+
+                          return (
+                            <div key={plan.id} className="space-y-1">
+                              <div className="flex items-center justify-between gap-2 text-[11px]">
+                                <span className="font-semibold text-[#18181B] truncate">
+                                  {plan.task_title}
+                                </span>
+                                <div className="flex items-center gap-2 shrink-0">
+                                  <span className={`font-mono-tech font-semibold ${textColor}`}>
+                                    {Number(plan.hours_used || 0).toFixed(1)} /{' '}
+                                    {Number(plan.interval_hours || 0).toFixed(0)} h ({pct}%)
+                                  </span>
+                                  <button
+                                    type="button"
+                                    disabled={resettingServiceKey === resetKey}
+                                    onClick={async () => {
+                                      setResettingServiceKey(resetKey);
+                                      setServiceNotice({ motoId: infoEntry.motorcycle_id, text: '' });
+                                      try {
+                                        const refreshed =
+                                          await garageAndHoursController.recordMaintenanceServiceAndRefresh({
+                                            motorcycle_id: infoEntry.motorcycle_id,
+                                            plan_id: plan.id,
+                                          });
+                                        if (refreshed) {
+                                          setTelemetryByMoto((prev) => ({
+                                            ...prev,
+                                            [infoEntry.motorcycle_id]: refreshed,
+                                          }));
+                                        }
+                                        setServiceNotice({
+                                          motoId: infoEntry.motorcycle_id,
+                                          text: `Servicio "${plan.task_title}" registrado en ${currentHours.toFixed(1)} h.`,
+                                        });
+                                      } catch (err) {
+                                        const apiErr = garageAndHoursController.extractError(err);
+                                        setServiceNotice({
+                                          motoId: infoEntry.motorcycle_id,
+                                          text:
+                                            apiErr?.message ||
+                                            'No fue posible registrar el servicio.',
+                                        });
+                                      } finally {
+                                        setResettingServiceKey('');
+                                      }
+                                    }}
+                                    className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-[#F5F5F7] px-2 py-0.5 text-[10px] font-semibold text-[#18181B] hover:border-[#6D28D9] hover:text-[#6D28D9] disabled:opacity-50"
+                                  >
+                                    {resettingServiceKey === resetKey ? (
+                                      <Loader2 className="h-2.5 w-2.5 animate-spin" />
+                                    ) : (
+                                      <RotateCcw className="h-2.5 w-2.5" />
+                                    )}
+                                    Servicio
+                                  </button>
+                                </div>
+                              </div>
+                              <div className="h-2 w-full overflow-hidden rounded-full bg-[#E5E7EB]">
+                                <div
+                                  className={`h-full rounded-full transition-all duration-300 ${barColor}`}
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-[#52525B]">
+                        Aún no hay intervalos configurados para esta motocicleta.
+                      </p>
+                    )}
+
+                    {serviceNotice?.text && serviceNotice.motoId === infoEntry.motorcycle_id && (
+                      <p className="text-[11px] font-semibold text-[#6D28D9]">
+                        {serviceNotice.text}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Historial reciente de lecturas */}
+                  <div className="rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-3.5 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <h4 className="flex items-center gap-1.5 font-bold text-[#09090B]">
+                        <Clock className="h-3.5 w-3.5 text-[#6D28D9]" />
+                        Historial Reciente de Lecturas ({readings.length})
+                      </h4>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHoursModalInitialTab('history');
+                          setActiveHoursEntry(infoEntry);
+                        }}
+                        className="text-[11px] font-semibold text-[#6D28D9] hover:underline"
+                      >
+                        Ver todo →
+                      </button>
+                    </div>
+
+                    {readings.length > 0 ? (
+                      <div className="divide-y divide-[#E5E7EB] rounded-xl border border-[#E5E7EB] bg-white">
+                        {readings.slice(0, 4).map((r) => (
+                          <div
+                            key={r.id}
+                            className="flex items-center justify-between px-3 py-1.5 text-[11px]"
+                          >
+                            <div>
+                              <span className="font-semibold text-[#09090B]">
+                                {r.origin_label || r.capture_method}
+                              </span>
+                              {r.notes && (
+                                <span className="ml-2 text-[#52525B]">· {r.notes}</span>
+                              )}
+                            </div>
+                            <span className="font-mono-tech font-bold text-[#6D28D9]">
+                              {Number(r.hours_recorded || 0).toFixed(1)} h
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-[#52525B]">
+                        Sin lecturas sincronizadas todavía. Registra tus primeras horas arriba.
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+      </IosModal>
+
       <MotorHoursSyncModal
         open={Boolean(activeHoursEntry)}
+        initialTab={hoursModalInitialTab}
         onClose={() => setActiveHoursEntry(null)}
         garageEntry={activeHoursEntry}
         telemetry={activeHoursEntry ? telemetryByMoto[activeHoursEntry.motorcycle_id] || null : null}
@@ -1135,6 +1494,14 @@ export function BuyerGaragePage() {
             // Ignora error silencioso tras actualización
           }
         }}
+      />
+
+      <PartVisualIdentifierModal
+        open={visualIdentifierOpen}
+        onClose={() => setVisualIdentifierOpen(false)}
+        garage={garage}
+        vehicles={vehicles}
+        defaultMotorcycleId={garage[0]?.motorcycle_id ? String(garage[0].motorcycle_id) : ''}
       />
     </div>
   );

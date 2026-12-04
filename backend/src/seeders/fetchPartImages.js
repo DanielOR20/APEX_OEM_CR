@@ -64,6 +64,27 @@ const MOTO_ASSET_SPECS = [
     accent: '#B91C1C',
     searchQueries: ['GasGas EC 300 motorcycle', 'Gas Gas enduro motorcycle'],
   },
+  {
+    slug: 'suzuki-rmz450',
+    title: 'Suzuki RM-Z450',
+    subtitle: '4T DOHC · Doble Viga Aluminio',
+    accent: '#EAB308',
+    searchQueries: ['Suzuki RM-Z450', 'Suzuki RM-Z motocross'],
+  },
+  {
+    slug: 'beta-rr300',
+    title: 'Beta RR 300 Racing',
+    subtitle: '2T Enduro · Suspensión Kayaba AOS',
+    accent: '#DC2626',
+    searchQueries: ['Beta RR 300', 'Beta enduro motorcycle'],
+  },
+  {
+    slug: 'sherco-300se',
+    title: 'Sherco 300 SE Factory',
+    subtitle: '2T Válvula Electrónica + Brembo',
+    accent: '#1D4ED8',
+    searchQueries: ['Sherco 300 SE', 'Sherco enduro'],
+  },
 ];
 
 const PART_ASSET_SPECS = [

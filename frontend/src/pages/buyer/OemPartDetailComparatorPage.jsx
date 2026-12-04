@@ -362,7 +362,7 @@ export function OemPartDetailComparatorPage() {
                   src={part.motorcycle?.image_url}
                   brand={part.motorcycle?.brand}
                   model={part.motorcycle?.model}
-                  className="h-36 w-full rounded-2xl border border-[#E5E7EB]"
+                  className="aspect-[16/10] w-full rounded-2xl border border-[#E5E7EB]"
                 />
                 <p className="text-xs leading-relaxed text-[#52525B]">
                   El modelo 3D interactivo para{' '}
@@ -402,7 +402,7 @@ export function OemPartDetailComparatorPage() {
 
           {/* Derecha: Galería de Estudio + Ficha Técnica OEM */}
           <div className="ios-card-lg xl:col-span-5 flex h-full min-h-0 flex-col justify-between gap-3 overflow-hidden p-5">
-            <div className="space-y-3 overflow-y-auto pr-1 flex-1 min-h-0">
+            <div className="space-y-3 apple-scroll pr-1 flex-1 min-h-0">
               <div className="relative overflow-hidden rounded-2xl border border-[#E5E7EB]">
                 <PartImage
                   src={part.image_url}
@@ -410,7 +410,7 @@ export function OemPartDetailComparatorPage() {
                   systemName={part.system_name}
                   partName={part.name}
                   alt={part.name}
-                  className="h-48 w-full border-b-0"
+                  className="aspect-[4/3] w-full border-b-0"
                 />
                 <button
                   type="button"
@@ -594,7 +594,7 @@ export function OemPartDetailComparatorPage() {
                         oem_code: part.oem_code,
                         part_id: part.id,
                         message: defaultMsg,
-                        channel: 'web_simulator',
+                        channel: 'web_chat',
                       });
                       setWaResponse(waData || null);
                     } catch (err) {
@@ -787,7 +787,7 @@ export function OemPartDetailComparatorPage() {
         open={waModalOpen}
         onClose={() => setWaModalOpen(false)}
         title="Bot Inteligente WhatsApp · APEX OEM CR"
-        subtitle="Simulador conectado en vivo al webhook oficial + stock en talleres + TC BCCR"
+        subtitle="Consulta en vivo al canal WhatsApp · stock en talleres + TC BCCR"
         maxWidth="max-w-lg"
       >
         <div className="space-y-3 text-xs">
@@ -804,7 +804,7 @@ export function OemPartDetailComparatorPage() {
                   oem_code: part.oem_code,
                   part_id: part.id,
                   message: waPrompt.trim(),
-                  channel: 'web_simulator',
+                  channel: 'web_chat',
                 });
                 setWaResponse(waData || null);
               } catch (err) {
@@ -1028,7 +1028,7 @@ function ModalitySideBySideCards({ offer, pricing, part, onSelectModality }) {
         open={waModalOpen}
         onClose={() => setWaModalOpen(false)}
         title="Bot Inteligente WhatsApp · APEX OEM CR"
-        subtitle="Simulador conectado en vivo al webhook oficial + stock en talleres + TC BCCR"
+        subtitle="Consulta en vivo al canal WhatsApp · stock en talleres + TC BCCR"
         maxWidth="max-w-lg"
       >
         <div className="space-y-3 text-xs">
@@ -1045,7 +1045,7 @@ function ModalitySideBySideCards({ offer, pricing, part, onSelectModality }) {
                   oem_code: part.oem_code,
                   part_id: part.id,
                   message: waPrompt.trim(),
-                  channel: 'web_simulator',
+                  channel: 'web_chat',
                 });
                 setWaResponse(waData || null);
               } catch (err) {

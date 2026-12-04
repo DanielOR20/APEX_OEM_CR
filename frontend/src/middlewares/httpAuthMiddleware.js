@@ -71,7 +71,12 @@ export function attachHttpAuthMiddleware(axiosInstance) {
         config.headers = config.headers || {};
         config.headers.Authorization = `Bearer ${token}`;
       }
-      if (config.data && !(typeof FormData !== 'undefined' && config.data instanceof FormData)) {
+      if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
+        if (config.headers) {
+          delete config.headers['Content-Type'];
+          delete config.headers['content-type'];
+        }
+      } else if (config.data) {
         config.data = sanitizeOutboundPayload(config.data);
       }
       if (config.params && typeof config.params === 'object') {

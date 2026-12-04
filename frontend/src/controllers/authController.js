@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getDashboardPathForRole, useAuth } from '../context/AuthContext.jsx';
 import { syncSessionStorageAliases } from '../migrations/storageMigrationRunner.js';
 import { extractApiError } from '../middlewares/httpAuthMiddleware.js';
@@ -8,6 +8,77 @@ import {
   normalizeUser,
 } from '../models/userModel.js';
 import { authService } from '../services/authService.js';
+import { integrationService } from '../services/integrationService.js';
+
+export function useCostaRicaRegistryAutoFill({ cedula, enabled = true, onMatch }) {
+  const [searchingRegistry, setSearchingRegistry] = useState(false);
+  const [registryVerified, setRegistryVerified] = useState(false);
+  const [registryInfo, setRegistryInfo] = useState(null);
+  const lastQueriedRef = useRef('');
+  const onMatchRef = useRef(onMatch);
+
+  useEffect(() => {
+    onMatchRef.current = onMatch;
+  }, [onMatch]);
+
+  useEffect(() => {
+    const cleanDigits = String(cedula || '').replace(/\D/g, '');
+    if (!enabled || (cleanDigits.length !== 9 && cleanDigits.length !== 10)) {
+      if (cleanDigits.length < 9 || cleanDigits.length > 10) {
+        setRegistryVerified(false);
+        setRegistryInfo(null);
+        lastQueriedRef.current = '';
+      }
+      return undefined;
+    }
+
+    if (lastQueriedRef.current === cleanDigits) {
+      return undefined;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setSearchingRegistry(true);
+      try {
+        const res = await integrationService.lookupCivilRegistry(cleanDigits);
+        if (cancelled) return;
+        lastQueriedRef.current = cleanDigits;
+        if (res?.found && res?.full_name) {
+          setRegistryVerified(true);
+          setRegistryInfo(res);
+          onMatchRef.current?.(res);
+        } else {
+          setRegistryVerified(false);
+          setRegistryInfo(res || null);
+        }
+      } catch {
+        if (!cancelled) {
+          setRegistryVerified(false);
+        }
+      } finally {
+        if (!cancelled) {
+          setSearchingRegistry(false);
+        }
+      }
+    }, 420);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [cedula, enabled]);
+
+  return {
+    searchingRegistry,
+    registryVerified,
+    registryInfo,
+    resetRegistryState: () => {
+      setRegistryVerified(false);
+      setRegistryInfo(null);
+      lastQueriedRef.current = '';
+    },
+  };
+}
 
 export const PHONE_CR_REGEX = /^(\+506[\s-]?)?[245678]\d{3}[\s-]?\d{4}$/;
 export const PASSWORD_POLICY_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
@@ -181,6 +252,10 @@ export function useAuthController() {
     return authService.confirmPasswordReset(payload);
   }, []);
 
+  const lookupCivilRegistry = useCallback(async (cedula) => {
+    return integrationService.lookupCivilRegistry(cedula);
+  }, []);
+
   const isDeliveryProfileReady = useMemo(
     () => hasCompleteCostaRicaDeliveryProfile(auth.user),
     [auth.user]
@@ -205,6 +280,7 @@ export function useAuthController() {
     updateDeliveryProfile,
     requestPasswordRecovery,
     confirmPasswordRecovery,
+    lookupCivilRegistry,
     validateCostaRicaPhone,
     validatePasswordStrength,
     validateBuyerRegistrationInput,

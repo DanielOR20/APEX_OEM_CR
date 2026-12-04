@@ -7,10 +7,14 @@ import {
   CheckCircle2,
   AlertCircle,
   Building2,
+  Loader2,
   ShieldCheck,
   Clock,
 } from 'lucide-react';
-import { useAuthController } from '../controllers/authController.js';
+import {
+  useAuthController,
+  useCostaRicaRegistryAutoFill,
+} from '../controllers/authController.js';
 import { IosSegmentedTabs } from '../components/ui/IosUiControls';
 
 const PHONE_REGEX = /^\+506[\s-]?\d{4}[\s-]?\d{4}$/;
@@ -43,6 +47,7 @@ export function RegisterWorkshopPage() {
   } = useAuthController();
 
   // Representative user fields
+  const [repCedula, setRepCedula] = useState('');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('+506 ');
@@ -66,6 +71,33 @@ export function RegisterWorkshopPage() {
   const [errorState, setErrorState] = useState({ message: '', details: [] });
   const [createdResult, setCreatedResult] = useState(null);
   const [activeTab, setActiveTab] = useState('rep');
+
+  const {
+    searchingRegistry: searchingRepRegistry,
+    registryVerified: repRegistryVerified,
+  } = useCostaRicaRegistryAutoFill({
+    cedula: repCedula,
+    onMatch: (res) => {
+      if (res?.full_name) {
+        setFullName(res.full_name);
+      }
+    },
+  });
+
+  const {
+    searchingRegistry: searchingBizRegistry,
+    registryVerified: bizRegistryVerified,
+  } = useCostaRicaRegistryAutoFill({
+    cedula: legalId,
+    onMatch: (res) => {
+      if (res?.full_name) {
+        setBusinessName(res.full_name);
+        if (!fullName.trim() && res.id_type === 'fisica') {
+          setFullName(res.full_name);
+        }
+      }
+    },
+  });
 
   const toggleBrand = (brand) => {
     setAuthorizedBrands((prev) =>
@@ -296,7 +328,31 @@ export function RegisterWorkshopPage() {
               </h2>
 
               <div className="grid gap-3 sm:grid-cols-2">
-                <div className="sm:col-span-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#18181B]">
+                    Cédula del representante (opcional CR)
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="text"
+                      value={repCedula}
+                      onChange={(e) => setRepCedula(e.target.value)}
+                      placeholder="1-1456-0789"
+                      className="ios-input py-2 pr-7 font-mono-tech text-xs"
+                    />
+                    {searchingRepRegistry && (
+                      <Loader2 className="absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-[#6D28D9]" />
+                    )}
+                  </div>
+                  {repRegistryVerified && (
+                    <p className="mt-1 flex items-center gap-1 text-[10px] font-semibold text-emerald-700">
+                      <CheckCircle2 className="h-3 w-3 shrink-0" />
+                      Verificado en Registro Civil / Hacienda CR
+                    </p>
+                  )}
+                </div>
+
+                <div>
                   <label className="mb-1 block text-xs font-semibold text-[#18181B]">
                     Nombre completo del representante
                   </label>
@@ -413,15 +469,26 @@ export function RegisterWorkshopPage() {
 
                 <div>
                   <label className="mb-1 block text-[11px] font-semibold text-[#18181B]">
-                    Cédula Jurídica (Hacienda)
+                    Cédula Jurídica / Física (Hacienda)
                   </label>
-                  <input
-                    type="text"
-                    value={legalId}
-                    onChange={(e) => setLegalId(e.target.value)}
-                    placeholder="3-101-XXXXXX"
-                    className="ios-input font-mono-tech py-1.5 text-xs"
-                  />
+                  <div className="relative">
+                    <input
+                      type="text"
+                      value={legalId}
+                      onChange={(e) => setLegalId(e.target.value)}
+                      placeholder="3-101-XXXXXX"
+                      className="ios-input font-mono-tech py-1.5 pr-7 text-xs"
+                    />
+                    {searchingBizRegistry && (
+                      <Loader2 className="absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-[#6D28D9]" />
+                    )}
+                  </div>
+                  {bizRegistryVerified && (
+                    <p className="mt-0.5 flex items-center gap-1 text-[10px] font-semibold text-emerald-700">
+                      <CheckCircle2 className="h-3 w-3 shrink-0" />
+                      Verificado en Registro Civil / Hacienda CR
+                    </p>
+                  )}
                 </div>
 
                 <div>

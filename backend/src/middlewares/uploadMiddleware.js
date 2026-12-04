@@ -4,12 +4,15 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import multer from 'multer';
 import { AppError } from './errorHandler.js';
+import { requestSanitizer } from './requestSanitizer.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 export const UPLOADS_ROOT = path.resolve(__dirname, '../../uploads');
 export const EVIDENCES_DIR = path.join(UPLOADS_ROOT, 'evidences');
 export const MODELS3D_DIR = path.join(UPLOADS_ROOT, 'models3d');
+export const GARAGE_DIR = path.join(UPLOADS_ROOT, 'garage');
+export const IDENTIFICATIONS_DIR = path.join(UPLOADS_ROOT, 'identifications');
 
 const BLOCKED_EXTENSIONS = new Set([
   '.exe',
@@ -55,6 +58,20 @@ export const UPLOAD_POLICIES = Object.freeze({
       'application/octet-stream',
       'application/json',
     ]),
+  }),
+  garagePhoto: Object.freeze({
+    folder: 'garage',
+    directory: GARAGE_DIR,
+    maxBytes: 5 * 1024 * 1024,
+    allowedExtensions: new Set(['.jpg', '.jpeg', '.png', '.webp']),
+    allowedMimeTypes: new Set(['image/jpeg', 'image/png', 'image/webp']),
+  }),
+  identificationImage: Object.freeze({
+    folder: 'identifications',
+    directory: IDENTIFICATIONS_DIR,
+    maxBytes: 6 * 1024 * 1024,
+    allowedExtensions: new Set(['.jpg', '.jpeg', '.png', '.webp']),
+    allowedMimeTypes: new Set(['image/jpeg', 'image/png', 'image/webp']),
   }),
 });
 
@@ -237,3 +254,68 @@ function createMulterUploader(policyName) {
 
 export const uploadEvidenceMiddleware = createMulterUploader('evidence');
 export const uploadModel3DMiddleware = createMulterUploader('model3d');
+
+export function createOptionalImageFieldsMiddleware(policyName, fieldNames = ['photo', 'file']) {
+  const policy = UPLOAD_POLICIES[policyName];
+  fs.mkdirSync(policy.directory, { recursive: true });
+
+  const storage = multer.diskStorage({
+    destination: (_req, _file, cb) => {
+      fs.mkdirSync(policy.directory, { recursive: true });
+      cb(null, policy.directory);
+    },
+    filename: (_req, file, cb) => {
+      const ext = path.extname(file.originalname || '').toLowerCase();
+      cb(null, `${Date.now()}-${crypto.randomUUID()}${ext}`);
+    },
+  });
+
+  const multiUpload = multer({
+    storage,
+    limits: {
+      fileSize: policy.maxBytes,
+      files: 1,
+    },
+    fileFilter: (_req, file, cb) => {
+      const check = validateUploadFile(file, policyName);
+      if (!check.ok) {
+        return cb(new AppError(check.reason, 400, 'INVALID_FILE_TYPE'));
+      }
+      return cb(null, true);
+    },
+  }).fields(fieldNames.map((name) => ({ name, maxCount: 1 })));
+
+  return (req, res, next) => {
+    const contentType = String(req.headers?.['content-type'] || '').toLowerCase();
+    if (!contentType.includes('multipart/form-data')) {
+      return next();
+    }
+
+    return multiUpload(req, res, (err) => {
+      if (err) return next(err);
+      let picked = null;
+      for (const name of fieldNames) {
+        if (req.files?.[name]?.[0]) {
+          picked = req.files[name][0];
+          break;
+        }
+      }
+      if (picked) {
+        req.file = picked;
+      }
+      return verifyUploadedFileSignature(req, res, (sigErr) => {
+        if (sigErr) return next(sigErr);
+        return requestSanitizer(req, res, next);
+      });
+    });
+  };
+}
+
+export const uploadGaragePhotoMiddleware = createOptionalImageFieldsMiddleware('garagePhoto', [
+  'photo',
+  'file',
+]);
+export const uploadIdentificationImageMiddleware = createOptionalImageFieldsMiddleware(
+  'identificationImage',
+  ['image', 'photo', 'file']
+);

@@ -24,7 +24,7 @@ const INITIAL_MESSAGE = {
 const INITIAL_WA_MESSAGE = {
   id: 'wa-welcome',
   role: 'assistant',
-  text: 'Simulador en vivo de Meta WhatsApp Cloud API conectado al catálogo MySQL y BCCR. Escribe un código OEM o repuesto (ej. "Precio pistón Yamaha YZ450F" o "B2W-15100-00-00").',
+  text: 'Canal WhatsApp oficial conectado al catálogo de repuestos OEM, inventario en talleres y tipo de cambio BCCR. Escribe un código OEM o pieza (ej. "Precio pistón Yamaha YZ450F" o "B2W-15100-00-00").',
   sources: [],
 };
 
@@ -79,7 +79,7 @@ export function BuyerAssistantWidget() {
           phone: '50688880000',
           sender_name: 'Comprador APEX',
           message: question,
-          channel: 'web_simulator',
+          channel: 'web_chat',
         });
         const payload = data?.data || {};
         const matches = Array.isArray(payload.matched_parts) ? payload.matched_parts : [];
@@ -239,7 +239,7 @@ export function BuyerAssistantWidget() {
                       : 'text-[#52525B] hover:text-[#09090B]'
                   }`}
                 >
-                  Simulador Bot WhatsApp
+                  WhatsApp en Vivo
                 </button>
               </div>
 

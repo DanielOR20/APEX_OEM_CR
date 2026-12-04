@@ -33,6 +33,10 @@ export const UserGarage = sequelize.define(
       type: DataTypes.STRING(50),
       allowNull: true,
     },
+    photo_url: {
+      type: DataTypes.STRING(500),
+      allowNull: true,
+    },
     total_engine_hours: {
       type: DataTypes.DECIMAL(8, 2),
       allowNull: false,

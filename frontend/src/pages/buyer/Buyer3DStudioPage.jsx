@@ -25,79 +25,10 @@ import {
 } from '../../components/OemAssemblyViewer3D';
 import { PartImage } from '../../components/PartImage';
 import { YouTubeTutorialsModal } from '../../components/YouTubeTutorialsModal';
-import { studio3dController } from '../../controllers/studio3dController.js';
-
-const CANONICAL_MOTO_SPECS = [
-  {
-    slug: 'yamaha-yz450f',
-    brand: 'Yamaha',
-    model: 'YZ450F',
-    year: 2024,
-    engine_cc: 449,
-    category: 'Motocross 4T',
-    subtitle: '4T DOHC · Culata Invertida',
-    hasInteractive3D: true,
-    matchVehicle: (v) =>
-      String(v?.brand || '').toLowerCase().includes('yamaha') &&
-      String(v?.model || '').toLowerCase().includes('yz450'),
-    fallbackMatch: (v) => String(v?.brand || '').toLowerCase().includes('yamaha'),
-  },
-  {
-    slug: 'honda-crf450r',
-    brand: 'Honda',
-    model: 'CRF450R',
-    year: 2024,
-    engine_cc: 449,
-    category: 'Motocross 4T',
-    subtitle: '4T Unicam HRC · Chasis Aluminio',
-    hasInteractive3D: false,
-    matchVehicle: (v) => String(v?.brand || '').toLowerCase().includes('honda'),
-  },
-  {
-    slug: 'ktm-300-exc',
-    brand: 'KTM',
-    model: '300 EXC TPI',
-    year: 2024,
-    engine_cc: 293,
-    category: 'Enduro 2T',
-    subtitle: '2T Inyección Electrónica · WP XPLOR',
-    hasInteractive3D: false,
-    matchVehicle: (v) => String(v?.brand || '').toLowerCase().includes('ktm'),
-  },
-  {
-    slug: 'kawasaki-kx250',
-    brand: 'Kawasaki',
-    model: 'KX250',
-    year: 2024,
-    engine_cc: 249,
-    category: 'Motocross 4T',
-    subtitle: '4T Dual-Injector · Embrague Hidráulico',
-    hasInteractive3D: false,
-    matchVehicle: (v) => String(v?.brand || '').toLowerCase().includes('kawasaki'),
-  },
-  {
-    slug: 'husqvarna-fe350',
-    brand: 'Husqvarna',
-    model: 'FE 350',
-    year: 2024,
-    engine_cc: 349,
-    category: 'Enduro 4T',
-    subtitle: '4T Enduro Pro · Subchasis Compuesto',
-    hasInteractive3D: false,
-    matchVehicle: (v) => String(v?.brand || '').toLowerCase().includes('husqvarna'),
-  },
-  {
-    slug: 'gasgas-ec300',
-    brand: 'GasGas',
-    model: 'EC 300',
-    year: 2024,
-    engine_cc: 293,
-    category: 'Enduro 2T',
-    subtitle: '2T Enduro · Chasis Acero Cromoly',
-    hasInteractive3D: false,
-    matchVehicle: (v) => String(v?.brand || '').toLowerCase().includes('gasgas'),
-  },
-];
+import {
+  mergeStudioShowcaseBikes,
+  studio3dController,
+} from '../../controllers/studio3dController.js';
 
 const SYSTEM_GROUP_ORDER = [
   'Motor y Cilindro',
@@ -137,8 +68,8 @@ export function Buyer3DStudioPage() {
   const [vehicles, setVehicles] = useState([]);
   const [loadingVehicles, setLoadingVehicles] = useState(true);
 
-  // Vista 1 por defecto: null = Cuadrícula visual de las 6 motos
-  // Vista 2 activa: slug o id de moto seleccionada = Estudio 3D pantalla completa
+  // Vista 1 por defecto: null = Cuadrícula visual de las 9 motos Motocross / Enduro
+  // Vista 2 activa: slug de moto seleccionada = Estudio 3D pantalla completa
   const [selectedMotoSlug, setSelectedMotoSlug] = useState(null);
 
   const [vehicleParts, setVehicleParts] = useState([]);
@@ -177,32 +108,8 @@ export function Buyer3DStudioPage() {
     };
   }, []);
 
-  // Construye las 6 tarjetas canónicas con su fotografía real .jpg garantizada
-  const showcaseBikes = useMemo(() => {
-    return CANONICAL_MOTO_SPECS.map((spec) => {
-      const matched =
-        vehicles.find(spec.matchVehicle) ||
-        (spec.fallbackMatch ? vehicles.find(spec.fallbackMatch) : null);
-
-      const resolvedSlug = spec.slug;
-      const dbImage = matched?.image_url ? String(matched.image_url).trim() : '';
-      const photoSrc = dbImage.endsWith('.jpg') || dbImage.endsWith('.png')
-        ? dbImage
-        : `/images/motos/${resolvedSlug}.jpg`;
-
-      return {
-        ...spec,
-        id: matched?.id ?? null,
-        brand: matched?.brand || spec.brand,
-        model: matched?.model || spec.model,
-        year: matched?.year || spec.year,
-        engine_cc: matched?.engine_cc || spec.engine_cc,
-        category: matched?.category || spec.category,
-        model3d_asset: matched?.model3d_asset || null,
-        photoSrc,
-      };
-    });
-  }, [vehicles]);
+  // Construye las 9 tarjetas canónicas de Motocross y Enduro sincronizadas con el catálogo
+  const showcaseBikes = useMemo(() => mergeStudioShowcaseBikes(vehicles), [vehicles]);
 
   const activeBike = useMemo(
     () => showcaseBikes.find((b) => b.slug === selectedMotoSlug) || null,
@@ -405,7 +312,7 @@ export function Buyer3DStudioPage() {
   };
 
   // =========================================================================
-  // VISTA 1: Catálogo Visual Exclusivo de las 6 Motocicletas (sin visor 3D abajo)
+  // VISTA 1: Selector de Motocicletas (9 modelos Motocross y Enduro en grilla 3x3)
   // =========================================================================
   if (!activeBike) {
     return (
@@ -420,58 +327,62 @@ export function Buyer3DStudioPage() {
             </p>
           </div>
           <span className="ios-pill bg-[#F3E8FF] font-mono-tech text-[11px] font-semibold text-[#6D28D9]">
-            {loadingVehicles ? 'Cargando modelos...' : '6 modelos disponibles'}
+            {loadingVehicles ? 'Cargando modelos...' : `${showcaseBikes.length} modelos disponibles`}
           </span>
         </div>
 
-        <div className="grid flex-1 min-h-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 lg:grid-rows-2">
-          {showcaseBikes.map((bike) => (
-            <div
-              key={bike.slug}
-              role="button"
-              tabIndex={0}
-              onClick={() => handleSelectBike(bike)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  handleSelectBike(bike);
-                }
-              }}
-              className="group flex h-full min-h-0 cursor-pointer flex-col overflow-hidden rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] shadow-sm transition-all hover:border-[#6D28D9]/55 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-[#6D28D9]/30"
-            >
-              <div className="relative h-32 xl:h-36 w-full shrink-0 overflow-hidden bg-[#F5F5F7]">
-                <PartImage
-                  src={bike.photoSrc}
-                  isMotorcycle
-                  brand={bike.brand}
-                  model={bike.model}
-                  alt={`${bike.brand} ${bike.model}`}
-                  className="h-full w-full"
-                />
-                <span
-                  className={`pointer-events-none absolute right-2.5 top-2.5 rounded-full px-2.5 py-0.5 text-[10px] font-bold shadow-xs backdrop-blur-md ${
-                    bike.hasInteractive3D
-                      ? 'bg-[#6D28D9] text-white'
-                      : 'border border-[#E5E7EB] bg-white/90 text-[#18181B]'
-                  }`}
-                >
-                  {bike.hasInteractive3D ? 'Estudio 3D Interactivo' : 'Catálogo OEM Visual'}
-                </span>
-              </div>
-
-              <div className="flex flex-1 min-h-0 flex-col justify-between p-3">
+        <div className="flex-1 min-h-0 apple-scroll pb-6 pr-1">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-start content-start">
+            {showcaseBikes.map((bike) => (
+              <div
+                key={bike.slug}
+                role="button"
+                tabIndex={0}
+                onClick={() => handleSelectBike(bike)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleSelectBike(bike);
+                  }
+                }}
+                className="group h-auto flex flex-col justify-between cursor-pointer overflow-hidden rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-3.5 shadow-sm transition-all hover:border-[#6D28D9]/55 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-[#6D28D9]/30"
+              >
                 <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <h2 className="truncate text-sm sm:text-base font-bold text-[#09090B]">
-                      {bike.brand} {bike.model}
-                    </h2>
-                    <span className="shrink-0 font-mono-tech text-[11px] font-semibold text-[#52525B]">
-                      {bike.year}
+                  <div className="relative h-32 w-full shrink-0 overflow-hidden rounded-xl bg-[#F5F5F7]">
+                    <PartImage
+                      src={bike.photoSrc}
+                      isMotorcycle
+                      brand={bike.brand}
+                      model={bike.model}
+                      alt={`${bike.brand} ${bike.model}`}
+                      fit="contain"
+                      showBrandBadge={false}
+                      className="h-full w-full rounded-xl border-b-0 bg-[#F5F5F7]"
+                    />
+                    <span
+                      className={`pointer-events-none absolute right-2 top-2 rounded-full px-2.5 py-0.5 text-[10px] font-bold shadow-xs backdrop-blur-md ${
+                        bike.hasInteractive3D
+                          ? 'bg-[#6D28D9] text-white'
+                          : 'border border-[#E5E7EB] bg-white/95 text-[#18181B]'
+                      }`}
+                    >
+                      {bike.hasInteractive3D ? 'Estudio 3D Interactivo' : 'Catálogo OEM Visual'}
                     </span>
                   </div>
-                  <p className="mt-0.5 truncate text-[11px] text-[#52525B]">
-                    {bike.engine_cc} cc · {bike.category} · {bike.subtitle}
-                  </p>
+
+                  <div className="mt-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <h2 className="truncate text-sm sm:text-base font-bold text-[#09090B]">
+                        {bike.brand} {bike.model}
+                      </h2>
+                      <span className="shrink-0 font-mono-tech text-[11px] font-semibold text-[#52525B]">
+                        {bike.year}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 truncate text-[11px] text-[#52525B]">
+                      {bike.engine_cc} cc · {bike.category} · {bike.subtitle}
+                    </p>
+                  </div>
                 </div>
 
                 <button
@@ -480,19 +391,23 @@ export function Buyer3DStudioPage() {
                     e.stopPropagation();
                     handleSelectBike(bike);
                   }}
-                  className={`mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition ${
+                  className={`mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition ${
                     bike.hasInteractive3D
                       ? 'bg-[#6D28D9] text-white hover:bg-[#5B21B6]'
                       : 'border border-[#E5E7EB] bg-[#F5F5F7] text-[#09090B] group-hover:border-[#6D28D9]/40 group-hover:bg-[#F3E8FF] group-hover:text-[#6D28D9]'
                   }`}
                 >
-                  <Box className="h-3.5 w-3.5" />
-                  Ver Moto y Piezas en 3D
-                  <ArrowRight className="h-3.5 w-3.5" />
+                  <Box className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    {bike.hasInteractive3D
+                      ? 'Abrir Visor 3D y Despiece'
+                      : 'Ver Despiece y Piezas OEM'}
+                  </span>
+                  <ArrowRight className="h-3.5 w-3.5 shrink-0" />
                 </button>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       </div>
     );

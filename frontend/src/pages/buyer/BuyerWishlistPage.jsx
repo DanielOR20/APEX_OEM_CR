@@ -111,10 +111,12 @@ export function BuyerWishlistPage() {
 
       <div className="flex flex-1 min-h-0 flex-col justify-between gap-2.5 overflow-hidden">
         {loading ? (
-          <div className="grid flex-1 min-h-0 gap-3 md:grid-cols-3">
-            {[1, 2, 3].map((s) => (
-              <div key={s} className="ios-card animate-pulse p-5" />
-            ))}
+          <div className="flex-1 min-h-0 apple-scroll pb-6 pr-1">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 items-start content-start">
+              {[1, 2, 3].map((s) => (
+                <div key={s} className="ios-card h-64 animate-pulse p-5" />
+              ))}
+            </div>
           </div>
         ) : items.length === 0 ? (
           <div className="ios-card-lg flex flex-1 flex-col items-center justify-center p-8 text-center">
@@ -130,25 +132,28 @@ export function BuyerWishlistPage() {
             </Link>
           </div>
         ) : (
-          <div className="grid flex-1 min-h-0 gap-3 md:grid-cols-3 overflow-hidden">
-            {pageItems.map((item) => {
-              const part = item.oemPart || {};
-              return (
-                <article
-                  key={item.id}
-                  className="ios-card flex h-full flex-col justify-between p-4 overflow-hidden"
-                >
-                  <div>
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-3">
+          <div className="flex-1 min-h-0 apple-scroll pb-6 pr-1">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 items-start content-start">
+              {pageItems.map((item) => {
+                const part = item.oemPart || {};
+                return (
+                  <article
+                    key={item.id}
+                    className="ios-card flex h-auto flex-col justify-between overflow-hidden p-3.5"
+                  >
+                    <div className="space-y-2">
+                      <div className="relative h-32 w-full overflow-hidden rounded-xl border border-[#E5E7EB] bg-[#F5F5F7]">
                         <PartImage
-                          compact
                           src={part.image_url}
                           brand={part.motorcycle?.brand}
                           systemName={part.system_name}
                           partName={part.name}
-                          className="h-14 w-14 shrink-0 rounded-xl"
+                          fit="contain"
+                          className="h-full w-full border-b-0 bg-[#F5F5F7]"
                         />
+                      </div>
+
+                      <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <span className="ios-pill bg-[#F3E8FF] font-mono-tech text-[10px] text-[#6D28D9]">
                             {part.oem_code || `OEM #${item.oem_part_id}`}
@@ -162,73 +167,73 @@ export function BuyerWishlistPage() {
                             </p>
                           )}
                         </div>
+
+                        <button
+                          type="button"
+                          onClick={() => handleRemove(item.id)}
+                          disabled={deletingId === item.id}
+                          title="Eliminar de Lista de Deseos"
+                          className="shrink-0 rounded-xl border border-[#E5E7EB] p-1.5 text-[#52525B] hover:border-red-200 hover:bg-red-50 hover:text-red-600 transition"
+                        >
+                          {deletingId === item.id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Trash2 className="h-3.5 w-3.5" />
+                          )}
+                        </button>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => handleRemove(item.id)}
-                        disabled={deletingId === item.id}
-                        title="Eliminar de Lista de Deseos"
-                        className="shrink-0 rounded-xl border border-[#E5E7EB] p-1.5 text-[#52525B] hover:border-red-200 hover:bg-red-50 hover:text-red-600 transition"
-                      >
-                        {deletingId === item.id ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <Trash2 className="h-3.5 w-3.5" />
-                        )}
-                      </button>
-                    </div>
-
-                    <div className="mt-3 space-y-1.5 rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] p-3 text-xs">
-                      <div className="flex justify-between">
-                        <span className="text-[#52525B]">Mejor mercado:</span>
-                        <div className="text-right font-mono-tech font-bold text-[#09090B]">
-                          <div>{formatUsd(item.current_best_usd)}</div>
-                          <div className="text-[10px] font-medium text-[#52525B]">
-                            {formatCrc(item.current_best_crc)}
+                      <div className="space-y-1 rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] p-2.5 text-xs">
+                        <div className="flex justify-between">
+                          <span className="text-[#52525B]">Mejor mercado:</span>
+                          <div className="text-right font-mono-tech font-bold text-[#09090B]">
+                            <div>{formatUsd(item.current_best_usd)}</div>
+                            <div className="text-[10px] font-medium text-[#52525B]">
+                              {formatCrc(item.current_best_crc)}
+                            </div>
                           </div>
+                        </div>
+
+                        <div className="flex justify-between border-t border-[#E5E7EB] pt-1">
+                          <span className="text-[#52525B]">Objetivo:</span>
+                          <span className="font-mono-tech font-semibold text-[#6D28D9]">
+                            {item.target_price_usd ? formatUsd(item.target_price_usd) : 'Sin límite'}
+                          </span>
                         </div>
                       </div>
 
-                      <div className="flex justify-between border-t border-[#E5E7EB] pt-1.5">
-                        <span className="text-[#52525B]">Objetivo:</span>
-                        <span className="font-mono-tech font-semibold text-[#6D28D9]">
-                          {item.target_price_usd ? formatUsd(item.target_price_usd) : 'Sin límite'}
-                        </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {item.has_local_stock ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                            <Store className="h-3 w-3" />
+                            Stock CR ({item.approved_offers_count})
+                          </span>
+                        ) : (
+                          <span className="rounded-full bg-[#F5F5F7] px-2.5 py-0.5 text-[10px] font-medium text-[#52525B]">
+                            Bajo pedido ({item.approved_offers_count})
+                          </span>
+                        )}
+
+                        {item.price_alert_met && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#F3E8FF] px-2.5 py-0.5 text-[10px] font-semibold text-[#6D28D9]">
+                            <CheckCircle2 className="h-3 w-3" />
+                            Meta alcanzada
+                          </span>
+                        )}
                       </div>
                     </div>
 
-                    <div className="mt-2.5 flex flex-wrap gap-1.5">
-                      {item.has_local_stock ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700">
-                          <Store className="h-3 w-3" />
-                          Stock CR ({item.approved_offers_count})
-                        </span>
-                      ) : (
-                        <span className="rounded-full bg-[#F5F5F7] px-2.5 py-0.5 text-[10px] font-medium text-[#52525B]">
-                          Bajo pedido ({item.approved_offers_count})
-                        </span>
-                      )}
-
-                      {item.price_alert_met && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-[#F3E8FF] px-2.5 py-0.5 text-[10px] font-semibold text-[#6D28D9]">
-                          <CheckCircle2 className="h-3 w-3" />
-                          Meta alcanzada
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  <Link
-                    to={`/comprador/piezas/${item.oem_part_id}`}
-                    className="ios-btn-primary mt-3 w-full py-2 text-xs"
-                  >
-                    Ir al Comparador y 3D
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </Link>
-                </article>
-              );
-            })}
+                    <Link
+                      to={`/comprador/piezas/${item.oem_part_id}`}
+                      className="ios-btn-primary mt-2.5 w-full py-2 text-xs"
+                    >
+                      Ir al Comparador y 3D
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </article>
+                );
+              })}
+            </div>
           </div>
         )}
 

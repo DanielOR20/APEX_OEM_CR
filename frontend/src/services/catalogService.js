@@ -8,7 +8,8 @@ import {
 
 export const catalogService = {
   async listParts(params = {}) {
-    const { data } = await apiClient.get('/catalog/parts', { params });
+    const queryParams = { limit: 9, ...params };
+    const { data } = await apiClient.get('/catalog/parts', { params: queryParams });
     const payload = data?.data || {};
     const items = Array.isArray(payload.items)
       ? payload.items.map(normalizeOemPart).filter(Boolean)
@@ -63,7 +64,28 @@ export const catalogService = {
   },
 
   async addGarageVehicle(payload) {
-    const { data } = await apiClient.post('/catalog/garage', payload);
+    let body = payload;
+    if (
+      payload &&
+      !(typeof FormData !== 'undefined' && payload instanceof FormData) &&
+      payload.photoFile instanceof File
+    ) {
+      const fd = new FormData();
+      Object.entries(payload).forEach(([k, v]) => {
+        if (k === 'photoFile' || v === undefined || v === null || v === '') return;
+        fd.append(k, String(v));
+      });
+      fd.append('photo', payload.photoFile);
+      body = fd;
+    }
+    const { data } = await apiClient.post('/catalog/garage', body);
+    return normalizeGarageEntry(data?.data);
+  },
+
+  async updateGarageVehiclePhoto(entryId, photoFile) {
+    const fd = new FormData();
+    fd.append('photo', photoFile);
+    const { data } = await apiClient.patch(`/catalog/garage/${entryId}/photo`, fd);
     return normalizeGarageEntry(data?.data);
   },
 
@@ -97,6 +119,47 @@ export const catalogService = {
       part_id,
     });
     return data?.data || null;
+  },
+
+  async identifyPartByImage({ imageFile, motorcycleId, brand, model, description } = {}) {
+    const formData = new FormData();
+    if (imageFile) {
+      formData.append('image', imageFile);
+    }
+    if (motorcycleId) {
+      formData.append('motorcycle_id', String(motorcycleId));
+    }
+    if (brand) {
+      formData.append('brand', String(brand).trim());
+    }
+    if (model) {
+      formData.append('model', String(model).trim());
+    }
+    if (description) {
+      formData.append('description', String(description).trim());
+    }
+
+    const { data } = await apiClient.post('/catalog/identify-by-image', formData);
+    const payload = data?.data || null;
+    if (!payload) return null;
+
+    const mapIdentified = (entry) => {
+      if (!entry) return null;
+      const normalized = normalizeOemPart(entry);
+      return {
+        ...normalized,
+        ...entry,
+        offers_count: Number(entry.offers_count ?? normalized?.approved_offers_count ?? 0),
+      };
+    };
+
+    return {
+      ...payload,
+      identified_part: mapIdentified(payload.identified_part),
+      alternatives: Array.isArray(payload.alternatives)
+        ? payload.alternatives.map(mapIdentified).filter(Boolean)
+        : [],
+    };
   },
 };
 

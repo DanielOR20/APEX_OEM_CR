@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   FileQuestion,
   Cpu,
@@ -37,16 +37,23 @@ function formatCrc(amount) {
 }
 
 export function BuyerRequestsQuotesPage() {
+  const [searchParams] = useSearchParams();
+  const initialMotoParam = searchParams.get('motorcycle_id') || '';
+  const initialPartNameParam = searchParams.get('part_name') || '';
+  const initialOemCodeParam = searchParams.get('oem_code') || '';
+  const initialDescParam = searchParams.get('description') || '';
+  const initialOpenModalParam = searchParams.get('new_request') === '1';
+
   const [vehicles, setVehicles] = useState([]);
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
 
   // Form solicitud
-  const [motorcycleId, setMotorcycleId] = useState('');
-  const [partName, setPartName] = useState('');
-  const [requestedOemCode, setRequestedOemCode] = useState('');
-  const [description, setDescription] = useState('');
+  const [motorcycleId, setMotorcycleId] = useState(initialMotoParam);
+  const [partName, setPartName] = useState(initialPartNameParam);
+  const [requestedOemCode, setRequestedOemCode] = useState(initialOemCodeParam);
+  const [description, setDescription] = useState(initialDescParam);
   const [urgency, setUrgency] = useState('inmediata');
   const [submittingRequest, setSubmittingRequest] = useState(false);
 
@@ -57,7 +64,7 @@ export function BuyerRequestsQuotesPage() {
   // Aceptar cotización { [quoteId]: { mode, loading, createdOrder } }
   const [acceptState, setAcceptState] = useState({});
   const [createdOrderSuccess, setCreatedOrderSuccess] = useState(null);
-  const [newRequestOpen, setNewRequestOpen] = useState(false);
+  const [newRequestOpen, setNewRequestOpen] = useState(initialOpenModalParam);
   const [page, setPage] = useState(1);
 
   const loadData = async () => {

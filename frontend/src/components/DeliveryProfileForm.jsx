@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Loader2, MapPin, Save } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
-import { extractApiError } from '../api/httpClient';
+import {
+  useAuthController,
+  useCostaRicaRegistryAutoFill,
+} from '../controllers/authController.js';
 import { hasCompleteCostaRicaDeliveryProfile } from '../models/userModel';
 
 export const COSTA_RICA_PROVINCES = [
@@ -24,7 +26,8 @@ export function DeliveryProfileForm({
   compact = false,
   submitLabel = 'Guardar Datos de Entrega',
 }) {
-  const { updateDeliveryProfile } = useAuth();
+  const { updateDeliveryProfile, extractControllerError: extractApiError } = useAuthController();
+  const cedulaEditedRef = useRef(false);
 
   const [fullName, setFullName] = useState(initialUser?.full_name || '');
   const [nationalId, setNationalId] = useState(initialUser?.national_id || '');
@@ -39,8 +42,19 @@ export function DeliveryProfileForm({
   const [errorMsg, setErrorMsg] = useState('');
   const [savedToast, setSavedToast] = useState('');
 
+  const { searchingRegistry, registryVerified } = useCostaRicaRegistryAutoFill({
+    cedula: nationalId,
+    enabled: cedulaEditedRef.current,
+    onMatch: (res) => {
+      if (res?.full_name) {
+        setFullName(res.full_name);
+      }
+    },
+  });
+
   useEffect(() => {
     if (!initialUser) return;
+    cedulaEditedRef.current = false;
     setFullName(initialUser.full_name || '');
     setNationalId(initialUser.national_id || '');
     setPhone(initialUser.phone || '+506 ');
@@ -119,14 +133,28 @@ export function DeliveryProfileForm({
           <label className="mb-1 block font-semibold text-[#18181B]">
             Cédula física o jurídica *
           </label>
-          <input
-            type="text"
-            required
-            value={nationalId}
-            onChange={(e) => setNationalId(e.target.value)}
-            placeholder="1-1456-0789 o 3-101-..."
-            className="ios-input py-1.5 font-mono-tech text-xs"
-          />
+          <div className="relative">
+            <input
+              type="text"
+              required
+              value={nationalId}
+              onChange={(e) => {
+                cedulaEditedRef.current = true;
+                setNationalId(e.target.value);
+              }}
+              placeholder="1-1456-0789 o 3-101-..."
+              className="ios-input py-1.5 pr-7 font-mono-tech text-xs"
+            />
+            {searchingRegistry && (
+              <Loader2 className="absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-[#6D28D9]" />
+            )}
+          </div>
+          {registryVerified && (
+            <p className="mt-1 flex items-center gap-1 text-[10px] font-semibold text-emerald-700">
+              <CheckCircle2 className="h-3 w-3 shrink-0" />
+              Verificado en Registro Civil / Hacienda CR
+            </p>
+          )}
         </div>
 
         <div>

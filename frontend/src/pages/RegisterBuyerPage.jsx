@@ -7,9 +7,13 @@ import {
   CheckCircle2,
   Circle,
   AlertCircle,
+  Loader2,
   ShieldCheck,
 } from 'lucide-react';
-import { useAuthController } from '../controllers/authController.js';
+import {
+  useAuthController,
+  useCostaRicaRegistryAutoFill,
+} from '../controllers/authController.js';
 import { QuickAuthButtons } from '../components/QuickAuthButtons';
 
 const PHONE_REGEX = /^\+506[\s-]?\d{4}[\s-]?\d{4}$/;
@@ -22,9 +26,19 @@ export function RegisterBuyerPage() {
   } = useAuthController();
   const navigate = useNavigate();
 
+  const [nationalId, setNationalId] = useState('');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('+506 ');
+
+  const { searchingRegistry, registryVerified } = useCostaRicaRegistryAutoFill({
+    cedula: nationalId,
+    onMatch: (res) => {
+      if (res?.full_name) {
+        setFullName(res.full_name);
+      }
+    },
+  });
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -92,6 +106,7 @@ export function RegisterBuyerPage() {
         full_name: fullName.trim(),
         email: email.trim(),
         phone: phone.trim(),
+        ...(nationalId.trim() ? { national_id: nationalId.trim() } : {}),
         password,
         accepted_privacy_policy: true,
         accepted_terms: true,
@@ -135,7 +150,7 @@ export function RegisterBuyerPage() {
           <QuickAuthButtons
             compact
             onAuthenticated={(authData) => {
-              const targetPath = getDashboardPathForRole(authData?.user?.role || 'comprador');
+              const targetPath = resolveRoleDashboardPath(authData?.user?.role || 'comprador');
               navigate(targetPath, { replace: true });
             }}
           />
@@ -163,7 +178,32 @@ export function RegisterBuyerPage() {
         )}
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-3">
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <label htmlFor="buyer-cedula" className="mb-1 block text-xs font-semibold text-[#18181B]">
+                Cédula (CR · opcional)
+              </label>
+              <div className="relative">
+                <input
+                  id="buyer-cedula"
+                  type="text"
+                  value={nationalId}
+                  onChange={(e) => setNationalId(e.target.value)}
+                  placeholder="1-1456-0789"
+                  className="ios-input py-2 pr-7 font-mono-tech text-xs"
+                />
+                {searchingRegistry && (
+                  <Loader2 className="absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-[#6D28D9]" />
+                )}
+              </div>
+              {registryVerified && (
+                <p className="mt-1 flex items-center gap-1 text-[10px] font-semibold text-emerald-700">
+                  <CheckCircle2 className="h-3 w-3 shrink-0" />
+                  Verificado en Registro Civil / Hacienda CR
+                </p>
+              )}
+            </div>
+
             <div>
               <label htmlFor="buyer-name" className="mb-1 block text-xs font-semibold text-[#18181B]">
                 Nombre completo

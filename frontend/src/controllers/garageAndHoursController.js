@@ -63,6 +63,10 @@ export const garageAndHoursController = {
     return catalogService.addGarageVehicle(payload);
   },
 
+  async updateMotorcyclePhoto(garageEntryId, photoFile) {
+    return catalogService.updateGarageVehiclePhoto(garageEntryId, photoFile);
+  },
+
   async removeMotorcycleFromGarage(garageEntryId) {
     return catalogService.removeGarageVehicle(garageEntryId);
   },
@@ -114,6 +118,7 @@ export function useGarageAndHoursController() {
   );
   const decodeNhtsaVinCode = useCallback(garageAndHoursController.decodeNhtsaVinCode, []);
   const addMotorcycleToGarage = useCallback(garageAndHoursController.addMotorcycleToGarage, []);
+  const updateMotorcyclePhoto = useCallback(garageAndHoursController.updateMotorcyclePhoto, []);
   const removeMotorcycleFromGarage = useCallback(
     garageAndHoursController.removeMotorcycleFromGarage,
     []
@@ -144,6 +149,7 @@ export function useGarageAndHoursController() {
     fetchNhtsaModelsByMakeAndYear,
     decodeNhtsaVinCode,
     addMotorcycleToGarage,
+    updateMotorcyclePhoto,
     removeMotorcycleFromGarage,
     validateGaragePartCompatibility,
     getMotorcycleTelemetry,

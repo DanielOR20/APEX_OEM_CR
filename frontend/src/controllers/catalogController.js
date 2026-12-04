@@ -5,6 +5,8 @@ import { catalogService } from '../services/catalogService.js';
 import { integrationService } from '../services/integrationService.js';
 import { paymentAndLoyaltyService } from '../services/paymentAndLoyaltyService.js';
 
+export const ITEMS_PER_PAGE = 9;
+
 export const catalogController = {
   extractError(error) {
     return extractApiError(error);
@@ -28,11 +30,11 @@ export const catalogController = {
     };
   },
 
-  async loadCatalogExplorerDependencies({ isBuyer = false } = {}) {
+  async loadCatalogExplorerDependencies({ isBuyer = false, limit = ITEMS_PER_PAGE } = {}) {
     const [vehiclesRes, partsRes, kitsRes, hardwareRes, garageRes, wishlistRes] =
       await Promise.allSettled([
         catalogService.listVehicles({ limit: 100 }),
-        catalogService.listParts({ limit: 120 }),
+        catalogService.listParts({ limit, page: 1 }),
         catalogService.listKits({ limit: 24 }),
         catalogService.listCompatibleHardware(),
         isBuyer ? catalogService.listGarage() : Promise.resolve([]),
@@ -51,13 +53,18 @@ export const catalogController = {
   },
 
   async searchCatalogParts(params = {}) {
-    const res = await catalogService.listParts(params);
+    const queryParams = {
+      page: 1,
+      limit: ITEMS_PER_PAGE,
+      ...params,
+    };
+    const res = await catalogService.listParts(queryParams);
     return {
       ...res,
       items: Array.isArray(res?.items) ? res.items.map(normalizeOemPart).filter(Boolean) : [],
       total: Number(res?.total || 0),
-      page: Number(res?.page || params.page || 1),
-      limit: Number(res?.limit || params.limit || 24),
+      page: Number(res?.page || queryParams.page || 1),
+      limit: Number(res?.limit || queryParams.limit || ITEMS_PER_PAGE),
       exchange_rate: res?.exchange_rate || null,
     };
   },
@@ -133,6 +140,10 @@ export const catalogController = {
   buildWhatsAppDirectLink(opts) {
     return integrationService.buildWhatsAppDirectUrl(opts);
   },
+
+  async identifyPartByPhoto(payload) {
+    return catalogService.identifyPartByImage(payload);
+  },
 };
 
 export function useCatalogController() {
@@ -154,6 +165,7 @@ export function useCatalogController() {
   );
   const sendWhatsAppPartInquiry = useCallback(catalogController.sendWhatsAppPartInquiry, []);
   const buildWhatsAppDirectLink = useCallback(catalogController.buildWhatsAppDirectLink, []);
+  const identifyPartByPhoto = useCallback(catalogController.identifyPartByPhoto, []);
 
   const loadPublicAgreements = useCallback(catalogController.loadPublicAgreements, []);
   const loadCurrentBccrRate = useCallback(catalogController.loadCurrentBccrRate, []);
@@ -180,6 +192,7 @@ export function useCatalogController() {
     consultPartPriceAndSpecAdvisor,
     sendWhatsAppPartInquiry,
     buildWhatsAppDirectLink,
+    identifyPartByPhoto,
   };
 }
 
