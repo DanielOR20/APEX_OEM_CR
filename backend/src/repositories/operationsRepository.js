@@ -12,6 +12,7 @@ import {
   WarrantyClaim,
   LegalPolicy,
   AiExecutionLog,
+  LoyaltyServiceLog,
 } from '../models/index.js';
 import {
   MODERATION_STATUSES,
@@ -330,6 +331,38 @@ export const operationsRepository = {
     return order.update({ status }, { transaction });
   },
 
+  async incrementBuyerCompletedOrderCount(buyerId, { transaction } = {}) {
+    const user = await User.findByPk(buyerId, { transaction });
+    if (!user) return null;
+    const deliveredOrders = await Order.findAll({
+      where: {
+        buyer_id: buyerId,
+        [Op.or]: [{ status: ORDER_STATUSES.ENTREGADA }, { payment_status: 'paid' }],
+      },
+      transaction,
+    });
+    const deliveredCount = deliveredOrders.filter((o) => o.status === ORDER_STATUSES.ENTREGADA).length;
+    const nextCount = Math.max(Number(user.completed_orders_count || 0) + 1, deliveredCount);
+    const verifiedSpendUsd = deliveredOrders.reduce((acc, o) => acc + (Number(o.total_usd) || 0), 0);
+    const hasAddress = Boolean(
+      user.province?.trim() && user.canton?.trim() && user.district?.trim() && user.exact_address?.trim()
+    );
+    const isTrusted =
+      (nextCount >= 3 || verifiedSpendUsd >= 250) && Boolean(user.phone_verified) && hasAddress;
+    await user.update(
+      {
+        completed_orders_count: nextCount,
+        is_trusted_customer: isTrusted,
+      },
+      { transaction }
+    );
+    return {
+      completed_orders_count: nextCount,
+      verified_spend_usd: Number(verifiedSpendUsd.toFixed(2)),
+      is_trusted_customer: isTrusted,
+    };
+  },
+
   async createWarrantyClaim(data, { transaction } = {}) {
     return WarrantyClaim.create(data, { transaction });
   },
@@ -583,6 +616,63 @@ export const operationsRepository = {
       ],
       order: [['created_at', 'DESC']],
     });
+  },
+
+  async listWorkshopLoyaltyVouchers(workshopId) {
+    return LoyaltyServiceLog.findAll({
+      where: {
+        workshop_id: workshopId,
+        voucher_code: { [Op.ne]: null },
+      },
+      include: [{ model: User, as: 'user', attributes: ['id', 'full_name', 'email', 'phone'] }],
+      order: [['service_date', 'DESC'], ['id', 'DESC']],
+    });
+  },
+
+  async listAllWorkshopsWithAgreements() {
+    return Workshop.findAll({
+      include: [
+        {
+          model: User,
+          as: 'owner',
+          attributes: ['id', 'full_name', 'email', 'phone', 'status'],
+        },
+      ],
+      order: [['id', 'ASC']],
+    });
+  },
+
+  async updateWorkshopAgreement(workshopId, updates, { transaction } = {}) {
+    const workshop = await Workshop.findByPk(workshopId, { transaction });
+    if (!workshop) return null;
+    await workshop.update(updates, { transaction });
+    return workshop;
+  },
+
+  async listAllLoyaltyVouchers() {
+    return LoyaltyServiceLog.findAll({
+      where: { voucher_code: { [Op.ne]: null } },
+      include: [
+        { model: User, as: 'user', attributes: ['id', 'full_name', 'email', 'phone'] },
+        {
+          model: Workshop,
+          as: 'workshop',
+          attributes: ['id', 'business_name', 'agreement_code', 'province', 'canton'],
+        },
+      ],
+      order: [['service_date', 'DESC'], ['id', 'DESC']],
+    });
+  },
+
+  async findLoyaltyVoucherById(voucherLogId, { transaction } = {}) {
+    return LoyaltyServiceLog.findByPk(voucherLogId, { transaction });
+  },
+
+  async settleLoyaltyVoucher(voucherLogId, updates, { transaction } = {}) {
+    const log = await LoyaltyServiceLog.findByPk(voucherLogId, { transaction });
+    if (!log) return null;
+    await log.update(updates, { transaction });
+    return log;
   },
 
   async publishNewLegalPolicy({ policy_type, version, title, content }, { transaction } = {}) {

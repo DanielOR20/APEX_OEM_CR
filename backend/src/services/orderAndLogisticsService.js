@@ -418,7 +418,19 @@ export function createOrderAndLogisticsService({
           { transaction }
         );
 
+        const wasAlreadyDelivered = order.status === ORDER_STATUSES.ENTREGADA;
         await operationsRepo.updateOrderStatus(order.id, data.milestone, { transaction });
+
+        let trustProgress = null;
+        if (
+          !wasAlreadyDelivered &&
+          data.milestone === ORDER_STATUSES.ENTREGADA &&
+          typeof operationsRepo.incrementBuyerCompletedOrderCount === 'function'
+        ) {
+          trustProgress = await operationsRepo.incrementBuyerCompletedOrderCount(order.buyer_id, {
+            transaction,
+          });
+        }
 
         await auditRepo.logAction(
           {
@@ -430,6 +442,7 @@ export function createOrderAndLogisticsService({
             details: {
               milestone: data.milestone,
               location: data.location,
+              ...(trustProgress ? { buyer_trust_progress: trustProgress } : {}),
             },
           },
           { transaction }
@@ -439,6 +452,7 @@ export function createOrderAndLogisticsService({
           order_id: order.id,
           new_status: data.milestone,
           event,
+          ...(trustProgress ? { buyer_trust_progress: trustProgress } : {}),
         };
       });
     },
@@ -746,6 +760,8 @@ export function createOrderAndLogisticsService({
         order_id: order.id,
         order_code: order.order_code,
         status: order.status,
+        payment_method: order.payment_method ?? null,
+        payment_status: order.payment_status ?? null,
         acquisition_mode: order.acquisition_mode,
         created_at: order.created_at ?? null,
         buyer: {

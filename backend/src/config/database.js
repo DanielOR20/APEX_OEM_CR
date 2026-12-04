@@ -21,20 +21,24 @@ function formatDatabaseError(error) {
   return `${error?.message || 'Error desconocido al conectar con MySQL'} (${code})`;
 }
 
+export function resolveDatabaseSslOptions(dbConfig = env.db, nodeEnv = env.nodeEnv) {
+  const useSsl = Boolean(dbConfig?.ssl) || String(nodeEnv || '').toLowerCase() === 'production';
+  if (!useSsl) return {};
+  return {
+    ssl: {
+      require: true,
+      rejectUnauthorized: Boolean(dbConfig?.sslRejectUnauthorized),
+    },
+  };
+}
+
 export const sequelize = new Sequelize(env.db.name, env.db.user, env.db.password, {
   host: env.db.host,
   port: env.db.port,
   dialect: 'mysql',
   dialectOptions: {
     allowPublicKeyRetrieval: true,
-    ...(env.db.ssl
-      ? {
-          ssl: {
-            require: true,
-            rejectUnauthorized: env.db.sslRejectUnauthorized,
-          },
-        }
-      : {}),
+    ...resolveDatabaseSslOptions(),
   },
   logging: env.db.logging ? (msg) => console.debug(`[Sequelize] ${msg}`) : false,
   timezone: '-06:00',
@@ -69,13 +73,7 @@ export async function ensureDatabaseExists() {
       user: env.db.user,
       password: env.db.password,
       allowPublicKeyRetrieval: true,
-      ...(env.db.ssl
-        ? {
-            ssl: {
-              rejectUnauthorized: env.db.sslRejectUnauthorized,
-            },
-          }
-        : {}),
+      ...resolveDatabaseSslOptions(),
     });
 
     await connection.query(

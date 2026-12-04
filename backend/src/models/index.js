@@ -21,6 +21,14 @@ import { WishlistAlert } from './WishlistAlert.js';
 import { MaintenanceKit } from './MaintenanceKit.js';
 import { RevokedToken } from './RevokedToken.js';
 import { PasswordResetToken } from './PasswordResetToken.js';
+import { PhoneOtpCode } from './PhoneOtpCode.js';
+import { LoyaltyAccount } from './LoyaltyAccount.js';
+import { LoyaltyServiceLog } from './LoyaltyServiceLog.js';
+import { PaymentTransaction } from './PaymentTransaction.js';
+import { HourMeterDevice } from './HourMeterDevice.js';
+import { MotorHourReading } from './MotorHourReading.js';
+import { MotorcycleMaintenancePlan } from './MotorcycleMaintenancePlan.js';
+import { CompatibleHardwareItem } from './CompatibleHardwareItem.js';
 
 // --- Privacidad, Consentimientos, Sesiones y Derechos ARCO ---
 User.hasMany(UserConsent, { foreignKey: 'user_id', as: 'consents', onDelete: 'CASCADE' });
@@ -125,6 +133,34 @@ AiExecutionLog.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
 User.hasMany(AuditLog, { foreignKey: 'actor_id', as: 'auditLogs', onDelete: 'SET NULL' });
 AuditLog.belongsTo(User, { foreignKey: 'actor_id', as: 'actor' });
 
+// --- Lealtad, Pagos y Telemetría de Horómetros ---
+User.hasMany(LoyaltyAccount, { foreignKey: 'user_id', as: 'loyaltyAccounts', onDelete: 'CASCADE' });
+LoyaltyAccount.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
+MotorcycleCatalog.hasMany(LoyaltyAccount, { foreignKey: 'motorcycle_id', as: 'loyaltyAccounts', onDelete: 'SET NULL' });
+LoyaltyAccount.belongsTo(MotorcycleCatalog, { foreignKey: 'motorcycle_id', as: 'motorcycle' });
+
+LoyaltyAccount.hasMany(LoyaltyServiceLog, { foreignKey: 'loyalty_account_id', as: 'serviceLogs', onDelete: 'CASCADE' });
+LoyaltyServiceLog.belongsTo(LoyaltyAccount, { foreignKey: 'loyalty_account_id', as: 'account' });
+User.hasMany(LoyaltyServiceLog, { foreignKey: 'user_id', as: 'loyaltyLogs', onDelete: 'CASCADE' });
+LoyaltyServiceLog.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
+Workshop.hasMany(LoyaltyServiceLog, { foreignKey: 'workshop_id', as: 'loyaltyServices', onDelete: 'SET NULL' });
+LoyaltyServiceLog.belongsTo(Workshop, { foreignKey: 'workshop_id', as: 'workshop' });
+
+Order.hasMany(PaymentTransaction, { foreignKey: 'order_id', as: 'paymentTransactions', onDelete: 'CASCADE' });
+PaymentTransaction.belongsTo(Order, { foreignKey: 'order_id', as: 'order' });
+User.hasMany(PaymentTransaction, { foreignKey: 'user_id', as: 'paymentTransactions', onDelete: 'RESTRICT' });
+PaymentTransaction.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
+
+User.hasMany(HourMeterDevice, { foreignKey: 'user_id', as: 'hourMeters', onDelete: 'CASCADE' });
+HourMeterDevice.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
+MotorcycleCatalog.hasMany(HourMeterDevice, { foreignKey: 'motorcycle_id', as: 'hourMeters', onDelete: 'CASCADE' });
+HourMeterDevice.belongsTo(MotorcycleCatalog, { foreignKey: 'motorcycle_id', as: 'motorcycle' });
+
+HourMeterDevice.hasMany(MotorHourReading, { foreignKey: 'device_id', as: 'readings', onDelete: 'CASCADE' });
+MotorHourReading.belongsTo(HourMeterDevice, { foreignKey: 'device_id', as: 'device' });
+MotorcycleCatalog.hasMany(MotorcycleMaintenancePlan, { foreignKey: 'motorcycle_id', as: 'maintenancePlans', onDelete: 'CASCADE' });
+MotorcycleMaintenancePlan.belongsTo(MotorcycleCatalog, { foreignKey: 'motorcycle_id', as: 'motorcycle' });
+
 export const models = {
   User,
   LegalPolicy,
@@ -148,6 +184,14 @@ export const models = {
   MaintenanceKit,
   RevokedToken,
   PasswordResetToken,
+  PhoneOtpCode,
+  LoyaltyAccount,
+  LoyaltyServiceLog,
+  PaymentTransaction,
+  HourMeterDevice,
+  MotorHourReading,
+  MotorcycleMaintenancePlan,
+  CompatibleHardwareItem,
 };
 
 export {
@@ -174,6 +218,14 @@ export {
   MaintenanceKit,
   RevokedToken,
   PasswordResetToken,
+  PhoneOtpCode,
+  LoyaltyAccount,
+  LoyaltyServiceLog,
+  PaymentTransaction,
+  HourMeterDevice,
+  MotorHourReading,
+  MotorcycleMaintenancePlan,
+  CompatibleHardwareItem,
 };
 
 export default models;

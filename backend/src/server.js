@@ -2,6 +2,7 @@ import { env } from './config/env.js';
 import { API_PREFIX } from './config/constants.js';
 import { connectDatabase, sequelize } from './config/database.js';
 import './models/index.js';
+import { runPendingMigrations } from './migrations/runMigrations.js';
 import { ensureInitialCatalogSeeded } from './seeders/initialSeed.js';
 import { app } from './app.js';
 
@@ -14,6 +15,10 @@ async function startServer() {
     console.log(
       `[DB] Conectado a MySQL (${dbStatus.database} en ${dbStatus.host}:${dbStatus.port}) | sync=${dbStatus.synced}`
     );
+    const migResult = await runPendingMigrations();
+    if (migResult.executed?.length > 0) {
+      console.log(`[Migrations] Aplicadas automáticamente: ${migResult.executed.join(', ')}`);
+    }
     const seedResult = await ensureInitialCatalogSeeded();
     if (seedResult.seeded) {
       console.log(

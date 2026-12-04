@@ -15,6 +15,7 @@ import {
 import { useAuth, getDashboardPathForRole } from '../context/AuthContext';
 import { extractApiError } from '../api/httpClient';
 import { ApexLogo } from '../components/ApexLogo';
+import { QuickAuthButtons } from '../components/QuickAuthButtons';
 
 const DEMO_ACCOUNTS = [
   {
@@ -198,6 +199,22 @@ export function LoginPage() {
                   {submitting ? 'Verificando credenciales...' : 'Iniciar sesión'}
                 </button>
               </form>
+
+              <div className="my-3 flex items-center gap-2 text-[11px] text-[#52525B]">
+                <span className="h-px flex-1 bg-[#E5E7EB]" />
+                <span>O ingresa al instante</span>
+                <span className="h-px flex-1 bg-[#E5E7EB]" />
+              </div>
+
+              <QuickAuthButtons
+                compact
+                onAuthenticated={(authData) => {
+                  const roleHome = getDashboardPathForRole(authData?.user?.role || 'comprador');
+                  const fromPath = location.state?.from?.pathname;
+                  const targetPath = fromPath && fromPath !== '/login' ? fromPath : roleHome;
+                  navigate(targetPath, { replace: true });
+                }}
+              />
             </div>
 
             <div className="mt-4 border-t border-[#E5E7EB] pt-3 text-center text-xs text-[#52525B]">

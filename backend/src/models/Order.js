@@ -86,6 +86,14 @@ export const Order = sequelize.define(
       allowNull: false,
       defaultValue: ORDER_STATUSES.CONFIRMADA,
     },
+    payment_method: {
+      type: DataTypes.ENUM('card', 'paypal', 'cash_on_delivery'),
+      allowNull: true,
+    },
+    payment_status: {
+      type: DataTypes.ENUM('pending', 'authorized', 'paid', 'failed', 'refunded'),
+      allowNull: true,
+    },
   },
   {
     tableName: 'orders',

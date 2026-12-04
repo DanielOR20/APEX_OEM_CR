@@ -11,6 +11,8 @@
     "seed": "node src/seeders/initialSeed.js",
     "seed:catalog": "node src/seeders/massiveOemCatalogSeeder.js",
     "seed:images": "node src/seeders/fetchPartImages.js",
+    "seed:telemetry": "node src/seeders/motorHoursAndHardwareSeeder.js",
+    "seed:loyalty": "node src/seeders/loyaltyAndAgreementsSeeder.js",
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js"
   },
   "jest": {

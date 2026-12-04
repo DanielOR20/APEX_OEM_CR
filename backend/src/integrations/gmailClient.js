@@ -140,6 +140,56 @@ export function renderPrivacyBackupHtml({
   });
 }
 
+export function renderLoyaltyVoucherHtml({
+  buyerName = 'Piloto APEX',
+  voucherCode = 'APEX-MANT-000000',
+  workshopName = 'Taller en Convenio APEX CR',
+  agreementCode = 'APEX-CONV',
+} = {}) {
+  const bodyHtml = `
+    <p>Hola <strong>${escapeHtml(buyerName)}</strong>, has completado 4 mantenimientos verificados y desbloqueaste <strong>1 Mantenimiento / Cambio de Aceite Gratis</strong>.</p>
+    <div style="background:#FAF5FF;border:1px solid #DDD6FE;border-radius:14px;padding:16px;margin:16px 0;">
+      <div style="margin-bottom:8px;"><span style="color:#52525B;">Código de Cupón Único:</span> <strong style="font-size:16px;color:#6D28D9;letter-spacing:0.06em;">${escapeHtml(voucherCode)}</strong></div>
+      <div style="margin-bottom:6px;"><span style="color:#52525B;">Taller Seleccionado:</span> <strong>${escapeHtml(workshopName)}</strong></div>
+      <div><span style="color:#52525B;">Código de Convenio:</span> ${escapeHtml(agreementCode)}</div>
+    </div>
+    <p style="margin:0;color:#52525B;">Presenta este código al llegar al taller colaborador para validar y liquidar tu beneficio APEX Pass.</p>
+  `;
+
+  return wrapAppleEmailShell({
+    badge: 'APEX Pass · 4 = 1 Gratis',
+    title: `Cupón Gratis ${voucherCode}`,
+    subtitle: 'Canje único de mantenimiento preventivo en taller colaborador',
+    bodyHtml,
+  });
+}
+
+export function renderMotorHoursAlertHtml({
+  buyerName = 'Piloto APEX',
+  motorcycleLabel = 'Motocicleta OEM',
+  totalEngineHours = 0,
+  alertTitle = 'Mantenimiento Preventivo',
+  progressPct = 90,
+  hoursRemaining = 0,
+} = {}) {
+  const bodyHtml = `
+    <p>Hola <strong>${escapeHtml(buyerName)}</strong>, el horómetro de tu <strong>${escapeHtml(motorcycleLabel)}</strong> reporta un aviso preventivo.</p>
+    <div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:14px;padding:16px;margin:16px 0;">
+      <div style="margin-bottom:6px;"><span style="color:#52525B;">Lectura Verificada:</span> <strong style="color:#09090B;">${Number(totalEngineHours).toFixed(1)} h</strong></div>
+      <div style="margin-bottom:6px;"><span style="color:#52525B;">Servicio Sugerido:</span> <strong style="color:#B45309;">${escapeHtml(alertTitle)}</strong></div>
+      <div><span style="color:#52525B;">Desgaste del Intervalo:</span> <strong>${Number(progressPct)}%</strong> (${Number(hoursRemaining).toFixed(1)} h restantes)</div>
+    </div>
+    <p style="margin:0;color:#52525B;">Ingresa a Mi Garaje en APEX OEM CR para consultar los repuestos OEM recomendados para este intervalo.</p>
+  `;
+
+  return wrapAppleEmailShell({
+    badge: 'Alerta Preventiva de Horómetro',
+    title: `${alertTitle} (${Number(progressPct)}%)`,
+    subtitle: `${motorcycleLabel} · ${Number(totalEngineHours).toFixed(1)} h acumuladas`,
+    bodyHtml,
+  });
+}
+
 function buildMimeMessage({ from, to, subject, html }) {
   const encodedSubject = `=?UTF-8?B?${Buffer.from(subject, 'utf8').toString('base64')}?=`;
   return [

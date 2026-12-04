@@ -33,6 +33,16 @@ export const UserGarage = sequelize.define(
       type: DataTypes.STRING(50),
       allowNull: true,
     },
+    total_engine_hours: {
+      type: DataTypes.DECIMAL(8, 2),
+      allowNull: false,
+      defaultValue: 0.0,
+    },
+    hours_offset: {
+      type: DataTypes.DECIMAL(8, 2),
+      allowNull: false,
+      defaultValue: 0.0,
+    },
   },
   {
     tableName: 'user_garages',

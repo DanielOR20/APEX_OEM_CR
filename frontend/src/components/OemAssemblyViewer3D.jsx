@@ -22,8 +22,10 @@ import {
   ZoomIn,
   AlertCircle,
   CheckCircle2,
+  Youtube,
 } from 'lucide-react';
 import { API_BASE_URL, extractApiError, httpClient } from '../api/httpClient';
+import { YouTubeTutorialsModal } from './YouTubeTutorialsModal';
 
 export const RENDER_MODES = [
   { id: 'studio', label: 'Studio PBR', icon: Layers },
@@ -54,123 +56,63 @@ export function resolveBackendAssetUrl(rawUrl) {
  * Diccionario maestro Yamaha YZ450F (especificaciones reales OEM + mapeo espacial).
  */
 const YAMAHA_YZ450F_SPECS = [
-  // Ruedas y Frenos (diferenciación exacta por diámetro/grosor: neumático vs aro vs disco)
+  // 1. Rueda Delantera (ny < 0.38, nz > 0.55, perfil vertical estrecho)
   {
-    key: 'front_wheel_tire',
+    key: 'front_wheel',
     systemName: 'Ruedas y Frenos',
     category: 'Tren Delantero 21"',
     name: 'Rueda Delantera 21" y Disco 270mm',
     oemCode: 'B2W-25111-00-00',
-    material: 'Compuesto MX + Aro Aluminio DID',
+    material: 'Compuesto MX + Aro Aluminio DID + SUS420',
     torqueNm: 'Eje Delantero · 105 Nm',
-    functionDesc: 'Conjunto delantero de 21 pulgadas con neumático de competición off-road y alta tracción direccional.',
+    functionDesc: 'Conjunto delantero de 21 pulgadas con aro Excel/DID, radios templados y disco de freno flotante de 270 mm.',
     spatialScore: (s) =>
-      (s.ny < 0.38 && s.nz > 0.55 && s.isWheelShape ? 5.5 : -3.0) +
-      (s.sizeY > 0.65 ? 3.5 : s.sizeY > 0.45 ? 1.0 : -2.0),
+      (s.ny < 0.38 && s.nz > 0.55 && s.isWheelShape ? 7.5 : -3.5) +
+      (s.sizeY > 0.45 ? 2.5 : 0.5),
   },
+  // 2. Rueda Trasera (ny < 0.38, nz < 0.45, perfil vertical estrecho)
   {
-    key: 'front_rim_hub',
-    systemName: 'Ruedas y Frenos',
-    category: 'Aro y Buje 21"',
-    name: 'Aro Delantero 21" DID y Radios',
-    oemCode: 'B2W-25117-00-00',
-    material: 'Aluminio 7050-T6 Anodizado + Acero',
-    torqueNm: 'Niples 4.5 Nm / Eje 105 Nm',
-    functionDesc: 'Aro Excel/DID de aluminio reforzado con 36 radios templados y buje delantero CNC.',
-    spatialScore: (s) =>
-      (s.ny < 0.38 && s.nz > 0.55 && s.isWheelShape ? 5.2 : -3.0) +
-      (s.sizeY >= 0.45 && s.sizeY <= 0.65 ? 3.2 : -1.0),
-  },
-  {
-    key: 'front_brake_disc',
-    systemName: 'Ruedas y Frenos',
-    category: 'Freno Delantero',
-    name: 'Disco de Freno Delantero 270mm',
-    oemCode: 'B2W-2581T-00-00',
-    material: 'Acero Inoxidable Templado SUS420',
-    torqueNm: 'Pernos Disco M6 · 14 Nm',
-    functionDesc: 'Rotor delantero flotante sobredimensionado de 270 mm para disipación térmica y mordida progresiva.',
-    spatialScore: (s) =>
-      (s.ny < 0.38 && s.nz > 0.55 && s.sizeY < 0.36 && s.sizeX < 0.04 ? 6.5 : -3.0),
-  },
-  {
-    key: 'rear_wheel_tire',
+    key: 'rear_wheel',
     systemName: 'Ruedas y Frenos',
     category: 'Tren Trasero 19"',
     name: 'Rueda Trasera 19" y Corona 49T',
     oemCode: 'B2W-25311-00-00',
-    material: 'Compuesto MX + Aro 7050 + Corona Acero',
+    material: 'Compuesto MX + Aro 7050 + Corona Acero C45',
     torqueNm: 'Eje Trasero · 125 Nm',
-    functionDesc: 'Conjunto trasero de 19 pulgadas de gran huella motriz para tracción máxima en aceleración.',
+    functionDesc: 'Conjunto trasero de 19 pulgadas con buje CNC, radios de acero y corona motriz de 49 dientes.',
     spatialScore: (s) =>
-      (s.ny < 0.38 && s.nz < 0.45 && s.isWheelShape ? 5.5 : -3.0) +
-      (s.sizeY > 0.62 ? 3.5 : s.sizeY > 0.45 ? 1.0 : -2.0),
+      (s.ny < 0.38 && s.nz < 0.45 && s.isWheelShape ? 7.5 : -3.5) +
+      (s.sizeY > 0.42 ? 2.5 : 0.5),
   },
-  {
-    key: 'rear_rim_sprocket',
-    systemName: 'Ruedas y Frenos',
-    category: 'Aro y Transmisión Final',
-    name: 'Aro Trasero 19" y Corona 49T',
-    oemCode: 'B2W-25449-00-00',
-    material: 'Aluminio 7050-T6 + Acero C45',
-    torqueNm: 'Pernos Corona M8 · 42 Nm',
-    functionDesc: 'Aro trasero 19" de perfil ancho con maza amortiguada, radios y corona trasera 49 dientes.',
-    spatialScore: (s) =>
-      (s.ny < 0.38 && s.nz < 0.45 && s.isWheelShape ? 5.2 : -3.0) +
-      (s.sizeY >= 0.42 && s.sizeY <= 0.62 ? 3.2 : -1.0),
-  },
-  {
-    key: 'rear_brake',
-    systemName: 'Ruedas y Frenos',
-    category: 'Freno Trasero OEM',
-    name: 'Freno Trasero y Pedal',
-    oemCode: 'B2W-2582W-00-00',
-    material: 'Acero Inoxidable SUS420 + Aluminio',
-    torqueNm: 'Pernos Disco M6 · 14 Nm',
-    functionDesc: 'Disco trasero ranurado de 240 mm con pinza Nissin y varilla de accionamiento.',
-    spatialScore: (s) =>
-      (s.nz < 0.45 && s.ny < 0.38 && s.isWheelShape && s.sizeY < 0.34 ? 7.5 : -3.0) +
-      (s.sizeX < 0.02 ? 1.0 : 0),
-  },
-  // Puesto de control superior y frontales
+  // 3. Manillar (ny > 0.74, nz > 0.50)
   {
     key: 'handlebar',
     systemName: 'Suspensión y Dirección',
     category: 'Puesto de Control',
     name: 'Manillar Renthal Fatbar y Tijas',
     oemCode: 'B2W-26111-00-00',
-    material: 'Aluminio Cónico 7075-T6',
+    material: 'Aluminio Cónico 7075-T6 + Billet CNC',
     torqueNm: 'Torretas M8 · 22 Nm',
-    functionDesc: 'Manillar cónico de alta resistencia sin barra transversal con abrazaderas superiores.',
+    functionDesc: 'Manillar cónico de alta resistencia sin barra transversal, abrazaderas CNC, puños y mandos.',
     spatialScore: (s) =>
-      (s.ny > 0.74 && s.nz > 0.5 ? 4.2 : -3.0) +
-      (s.relX > 0.9 ? 3.5 : s.relX > 0.65 ? 1.5 : -1.0),
+      (s.ny > 0.74 && s.nz > 0.5 ? 6.8 : -3.0) +
+      (s.relX > 0.65 ? 2.8 : 0.5),
   },
+  // 4. Horquilla Delantera (nz > 0.56, 0.36 <= ny <= 0.76)
   {
-    key: 'controls_levers',
+    key: 'front_fork',
     systemName: 'Suspensión y Dirección',
-    category: 'Mandos y Maniguetas',
-    name: 'Maniguetas, Puños y Controles',
-    oemCode: 'B2W-26241-00-00',
-    material: 'Aluminio Forjado + Elastómero Grip',
-    torqueNm: 'Abrazaderas Mandos M6 · 9 Nm',
-    functionDesc: 'Puños ergonómicos Yamaha Racing, bomba de freno delantero Brembo/Nissin y leva de embrague.',
+    category: 'Horquilla KYB SSS',
+    name: 'Horquilla Delantera Invertida KYB 48mm',
+    oemCode: 'B2W-23102-00-00',
+    material: 'Aluminio Anodizado + Barras Cromadas 48mm',
+    torqueNm: 'Tija Sup. 17 Nm / Inf. 12 Nm',
+    functionDesc: 'Suspensión delantera invertida KYB Speed-Sensitive System de 48 mm con cartucho cerrado.',
     spatialScore: (s) =>
-      (s.ny > 0.74 && s.nz > 0.5 ? 4.0 : -3.0) +
-      (s.relX >= 0.7 && s.relX <= 0.9 ? 3.0 : -0.5),
+      (s.nz > 0.56 && s.ny >= 0.36 && s.ny <= 0.76 && !s.isWheelShape ? 6.8 : -3.0) +
+      (s.relY > 0.42 ? 2.0 : 0),
   },
-  {
-    key: 'upper_clamp_mount',
-    systemName: 'Suspensión y Dirección',
-    category: 'Tija Superior CNC',
-    name: 'Tija Superior CNC y Amortiguador Monoshock KYB',
-    oemCode: 'B2W-22210-00-00',
-    material: 'Aluminio Billet Mecanizado',
-    torqueNm: 'Tuerca Vástago · 145 Nm',
-    functionDesc: 'Abrazadera superior triple clamp CNC y anclaje de dirección y suspensión KYB.',
-    spatialScore: (s) =>
-      (s.ny > 0.74 && s.nz >= 0.5 && s.nz <= 0.65 && s.relX < 0.3 ? 6.2 : -2.5),
-  },
+  // 5. Guardabarros Delantero (nz > 0.70, ny > 0.50)
   {
     key: 'front_fender',
     systemName: 'Chasis, Escape y Carrocería',
@@ -179,25 +121,40 @@ const YAMAHA_YZ450F_SPECS = [
     oemCode: 'B2W-21511-00-00',
     material: 'Polipropileno Flex Racing Blue',
     torqueNm: 'Pernos M6 · 7 Nm',
-    functionDesc: 'Portanúmeros frontal y guardabarros aerodinámico para protección contra barro e impactos.',
+    functionDesc: 'Guardabarros frontal aerodinámico Yamaha YZ Racing diseñado para deflectar barro e impactos.',
     spatialScore: (s) =>
-      (s.nz > 0.65 && s.ny > 0.5 ? 6.4 : -2.5) +
-      (s.relY > 0.15 && s.relX < 0.45 ? 1.5 : 0),
+      (s.nz > 0.7 && s.ny > 0.5 ? 7.6 : -3.0) +
+      (s.relX < 0.5 ? 1.4 : 0),
   },
+  // 6. Guardabarros Trasero y Portanúmeros (nz < 0.25, ny > 0.54)
   {
-    key: 'front_fork',
-    systemName: 'Suspensión y Dirección',
-    category: 'Horquilla KYB SSS',
-    name: 'Horquilla Delantera Invertida KYB 48mm',
-    oemCode: 'B2W-23102-00-00',
-    material: 'Aluminio Anodizado + Barra Cromada',
-    torqueNm: 'Tija Sup. 17 Nm / Inf. 12 Nm',
-    functionDesc: 'Suspensión delantera invertida KYB Speed-Sensitive System de 48 mm con cartucho cerrado.',
+    key: 'rear_fender',
+    systemName: 'Chasis, Escape y Carrocería',
+    category: 'Colín y Plásticos',
+    name: 'Guardabarros Trasero y Portanúmeros',
+    oemCode: 'B2W-21611-00-00',
+    material: 'Polipropileno Inyectado Alta Flexión',
+    torqueNm: 'Pernos M6 · 7 Nm',
+    functionDesc: 'Colín posterior y paneles portanúmeros laterales integrados con fijación trasera al subchasis.',
     spatialScore: (s) =>
-      (s.nz > 0.55 && s.ny >= 0.36 && s.ny <= 0.76 && !s.isWheelShape ? 5.2 : -2.5) +
-      (s.relY > 0.5 ? 2.0 : 0),
+      (s.nz < 0.25 && s.ny > 0.54 ? 7.8 : -3.0) +
+      (s.relZ > 0.2 ? 1.0 : 0),
   },
-  // Zona posterior: Escape, Basculante, Cadena y Colín
+  // 7. Asiento Racing Antideslizante (ny > 0.62, 0.26 <= nz <= 0.56)
+  {
+    key: 'racing_seat',
+    systemName: 'Chasis, Escape y Carrocería',
+    category: 'Ergonomía Piloto',
+    name: 'Asiento Racing Antideslizante',
+    oemCode: 'B2W-24710-00-00',
+    material: 'Espuma Alta Densidad + Funda Grip Texturizada',
+    torqueNm: 'Perno Posterior M8 · 12 Nm',
+    functionDesc: 'Asiento plano YZ450F con funda acanalada antideslizante para rápida transferencia de peso.',
+    spatialScore: (s) =>
+      (s.ny > 0.62 && s.nz >= 0.26 && s.nz <= 0.56 ? 7.4 : -3.0) +
+      (s.relX < 0.45 && s.sizeZ > s.sizeY ? 1.5 : 0),
+  },
+  // 8. Sistema de Escape y Silenciador Titanio (size.z > size.y * 1.3, nz < 0.62, ny > 0.40)
   {
     key: 'titanium_exhaust',
     systemName: 'Chasis, Escape y Carrocería',
@@ -206,11 +163,12 @@ const YAMAHA_YZ450F_SPECS = [
     oemCode: 'B2W-14610-00-00',
     material: 'Titanio Grado 5 + Fibra Cerámica',
     torqueNm: 'Brida 12 Nm / Soporte 22 Nm',
-    functionDesc: 'Colector envolvente y silenciador corto de titanio con centralización de masa trasera.',
+    functionDesc: 'Colector envolvente trasero y silenciador corto de titanio para centralización de masas.',
     spatialScore: (s) =>
-      (s.isExhaustShape && s.nz < 0.62 && s.ny > 0.4 ? 5.8 : -2.0) +
-      (s.relY > 0.15 && s.relY < 0.45 ? 1.5 : 0),
+      (s.isExhaustShape && s.nz < 0.62 && s.ny > 0.4 ? 7.5 : -2.5) +
+      (s.metalness >= 0.4 ? 1.2 : 0),
   },
+  // 9. Basculante de Aluminio y Bieletas (0.18 <= nz <= 0.46, 0.20 <= ny <= 0.42)
   {
     key: 'swingarm',
     systemName: 'Suspensión y Dirección',
@@ -219,50 +177,105 @@ const YAMAHA_YZ450F_SPECS = [
     oemCode: 'B2W-22110-00-00',
     material: 'Aluminio Extruido y Forjado 7003',
     torqueNm: 'Eje Pivote Principal · 85 Nm',
-    functionDesc: 'Brazo oscilante trasero de aluminio con sistema progresivo de bieletas para máxima tracción.',
+    functionDesc: 'Brazo oscilante trasero de aluminio con sistema de bieletas progresivo y guías de cadena.',
     spatialScore: (s) =>
-      (s.nz >= 0.18 && s.nz <= 0.46 && s.ny >= 0.2 && s.ny <= 0.42 && !s.isWheelShape ? 5.5 : -3.0) +
-      (s.sizeX >= 0.02 ? 1.0 : 0),
+      (s.nz >= 0.18 && s.nz <= 0.46 && s.ny >= 0.2 && s.ny <= 0.42 && !s.isWheelShape ? 7.0 : -3.0) +
+      (s.sizeZ > s.sizeY ? 1.2 : 0),
   },
+  // 10. Amortiguador Trasero Monoshock KYB (0.32 <= nz <= 0.48, 0.42 <= ny <= 0.64)
   {
-    key: 'rear_drivetrain',
+    key: 'rear_monoshock',
     systemName: 'Suspensión y Dirección',
-    category: 'Transmisión y Basculante',
-    name: 'Subchasis Trasero de Aluminio y Cadena',
-    oemCode: 'B2W-21190-00-00',
-    material: 'Acero O-Ring 520 + Aluminio',
-    torqueNm: 'Tensores Eje · 125 Nm',
-    functionDesc: 'Conjunto trasero de transmisión secundaria con guía de cadena y anclaje de basculante.',
+    category: 'Monoshock KYB',
+    name: 'Amortiguador Trasero Monoshock KYB',
+    oemCode: 'B2W-22210-00-00',
+    material: 'Acero Alta Tenacidad + Cuerpo Aluminio Kashima',
+    torqueNm: 'Pernos Anclaje M10 · 40 Nm',
+    functionDesc: 'Amortiguador trasero KYB totalmente ajustable en compresión de alta/baja velocidad y rebote.',
     spatialScore: (s) =>
-      (s.nz >= 0.18 && s.nz <= 0.46 && s.ny >= 0.2 && s.ny <= 0.42 && !s.isWheelShape && s.sizeZ > s.sizeY * 1.5 ? 6.2 : -3.0) +
-      (s.sizeX < 0.02 ? 1.5 : 0),
+      (s.nz >= 0.32 && s.nz <= 0.48 && s.ny >= 0.42 && s.ny <= 0.64 && !s.isLargeMass ? 6.8 : -2.5) +
+      (s.relY >= 0.18 && s.relY <= 0.55 ? 1.5 : 0),
   },
-  // Núcleo central: Chasis Perimetral / Carrocería / Bloque Motor DOHC
+  // 11. Culata Invertida DOHC y Cilindro
   {
-    key: 'engine_block',
+    key: 'cylinder_head_dohc',
     systemName: 'Motor y Cilindro',
-    category: 'Motor DOHC 4T',
-    name: 'Bloque Motor, Culata Invertida DOHC y Embrague',
-    oemCode: 'B2W-15100-00-00',
-    material: 'Aluminio A356-T6 + Culata Titanio',
-    torqueNm: 'Pernos Cárter M6/M8 · 10 - 24 Nm',
-    functionDesc: 'Bloque motriz 450cc de culata invertida DOHC, cilindro Nikasil, embrague y caja de 5 velocidades.',
+    category: 'Culata Invertida DOHC',
+    name: 'Culata Invertida DOHC y Cilindro',
+    oemCode: 'B2W-11101-00-00',
+    material: 'Aleación Aluminio + 4 Válvulas Titanio + Nikasil',
+    torqueNm: 'Espárragos Culata · 52 Nm',
+    functionDesc: 'Conjunto superior de admisión frontal / escape trasero DOHC con cilindro recubierto Nikasil.',
     spatialScore: (s) =>
-      (s.nz >= 0.38 && s.nz <= 0.64 && s.ny >= 0.24 && s.ny <= 0.64 && s.isLargeMass ? 4.8 : -2.0) +
-      (s.relX > 0.7 ? 1.8 : 0),
+      (s.nz >= 0.42 && s.nz <= 0.65 && s.ny >= 0.44 && s.ny <= 0.65 && !s.isExhaustShape ? 6.4 : -2.0) +
+      (s.metalness >= 0.35 ? 1.0 : 0),
   },
+  // 12. Bloque Motor, Cárter y Embrague
   {
-    key: 'perimeter_frame_body',
-    systemName: 'Chasis, Escape y Carrocería',
-    category: 'Chasis y Carrocería EFI',
-    name: 'Chasis Perimetral, Tanque EFI, Radiadores y Asiento',
-    oemCode: 'B2W-21110-00-00',
-    material: 'Aluminio Bilateral + Polipropileno',
-    torqueNm: 'Anclajes Motor 45 Nm / Asiento 12 Nm',
-    functionDesc: 'Bastidor bilateral de aluminio con depósito central EFI, radiadores dobles, asiento racing y colín trasero.',
+    key: 'engine_block_clutch',
+    systemName: 'Motor y Cilindro',
+    category: 'Bloque Motor 450cc',
+    name: 'Bloque Motor, Cárter y Embrague',
+    oemCode: 'B2W-15100-00-00',
+    material: 'Aluminio Fundido A356-T6 + Discos Fricción',
+    torqueNm: 'Pernos Cárter M6/M8 · 10 - 24 Nm',
+    functionDesc: 'Cárter central, tapa de embrague de resorte de diafragma y transmisión de 5 velocidades.',
     spatialScore: (s) =>
-      (s.isLargeMass && s.relZ > 0.7 && s.nz >= 0.38 && s.nz <= 0.64 ? 4.6 : -2.0) +
-      (s.relX <= 0.6 ? 1.5 : 0),
+      (s.nz >= 0.38 && s.nz <= 0.64 && s.ny >= 0.22 && s.ny < 0.48 ? 6.5 : -2.0) +
+      (s.isLargeMass || s.relX > 0.35 ? 1.6 : 0),
+  },
+  // 13. Chasis Perimetral Bilateral
+  {
+    key: 'perimeter_frame',
+    systemName: 'Chasis, Escape y Carrocería',
+    category: 'Chasis Aluminio',
+    name: 'Chasis Perimetral Bilateral',
+    oemCode: 'B2W-21110-00-00',
+    material: 'Aluminio Bilateral Forjado y Extruido',
+    torqueNm: 'Anclajes Motor · 45 Nm',
+    functionDesc: 'Bastidor bilateral de aluminio YZ diseñado para rigidez torsional óptima y equilibrio lateral.',
+    spatialScore: (s) =>
+      (s.isLargeMass && s.relZ > 0.55 && s.nz >= 0.36 && s.nz <= 0.66 && s.ny >= 0.34 && s.ny <= 0.7 ? 6.4 : -2.0),
+  },
+  // 14. Radiadores Dobles y Tanque EFI
+  {
+    key: 'radiators_efi_tank',
+    systemName: 'Chasis, Escape y Carrocería',
+    category: 'Refrigeración y EFI',
+    name: 'Radiadores Dobles y Tanque EFI',
+    oemCode: 'B2W-12461-00-00',
+    material: 'Aluminio Soldado + Polímero Translúcido 6.2L',
+    torqueNm: 'Soportes Radiador · 8 Nm',
+    functionDesc: 'Sistema dual de radiadores laterales con aletas de flujo y depósito central de combustible EFI.',
+    spatialScore: (s) =>
+      (s.nz >= 0.48 && s.nz <= 0.74 && s.ny >= 0.46 && s.ny <= 0.74 && !s.isWheelShape ? 6.0 : -2.0) +
+      (s.relX >= 0.28 && s.relX <= 0.8 ? 1.4 : 0),
+  },
+  // 15. Freno Trasero y Pedal
+  {
+    key: 'rear_brake_pedal',
+    systemName: 'Ruedas y Frenos',
+    category: 'Freno Trasero OEM',
+    name: 'Freno Trasero y Pedal',
+    oemCode: 'B2W-2582W-00-00',
+    material: 'Acero Inoxidable SUS420 + Aluminio Forjado',
+    torqueNm: 'Pernos Disco M6 · 14 Nm / Pivote 26 Nm',
+    functionDesc: 'Disco trasero de 240 mm, pinza flotante Nissin, bomba maestra y pedal de freno forjado.',
+    spatialScore: (s) =>
+      (s.nz < 0.48 && s.ny < 0.42 && (!s.isWheelShape || s.sizeY < 0.36) ? 6.6 : -2.5),
+  },
+  // 16. Subchasis Trasero de Aluminio
+  {
+    key: 'rear_subframe',
+    systemName: 'Chasis, Escape y Carrocería',
+    category: 'Subchasis OEM',
+    name: 'Subchasis Trasero de Aluminio',
+    oemCode: 'B2W-21190-00-00',
+    material: 'Aleación Tubular de Aluminio 6061',
+    torqueNm: 'Pernos Montaje M8 · 29 Nm',
+    functionDesc: 'Estructura auxiliar posterior portante de aluminio aligerado para caja de filtro, escape y asiento.',
+    spatialScore: (s) =>
+      (s.nz < 0.42 && s.ny >= 0.42 && s.ny <= 0.68 && !s.isWheelShape ? 6.3 : -2.5),
   },
 ];
 
@@ -865,6 +878,7 @@ export function OemAssemblyViewer3D({
   const [agentLoading, setAgentLoading] = useState(false);
   const [agentError, setAgentError] = useState('');
   const [agentResult, setAgentResult] = useState(null);
+  const [tutorialsOpen, setTutorialsOpen] = useState(false);
 
   const candidateUrlsKey = useMemo(() => {
     const rawList = [];
@@ -1394,7 +1408,7 @@ export function OemAssemblyViewer3D({
                 </div>
               )}
 
-              <div className="border-t border-[#E5E7EB] pt-4">
+              <div className="border-t border-[#E5E7EB] pt-4 space-y-2">
                 <button
                   type="button"
                   onClick={handleConsultAgent3}
@@ -1409,6 +1423,15 @@ export function OemAssemblyViewer3D({
                   {agentLoading
                     ? 'Consultando compatibilidad...'
                     : 'Consultar compatibilidad y montaje'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setTutorialsOpen(true)}
+                  className="ios-btn-secondary w-full py-2 text-xs"
+                >
+                  <Youtube className="h-4 w-4 text-red-600" />
+                  Ver Tutoriales de Montaje
                 </button>
 
                 {agentError && (
@@ -1444,6 +1467,13 @@ export function OemAssemblyViewer3D({
           </div>
         )}
       </div>
+
+      <YouTubeTutorialsModal
+        open={tutorialsOpen}
+        onClose={() => setTutorialsOpen(false)}
+        query={`Yamaha YZ450F ${selectedMeshMeta?.name || selectedPart?.name || 'mantenimiento'}`.trim()}
+        subtitle={`Yamaha YZ450F · ${selectedMeshMeta?.name || selectedPart?.name || 'Guía de montaje'}`}
+      />
     </div>
   );
 }

@@ -13,6 +13,9 @@ import {
   RefreshCw,
   AlertCircle,
   MapPin,
+  Award,
+  Ticket,
+  Loader2,
 } from 'lucide-react';
 import { httpClient, extractApiError } from '../../api/httpClient';
 import {
@@ -34,6 +37,14 @@ export function WorkshopDashboardPage() {
   const [activeTab, setActiveTab] = useState('solicitudes');
   const [reqPage, setReqPage] = useState(1);
   const [ordPage, setOrdPage] = useState(1);
+  const [voucherPage, setVoucherPage] = useState(1);
+
+  // Validador de cupones APEX Pass
+  const [voucherCodeInput, setVoucherCodeInput] = useState('');
+  const [voucherNotesInput, setVoucherNotesInput] = useState('');
+  const [validatingVoucher, setValidatingVoucher] = useState(false);
+  const [voucherNotice, setVoucherNotice] = useState('');
+  const [voucherError, setVoucherError] = useState('');
 
   const loadDashboard = async () => {
     setLoading(true);
@@ -54,6 +65,11 @@ export function WorkshopDashboardPage() {
   }, []);
 
   const workshop = dashboard?.workshop || {};
+  const agreement = dashboard?.agreement || {};
+  const voucherSettlements = dashboard?.voucher_settlements || {};
+  const workshopVouchers = Array.isArray(voucherSettlements.items)
+    ? voucherSettlements.items
+    : [];
   const byStatus = dashboard?.inventory_by_status || {};
   const openRequests = Array.isArray(dashboard?.open_part_requests)
     ? dashboard.open_part_requests
@@ -79,6 +95,39 @@ export function WorkshopDashboardPage() {
     totalPages: totalOrdPages,
     totalItems: totalOrdItems,
   } = paginateItems(assignedOrders, ordPage, 4);
+
+  const {
+    pageItems: pagedVouchers,
+    currentPage: safeVoucherPage,
+    totalPages: totalVoucherPages,
+    totalItems: totalVoucherItems,
+  } = paginateItems(workshopVouchers, voucherPage, 2);
+
+  const handleValidateVoucher = async (e) => {
+    e.preventDefault();
+    if (!voucherCodeInput.trim()) return;
+    setValidatingVoucher(true);
+    setVoucherNotice('');
+    setVoucherError('');
+    try {
+      const { data } = await httpClient.post('/workshop/loyalty/validate-voucher', {
+        voucher_code: voucherCodeInput.trim().toUpperCase(),
+        notes: voucherNotesInput.trim() || undefined,
+      });
+      const resData = data?.data || {};
+      setVoucherNotice(
+        `Cupón ${resData.voucher_code} validado contra convenio ${resData.agreement_code || agreement.agreement_code}. Liquidación pendiente: ${formatCrc(resData.settlement_amount_crc)}.`
+      );
+      setVoucherCodeInput('');
+      setVoucherNotesInput('');
+      await loadDashboard();
+    } catch (err) {
+      const apiErr = extractApiError(err);
+      setVoucherError(apiErr.message || 'No se pudo validar el código de cupón.');
+    } finally {
+      setValidatingVoucher(false);
+    }
+  };
 
   return (
     <div className="flex h-full flex-col gap-3 overflow-hidden">
@@ -106,6 +155,20 @@ export function WorkshopDashboardPage() {
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700">
                   <ShieldCheck className="h-3 w-3" />
                   Hacienda CR
+                </span>
+              )}
+              {agreement.agreement_code && (
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono-tech text-[10px] font-bold ${
+                    agreement.agreement_status === 'active'
+                      ? 'bg-[#F3E8FF] text-[#6D28D9]'
+                      : agreement.agreement_status === 'suspended'
+                        ? 'bg-red-50 text-red-700'
+                        : 'bg-amber-50 text-amber-800'
+                  }`}
+                >
+                  <Award className="h-3 w-3" />
+                  {agreement.agreement_code} · {agreement.agreement_status === 'active' ? 'Convenio Activo' : agreement.agreement_status}
                 </span>
               )}
             </div>
@@ -240,6 +303,7 @@ export function WorkshopDashboardPage() {
           tabs={[
             { id: 'solicitudes', label: `Solicitudes Abiertas (${openRequests.length})` },
             { id: 'pedidos', label: `Pedidos Asignados (${assignedOrders.length})` },
+            { id: 'convenio', label: `Convenio y Cupones (${workshopVouchers.length})` },
           ]}
         />
         <Link
@@ -294,7 +358,7 @@ export function WorkshopDashboardPage() {
               onPageChange={setReqPage}
             />
           </>
-        ) : (
+        ) : activeTab === 'pedidos' ? (
           <>
             {assignedOrders.length === 0 ? (
               <div className="flex flex-1 items-center justify-center rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] p-6 text-xs text-[#52525B]">
@@ -330,6 +394,174 @@ export function WorkshopDashboardPage() {
               onPageChange={setOrdPage}
             />
           </>
+        ) : (
+          /* Tab Convenio Oficial y Liquidación de Cupones */
+          <div className="grid flex-1 min-h-0 gap-4 lg:grid-cols-12 overflow-hidden">
+            {/* Tarjeta de Convenio Oficial APEX OEM CR */}
+            <div className="lg:col-span-5 flex flex-col justify-between rounded-2xl border border-[#DDD6FE] bg-gradient-to-br from-[#FAF5FF] via-white to-[#F3E8FF]/60 p-4 overflow-hidden">
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#6D28D9]">
+                    <Award className="h-4 w-4" />
+                    Convenio Oficial APEX OEM CR
+                  </span>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 font-mono-tech text-[10px] font-bold ${
+                      agreement.agreement_status === 'active'
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : agreement.agreement_status === 'suspended'
+                          ? 'bg-red-100 text-red-800'
+                          : 'bg-amber-100 text-amber-800'
+                    }`}
+                  >
+                    {agreement.agreement_status === 'active'
+                      ? 'ACTIVO'
+                      : agreement.agreement_status === 'suspended'
+                        ? 'SUSPENDIDO'
+                        : 'PENDIENTE'}
+                  </span>
+                </div>
+
+                <div>
+                  <div className="font-mono-tech text-base font-bold text-[#09090B]">
+                    {agreement.agreement_code || 'Pendiente de asignación'}
+                  </div>
+                  <p className="text-[11px] text-[#52525B]">
+                    {workshop.business_name} · Programa APEX Pass (4 = 1 Gratis)
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div className="rounded-xl border border-[#E5E7EB] bg-white p-2.5">
+                    <span className="text-[10px] text-[#52525B]">Tarifa Preferencial</span>
+                    <div className="font-mono-tech text-sm font-bold text-[#09090B]">
+                      {Number(agreement.commission_rate || 8).toFixed(1)}%
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#E5E7EB] bg-white p-2.5">
+                    <span className="text-[10px] text-[#52525B]">Reembolso Cupón</span>
+                    <div className="font-mono-tech text-sm font-bold text-[#6D28D9]">
+                      {formatCrc(agreement.loyalty_reimbursement_crc || 25000)}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 border-t border-[#E5E7EB] pt-2.5 text-xs">
+                <div>
+                  <span className="text-[10px] text-[#52525B]">Por liquidar ({voucherSettlements.validated_count || 0})</span>
+                  <div className="font-mono-tech font-bold text-[#D97706]">
+                    {formatCrc(voucherSettlements.pending_settlement_crc || 0)}
+                  </div>
+                </div>
+                <div>
+                  <span className="text-[10px] text-[#52525B]">Liquidado ({voucherSettlements.settled_count || 0})</span>
+                  <div className="font-mono-tech font-bold text-emerald-700">
+                    {formatCrc(voucherSettlements.settled_total_crc || 0)}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Validador de Códigos + Lista Paginada */}
+            <div className="lg:col-span-7 flex flex-col justify-between gap-2.5 overflow-hidden">
+              <form
+                onSubmit={handleValidateVoucher}
+                className="shrink-0 rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-3 space-y-2"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#09090B]">
+                    <Ticket className="h-3.5 w-3.5 text-[#6D28D9]" />
+                    Validar Código de Mantenimiento Gratis de Cliente
+                  </span>
+                </div>
+
+                {voucherError && (
+                  <div className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-[11px] text-red-800">
+                    {voucherError}
+                  </div>
+                )}
+                {voucherNotice && (
+                  <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] text-emerald-800">
+                    {voucherNotice}
+                  </div>
+                )}
+
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <input
+                    type="text"
+                    required
+                    value={voucherCodeInput}
+                    onChange={(e) => setVoucherCodeInput(e.target.value)}
+                    placeholder="Código ej. APEX-MANT-A1B2C3"
+                    className="ios-input py-1.5 font-mono-tech text-xs uppercase"
+                  />
+                  <input
+                    type="text"
+                    value={voucherNotesInput}
+                    onChange={(e) => setVoucherNotesInput(e.target.value)}
+                    placeholder="Notas técnicas (opcional)"
+                    className="ios-input py-1.5 text-xs"
+                  />
+                  <button
+                    type="submit"
+                    disabled={validatingVoucher || agreement.agreement_status !== 'active'}
+                    className="ios-btn-primary shrink-0 px-4 py-1.5 text-xs disabled:opacity-50"
+                  >
+                    {validatingVoucher ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Validar'}
+                  </button>
+                </div>
+              </form>
+
+              <div className="flex-1 min-h-0 space-y-2 overflow-hidden">
+                {pagedVouchers.length === 0 ? (
+                  <div className="flex h-full items-center justify-center rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] p-4 text-xs text-[#52525B]">
+                    Sin cupones registrados para este taller todavía.
+                  </div>
+                ) : (
+                  pagedVouchers.map((v) => (
+                    <div
+                      key={v.id}
+                      className="flex items-center justify-between rounded-xl border border-[#E5E7EB] bg-white px-3.5 py-2.5 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono-tech font-bold text-[#6D28D9]">
+                            {v.voucher_code}
+                          </span>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              v.voucher_status === 'settled'
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : v.voucher_status === 'validated'
+                                  ? 'bg-amber-50 text-amber-800'
+                                  : 'bg-[#F3E8FF] text-[#6D28D9]'
+                            }`}
+                          >
+                            {v.voucher_status}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 truncate text-[11px] text-[#52525B]">
+                          Cliente: {v.user?.full_name || 'Piloto APEX'} · {v.notes || 'Mantenimiento gratis'}
+                        </p>
+                      </div>
+                      <div className="shrink-0 font-mono-tech text-xs font-bold text-[#09090B]">
+                        {formatCrc(v.settlement_amount_crc || agreement.loyalty_reimbursement_crc || 25000)}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <IosPagination
+                currentPage={safeVoucherPage}
+                totalPages={totalVoucherPages}
+                totalItems={totalVoucherItems}
+                itemLabel="cupones"
+                onPageChange={setVoucherPage}
+              />
+            </div>
+          </div>
         )}
       </section>
     </div>

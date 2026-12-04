@@ -15,10 +15,15 @@ import {
   CheckCircle2,
   AlertCircle,
   Loader2,
+  Award,
+  ShieldCheck,
+  Ticket,
+  Store,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { httpClient, extractApiError } from '../../api/httpClient';
 import {
+  IosModal,
   IosPagination,
   IosSegmentedTabs,
   paginateItems,
@@ -37,7 +42,15 @@ export function BuyerDashboardPage() {
   const [garage, setGarage] = useState([]);
   const [orders, setOrders] = useState([]);
   const [wishlist, setWishlist] = useState([]);
+  const [loyaltyStatus, setLoyaltyStatus] = useState(null);
   const [loading, setLoading] = useState(true);
+
+  // Modal APEX Pass (Lealtad y Canje de Cupón)
+  const [apexPassOpen, setApexPassOpen] = useState(false);
+  const [selectedVoucherWorkshopId, setSelectedVoucherWorkshopId] = useState('');
+  const [redeemingVoucher, setRedeemingVoucher] = useState(false);
+  const [voucherResult, setVoucherResult] = useState(null);
+  const [voucherError, setVoucherError] = useState('');
 
   // Asistente IA rápido & pestaña activa sin scroll
   const [activeTab, setActiveTab] = useState('seguimiento');
@@ -49,10 +62,11 @@ export function BuyerDashboardPage() {
 
   const loadSummary = async () => {
     setLoading(true);
-    const [garageRes, ordersRes, wishRes] = await Promise.allSettled([
+    const [garageRes, ordersRes, wishRes, loyaltyRes] = await Promise.allSettled([
       httpClient.get('/catalog/garage'),
       httpClient.get('/orders/my-orders'),
       httpClient.get('/wishlist'),
+      httpClient.get('/loyalty/my-status'),
     ]);
 
     if (garageRes.status === 'fulfilled') {
@@ -67,8 +81,33 @@ export function BuyerDashboardPage() {
       const items = wishRes.value.data?.data;
       setWishlist(Array.isArray(items) ? items : []);
     }
+    if (loyaltyRes.status === 'fulfilled') {
+      const payload = loyaltyRes.value.data?.data || null;
+      setLoyaltyStatus(payload);
+      const firstWsId = payload?.partner_workshops?.[0]?.id;
+      if (firstWsId) setSelectedVoucherWorkshopId(String(firstWsId));
+    }
 
     setLoading(false);
+  };
+
+  const handleRedeemFreeVoucher = async (e) => {
+    e.preventDefault();
+    if (!selectedVoucherWorkshopId) return;
+    setRedeemingVoucher(true);
+    setVoucherError('');
+    try {
+      const { data } = await httpClient.post('/loyalty/redeem-voucher', {
+        workshop_id: Number(selectedVoucherWorkshopId),
+      });
+      setVoucherResult(data?.data || null);
+      await loadSummary();
+    } catch (err) {
+      const apiErr = extractApiError(err);
+      setVoucherError(apiErr.message || 'No se pudo generar el cupón de mantenimiento gratis.');
+    } finally {
+      setRedeemingVoucher(false);
+    }
   };
 
   useEffect(() => {
@@ -135,7 +174,7 @@ export function BuyerDashboardPage() {
           </button>
         </div>
 
-        <div className="relative z-10 grid gap-2.5 sm:grid-cols-3">
+        <div className="relative z-10 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
           <Link to="/comprador/garaje" className="ios-card flex items-center justify-between p-3 hover:-translate-y-0.5">
             <div>
               <span className="text-[11px] font-semibold text-[#52525B]">Mi Garaje</span>
@@ -188,6 +227,57 @@ export function BuyerDashboardPage() {
               <Heart className="h-4 w-4" />
             </div>
           </Link>
+
+          {/* Tarjeta APEX Pass · Lealtad y Confianza (4 sellos = 1 gratis) */}
+          <button
+            type="button"
+            onClick={() => {
+              setVoucherError('');
+              setApexPassOpen(true);
+            }}
+            className="ios-card flex flex-col justify-between border-[#6D28D9]/30 bg-gradient-to-br from-[#FFFFFF] via-[#FAF5FF] to-[#F3E8FF]/70 p-3 text-left transition hover:-translate-y-0.5"
+          >
+            <div className="flex items-center justify-between gap-2 w-full">
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#6D28D9]">
+                <Award className="h-3.5 w-3.5 text-[#9D00FF]" />
+                APEX Pass · Lealtad
+              </span>
+              {loyaltyStatus?.trust_progress?.is_trusted_customer ? (
+                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[9px] font-bold text-emerald-800">
+                  Cliente de Confianza
+                </span>
+              ) : (
+                <span className="rounded-full bg-[#F5F5F7] px-2 py-0.5 font-mono-tech text-[9px] font-semibold text-[#52525B]">
+                  {loyaltyStatus?.trust_progress?.completed_orders_count ?? 0}/3 compras
+                </span>
+              )}
+            </div>
+
+            {/* 4 sellos visuales */}
+            <div className="my-1.5 flex items-center gap-1.5">
+              {(loyaltyStatus?.maintenance_progress?.stamps || [1, 2, 3, 4].map((n) => ({ stamp_number: n, filled: false }))).map((stamp) => (
+                <div
+                  key={stamp.stamp_number}
+                  className={`flex h-6 flex-1 items-center justify-center rounded-lg font-mono-tech text-[10px] font-bold transition ${
+                    stamp.filled
+                      ? 'bg-[#6D28D9] text-white shadow-xs'
+                      : 'border border-dashed border-[#D4D4D8] bg-white text-[#71717A]'
+                  }`}
+                >
+                  {stamp.filled ? '✓' : stamp.stamp_number}
+                </div>
+              ))}
+            </div>
+
+            <div className="flex items-center justify-between w-full text-[10px]">
+              <span className="truncate font-medium text-[#18181B]">
+                {(loyaltyStatus?.maintenance_progress?.free_vouchers_available || 0) > 0
+                  ? `${loyaltyStatus.maintenance_progress.free_vouchers_available} cupón gratis disponible`
+                  : `${loyaltyStatus?.maintenance_progress?.stamps_completed_in_cycle ?? 0}/4 servicios (4 = 1 gratis)`}
+              </span>
+              <span className="shrink-0 font-semibold text-[#6D28D9]">Canjear →</span>
+            </div>
+          </button>
         </div>
 
         {/* Barra de Accesos Rápidos */}
@@ -459,6 +549,145 @@ export function BuyerDashboardPage() {
           </div>
         )}
       </div>
+
+      {/* Modal Detalle APEX Pass · 4 Sellos = 1 Mantenimiento Gratis + Nivel de Confianza */}
+      <IosModal
+        open={apexPassOpen}
+        onClose={() => setApexPassOpen(false)}
+        title="APEX Pass · Lealtad y Confianza"
+        subtitle="Acumula 4 mantenimientos o cambios de aceite y obtén 1 servicio gratis en talleres en convenio"
+        maxWidth="max-w-xl"
+      >
+        <div className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="rounded-2xl border border-[#DDD6FE] bg-gradient-to-br from-[#F5F3FF] to-white p-3.5 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-[#6D28D9]">Tarjeta de Mantenimientos</span>
+                <span className="font-mono-tech text-xs font-bold text-[#09090B]">
+                  {loyaltyStatus?.maintenance_progress?.stamps_completed_in_cycle ?? 0}/4
+                </span>
+              </div>
+              <div className="flex gap-2">
+                {(loyaltyStatus?.maintenance_progress?.stamps || []).map((s) => (
+                  <div
+                    key={s.stamp_number}
+                    className={`flex h-9 flex-1 items-center justify-center rounded-xl font-mono-tech text-xs font-bold ${
+                      s.filled
+                        ? 'bg-[#6D28D9] text-white'
+                        : 'border border-dashed border-[#C4B5FD] bg-white text-[#71717A]'
+                    }`}
+                  >
+                    {s.filled ? '✓' : `#${s.stamp_number}`}
+                  </div>
+                ))}
+              </div>
+              <p className="text-[11px] text-[#52525B]">
+                {loyaltyStatus?.maintenance_progress?.label || 'Registra tus servicios en un taller en convenio APEX.'}
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-3.5 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-[#09090B]">Nivel Cliente de Confianza</span>
+                {loyaltyStatus?.trust_progress?.is_trusted_customer ? (
+                  <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                ) : null}
+              </div>
+              <p className="font-mono-tech text-sm font-bold text-[#6D28D9]">
+                {loyaltyStatus?.trust_progress?.label || '0/3 compras verificadas'}
+              </p>
+              <p className="text-[11px] text-[#52525B]">
+                {loyaltyStatus?.trust_progress?.is_trusted_customer
+                  ? `Pago en Efectivo al Recibir habilitado hasta $${loyaltyStatus.trust_progress.cod_max_limit_usd} USD.`
+                  : loyaltyStatus?.trust_progress?.lock_reason ||
+                    'Completa 3 órdenes entregadas o $250 USD en compras verificadas.'}
+              </p>
+            </div>
+          </div>
+
+          {voucherError && (
+            <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-2.5 text-xs text-red-800">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+              <span>{voucherError}</span>
+            </div>
+          )}
+
+          {voucherResult && (
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3.5 space-y-1.5 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-emerald-800">Cupón Gratis Emitido (Uso Único)</span>
+                <span className="rounded-full bg-white px-2.5 py-0.5 font-mono-tech font-bold text-emerald-700">
+                  {voucherResult.voucher_code}
+                </span>
+              </div>
+              <p className="text-[11px] text-emerald-900">
+                Presenta este código en <strong>{voucherResult.workshop?.business_name}</strong> ({voucherResult.workshop?.agreement_code}) para liquidar tu mantenimiento gratuito.
+              </p>
+            </div>
+          )}
+
+          {(loyaltyStatus?.active_vouchers || []).length > 0 && (
+            <div className="space-y-1.5">
+              <h3 className="text-xs font-bold text-[#09090B]">Tus Cupones Activos</h3>
+              <div className="space-y-1.5 max-h-28 overflow-y-auto pr-1">
+                {loyaltyStatus.active_vouchers.map((v) => (
+                  <div
+                    key={v.id}
+                    className="flex items-center justify-between rounded-xl border border-[#DDD6FE] bg-[#F5F3FF] px-3 py-2 text-xs"
+                  >
+                    <div>
+                      <span className="font-mono-tech font-bold text-[#6D28D9]">{v.voucher_code}</span>
+                      <p className="text-[10px] text-[#52525B]">
+                        {v.workshop_name} · Estado: {v.voucher_status}
+                      </p>
+                    </div>
+                    <Ticket className="h-4 w-4 text-[#6D28D9]" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <form onSubmit={handleRedeemFreeVoucher} className="rounded-2xl border border-[#E5E7EB] bg-white p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#09090B]">
+                <Store className="h-3.5 w-3.5 text-[#6D28D9]" />
+                Canjear Mantenimiento Gratis en Taller en Convenio
+              </span>
+              <span className="font-mono-tech text-[11px] font-bold text-[#6D28D9]">
+                Disponibles: {loyaltyStatus?.maintenance_progress?.free_vouchers_available ?? 0}
+              </span>
+            </div>
+
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <select
+                value={selectedVoucherWorkshopId}
+                onChange={(e) => setSelectedVoucherWorkshopId(e.target.value)}
+                className="ios-input py-2 text-xs"
+              >
+                {(loyaltyStatus?.partner_workshops || []).map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.business_name} ({w.canton}, {w.province} · {w.agreement_code})
+                  </option>
+                ))}
+              </select>
+
+              <button
+                type="submit"
+                disabled={
+                  redeemingVoucher ||
+                  !(loyaltyStatus?.maintenance_progress?.free_vouchers_available > 0) ||
+                  !selectedVoucherWorkshopId
+                }
+                className="ios-btn-primary shrink-0 px-4 py-2 text-xs disabled:opacity-50"
+              >
+                {redeemingVoucher ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Ticket className="h-3.5 w-3.5" />}
+                Generar Cupón QR
+              </button>
+            </div>
+          </form>
+        </div>
+      </IosModal>
     </div>
   );
 }

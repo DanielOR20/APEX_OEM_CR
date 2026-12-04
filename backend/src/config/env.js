@@ -81,6 +81,10 @@ export const env = Object.freeze({
       apiKey: process.env.YOUTUBE_API_KEY || '',
       timeoutMs: parsePositiveInt(process.env.YOUTUBE_TIMEOUT_MS, 6000),
     }),
+    google: Object.freeze({
+      clientId: process.env.GOOGLE_CLIENT_ID || '',
+      timeoutMs: parsePositiveInt(process.env.GOOGLE_AUTH_TIMEOUT_MS, 6000),
+    }),
   }),
   ai: Object.freeze({
     provider: process.env.AI_PROVIDER || 'hybrid_local',
@@ -90,6 +94,18 @@ export const env = Object.freeze({
   }),
   n8n: Object.freeze({
     webhookSecret: process.env.N8N_WEBHOOK_SECRET || '',
+  }),
+  payments: Object.freeze({
+    cardProcessor: process.env.PAYMENT_CARD_PROVIDER || 'sandbox_gateway',
+    stripeSecretKey: process.env.STRIPE_SECRET_KEY || '',
+    tilopayApiKey: process.env.TILOPAY_API_KEY || '',
+    paypalClientId: process.env.PAYPAL_CLIENT_ID || '',
+    paypalClientSecret: process.env.PAYPAL_CLIENT_SECRET || '',
+    paypalApiBase: process.env.PAYPAL_API_BASE || 'https://api-m.sandbox.paypal.com',
+    codMaxLimitUsd: parsePositiveInt(process.env.COD_MAX_LIMIT_USD, 500),
+    voucherThreshold: parsePositiveInt(process.env.LOYALTY_VOUCHER_THRESHOLD, 4),
+    trustedMinOrders: parsePositiveInt(process.env.TRUSTED_MIN_ORDERS, 3),
+    trustedMinUsd: parsePositiveInt(process.env.TRUSTED_MIN_USD, 250),
   }),
 });
 

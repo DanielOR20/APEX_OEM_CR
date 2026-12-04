@@ -40,6 +40,8 @@ import {
   AuditLog,
 } from '../models/index.js';
 import { seedMassiveOemCatalog } from './massiveOemCatalogSeeder.js';
+import { seedMotorHoursAndHardware } from './motorHoursAndHardwareSeeder.js';
+import { seedLoyaltyAndAgreements } from './loyaltyAndAgreementsSeeder.js';
 import { getMotoImageUrl, getPartImageUrl } from './imageManifest.js';
 
 const SALT_ROUNDS = 10;
@@ -1447,6 +1449,8 @@ export async function runInitialSeed({ sync = true } = {}) {
   await seedMaintenanceKits(catalogCtx, partsMap);
   const exchangeRate = await seedInitialExchangeRate();
   await seedHistoricalOperations(usersMap, workshops, catalogCtx, partsMap);
+  await seedMotorHoursAndHardware({ sync: false });
+  await seedLoyaltyAndAgreements({ sync: false });
 
   let finalPartsCount = Object.keys(partsMap).length;
   let finalOffersCount = offersCount;

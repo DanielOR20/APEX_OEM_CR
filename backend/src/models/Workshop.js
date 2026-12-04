@@ -61,6 +61,42 @@ export const Workshop = sequelize.define(
       allowNull: false,
       defaultValue: 0.0,
     },
+    agreement_status: {
+      type: DataTypes.ENUM('active', 'pending', 'suspended'),
+      allowNull: false,
+      defaultValue: 'pending',
+    },
+    agreement_code: {
+      type: DataTypes.STRING(60),
+      allowNull: true,
+    },
+    commission_rate: {
+      type: DataTypes.DECIMAL(5, 2),
+      allowNull: false,
+      defaultValue: 8.0,
+    },
+    participates_in_loyalty: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: true,
+    },
+    loyalty_reimbursement_crc: {
+      type: DataTypes.DECIMAL(12, 2),
+      allowNull: false,
+      defaultValue: 25000.0,
+    },
+    agreement_signed_at: {
+      type: DataTypes.DATE,
+      allowNull: true,
+    },
+    exact_address: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+    },
+    phone_whatsapp: {
+      type: DataTypes.STRING(30),
+      allowNull: true,
+    },
   },
   {
     tableName: 'workshops',

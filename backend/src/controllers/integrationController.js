@@ -7,6 +7,8 @@ import { catalogRepository } from '../repositories/catalogRepository.js';
 import { nhtsaClient } from '../integrations/nhtsaClient.js';
 import {
   gmailClient,
+  renderLoyaltyVoucherHtml,
+  renderMotorHoursAlertHtml,
   renderOrderConfirmationHtml,
   renderPrivacyBackupHtml,
   renderQuoteEmailHtml,
@@ -178,7 +180,13 @@ export async function decodeVehicleVin(req, res, next) {
 
 const gmailSendSchema = z.object({
   template_type: z
-    .enum(['order_confirmation', 'quote_summary', 'privacy_arco_backup'])
+    .enum([
+      'order_confirmation',
+      'quote_summary',
+      'privacy_arco_backup',
+      'loyalty_voucher',
+      'motor_hours_alert',
+    ])
     .default('order_confirmation'),
   to: z.string().trim().email('Correo destino inválido.').optional(),
   order_id: z.coerce.number().int().positive().optional(),
@@ -188,6 +196,13 @@ const gmailSendSchema = z.object({
   total_usd: z.coerce.number().nonnegative().optional(),
   total_crc: z.coerce.number().nonnegative().optional(),
   request_id: z.union([z.string(), z.number()]).optional(),
+  voucher_code: z.string().trim().max(60).optional(),
+  agreement_code: z.string().trim().max(60).optional(),
+  motorcycle_label: z.string().trim().max(180).optional(),
+  total_engine_hours: z.coerce.number().nonnegative().optional(),
+  alert_title: z.string().trim().max(180).optional(),
+  progress_pct: z.coerce.number().nonnegative().optional(),
+  hours_remaining: z.coerce.number().nonnegative().optional(),
 });
 
 export async function sendGmailConfirmation(req, res, next) {
@@ -254,6 +269,27 @@ export async function sendGmailConfirmation(req, res, next) {
         workshopName: data.workshop_name || 'Taller Autorizado CR',
         totalUsd: data.total_usd ?? 0,
         totalCrc: data.total_crc ?? 0,
+      });
+    } else if (data.template_type === 'loyalty_voucher') {
+      const code = data.voucher_code || 'APEX-MANT-PREMIO';
+      subject = `Cupón Mantenimiento Gratis ${code} · APEX OEM CR`;
+      html = renderLoyaltyVoucherHtml({
+        buyerName,
+        voucherCode: code,
+        workshopName: data.workshop_name || 'Taller en Convenio APEX CR',
+        agreementCode: data.agreement_code || 'APEX-CONV',
+      });
+    } else if (data.template_type === 'motor_hours_alert') {
+      const motoLabel = data.motorcycle_label || 'Motocicleta en tu Garaje';
+      const alertTitle = data.alert_title || 'Servicio de Mantenimiento Preventivo';
+      subject = `Alerta Horómetro: ${alertTitle} · ${motoLabel}`;
+      html = renderMotorHoursAlertHtml({
+        buyerName,
+        motorcycleLabel: motoLabel,
+        totalEngineHours: data.total_engine_hours ?? 0,
+        alertTitle,
+        progressPct: data.progress_pct ?? 90,
+        hoursRemaining: data.hours_remaining ?? 0,
       });
     } else {
       subject = 'Respaldo de Privacidad Ley N.° 8968 · APEX OEM CR';

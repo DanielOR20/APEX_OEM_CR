@@ -878,7 +878,7 @@ export function Buyer3DStudioPage() {
                     className="ios-btn-secondary w-full py-2 text-xs"
                   >
                     <Youtube className="h-3.5 w-3.5 text-red-600" />
-                    Ver Tutoriales de Instalación
+                    Ver Tutoriales de Montaje
                   </button>
 
                   {assistantError && (

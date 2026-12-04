@@ -12,6 +12,51 @@ function createLimitError(code, message) {
 }
 
 /**
+ * Límite estricto para endpoints de autenticación rápida (Google / Login / Registro).
+ */
+export const authEndpointLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: () => env.nodeEnv === 'test',
+  message: createLimitError(
+    'AUTH_RATE_LIMIT_EXCEEDED',
+    'Demasiados intentos de acceso. Espera 15 minutos antes de intentar nuevamente.'
+  ),
+});
+
+/**
+ * Límite estricto anti-fuerza bruta para solicitudes y verificación de códigos OTP telefónicos.
+ */
+export const otpRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: () => env.nodeEnv === 'test',
+  message: createLimitError(
+    'OTP_RATE_LIMIT_EXCEEDED',
+    'Has excedido el límite de verificaciones por teléfono. Por seguridad espera 15 minutos.'
+  ),
+});
+
+/**
+ * Límite para endpoints transaccionales de órdenes y pasarelas de pago.
+ */
+export const paymentLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 25,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: () => env.nodeEnv === 'test',
+  message: createLimitError(
+    'PAYMENT_RATE_LIMIT_EXCEEDED',
+    'Demasiadas operaciones de pago en un corto periodo. Intenta nuevamente en unos minutos.'
+  ),
+});
+
+/**
  * Límite dedicado para endpoints de integraciones externas (YouTube, Gmail, NHTSA, BCCR).
  */
 export const integrationRateLimiter = rateLimit({
@@ -42,6 +87,9 @@ export const webhookRateLimiter = rateLimit({
 });
 
 export default {
+  authEndpointLimiter,
+  otpRateLimiter,
+  paymentLimiter,
   integrationRateLimiter,
   webhookRateLimiter,
 };

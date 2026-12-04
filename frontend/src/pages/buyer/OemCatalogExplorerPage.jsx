@@ -10,6 +10,10 @@ import {
   Wrench,
   Filter,
   Sparkles,
+  Cpu,
+  ShieldCheck,
+  ShoppingBag,
+  Smartphone,
 } from 'lucide-react';
 import { httpClient, extractApiError } from '../../api/httpClient';
 import {
@@ -67,35 +71,48 @@ function formatCrc(amount) {
 export function OemCatalogExplorerPage() {
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const initialTab = searchParams.get('tab') === 'kits' ? 'kits' : 'parts';
+  const tabParam = searchParams.get('tab');
+  const initialTab = tabParam === 'kits' ? 'kits' : tabParam === 'hardware' ? 'hardware' : 'parts';
   const initialMotoId = searchParams.get('motorcycle_id') || '';
   const initialQuery = searchParams.get('q') || '';
+  const initialCategory = searchParams.get('category') || '';
 
   const [activeTab, setActiveTab] = useState(initialTab);
   const [queryText, setQueryText] = useState(initialQuery);
   const [selectedMotoId, setSelectedMotoId] = useState(initialMotoId);
-  const [selectedSystem, setSelectedSystem] = useState('');
+  const [selectedSystem, setSelectedSystem] = useState(initialCategory);
 
   const [garage, setGarage] = useState([]);
   const [catalogVehicles, setCatalogVehicles] = useState([]);
   const [parts, setParts] = useState([]);
   const [totalPartsCount, setTotalPartsCount] = useState(0);
   const [kits, setKits] = useState([]);
+  const [hardwareItems, setHardwareItems] = useState([]);
   const [exchangeRate, setExchangeRate] = useState(null);
   const [wishlistPartIds, setWishlistPartIds] = useState(new Set());
   const [savingWishId, setSavingWishId] = useState(null);
+  const [requestedHardwareSkus, setRequestedHardwareSkus] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('apex_hardware_cart') || '[]');
+      return new Set(Array.isArray(saved) ? saved.map((item) => item.sku) : []);
+    } catch {
+      return new Set();
+    }
+  });
 
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const [toastMsg, setToastMsg] = useState('');
   const [partsPage, setPartsPage] = useState(1);
   const [kitsPage, setKitsPage] = useState(1);
+  const [hardwarePage, setHardwarePage] = useState(1);
 
   const fetchGarageVehiclesAndWishlist = async () => {
-    const [garageRes, vehiclesRes, wishRes] = await Promise.allSettled([
+    const [garageRes, vehiclesRes, wishRes, hardwareRes] = await Promise.allSettled([
       httpClient.get('/catalog/garage'),
       httpClient.get('/catalog/vehicles', { params: { limit: 100 } }),
       httpClient.get('/wishlist'),
+      httpClient.get('/hardware/compatible'),
     ]);
     if (garageRes.status === 'fulfilled') {
       setGarage(Array.isArray(garageRes.value.data?.data) ? garageRes.value.data.data : []);
@@ -109,6 +126,10 @@ export function OemCatalogExplorerPage() {
     if (wishRes.status === 'fulfilled') {
       const items = Array.isArray(wishRes.value.data?.data) ? wishRes.value.data.data : [];
       setWishlistPartIds(new Set(items.map((w) => Number(w.oem_part_id))));
+    }
+    if (hardwareRes.status === 'fulfilled') {
+      const hwList = Array.isArray(hardwareRes.value.data?.data) ? hardwareRes.value.data.data : [];
+      setHardwareItems(hwList);
     }
   };
 
@@ -128,6 +149,9 @@ export function OemCatalogExplorerPage() {
         if (motoId) params.motorcycle_id = motoId;
         const { data } = await httpClient.get('/catalog/kits', { params });
         setKits(Array.isArray(data?.data) ? data.data : []);
+      } else if (tab === 'hardware') {
+        const { data } = await httpClient.get('/hardware/compatible');
+        setHardwareItems(Array.isArray(data?.data) ? data.data : []);
       } else {
         const params = { limit: PARTS_PAGE_SIZE, page };
 
@@ -155,7 +179,7 @@ export function OemCatalogExplorerPage() {
       tab: initialTab,
       q: initialQuery,
       motoId: initialMotoId,
-      sys: '',
+      sys: initialCategory,
       page: 1,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -171,13 +195,36 @@ export function OemCatalogExplorerPage() {
     setActiveTab(nextTab);
     setPartsPage(1);
     setKitsPage(1);
+    setHardwarePage(1);
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
-      if (nextTab === 'kits') next.set('tab', 'kits');
+      if (nextTab === 'kits' || nextTab === 'hardware') next.set('tab', nextTab);
       else next.delete('tab');
       return next;
     });
     fetchCatalog({ tab: nextTab, page: 1 });
+  };
+
+  const handleAddHardwareCart = (item) => {
+    setToastMsg('');
+    try {
+      const existing = JSON.parse(localStorage.getItem('apex_hardware_cart') || '[]');
+      const list = Array.isArray(existing) ? existing : [];
+      const filtered = list.filter((entry) => entry.sku !== item.sku);
+      filtered.push({
+        id: item.id,
+        sku: item.sku,
+        name: item.name,
+        price_usd: item.price_usd,
+        price_crc: item.price_crc,
+        added_at: new Date().toISOString(),
+      });
+      localStorage.setItem('apex_hardware_cart', JSON.stringify(filtered));
+      setRequestedHardwareSkus(new Set(filtered.map((entry) => entry.sku)));
+      setToastMsg(`"${item.name}" (${item.sku}) agregado a tu selección de hardware compatible.`);
+    } catch {
+      setToastMsg(`"${item.name}" (${item.sku}) seleccionado para cotización.`);
+    }
   };
 
   const handleSystemSelect = (nextSys) => {
@@ -228,6 +275,22 @@ export function OemCatalogExplorerPage() {
     totalItems: totalKitsItems,
   } = paginateItems(kits, kitsPage, 2);
 
+  const filteredHardware = queryText.trim()
+    ? hardwareItems.filter((item) => {
+        const needle = queryText.trim().toLowerCase();
+        return [item.name, item.category, item.protocol, item.brand, item.sku]
+          .filter(Boolean)
+          .some((field) => String(field).toLowerCase().includes(needle));
+      })
+    : hardwareItems;
+
+  const {
+    pageItems: pagedHardware,
+    currentPage: safeHardwarePage,
+    totalPages: totalHardwarePages,
+    totalItems: totalHardwareItems,
+  } = paginateItems(filteredHardware, hardwarePage, 3);
+
   return (
     <div className="flex h-full flex-col gap-3 overflow-hidden">
       {/* Header + Buscador + Filtros Compactos */}
@@ -251,6 +314,7 @@ export function OemCatalogExplorerPage() {
             tabs={[
               { id: 'parts', label: `Repuestos OEM (${totalPartsCount.toLocaleString('es-CR')})` },
               { id: 'kits', label: `Kits Mantenimiento (${kits.length})` },
+              { id: 'hardware', label: `Hardware y Horómetros (${hardwareItems.length})` },
             ]}
           />
         </div>
@@ -453,6 +517,144 @@ export function OemCatalogExplorerPage() {
                 totalItems={totalKitsItems}
                 itemLabel="kits OEM"
                 onPageChange={setKitsPage}
+              />
+            </>
+          )
+        ) : activeTab === 'hardware' ? (
+          filteredHardware.length === 0 ? (
+            <div className="ios-card flex flex-1 items-center justify-center p-8 text-center text-sm text-[#52525B]">
+              No se encontraron equipos de telemetría ni horómetros compatibles con ese criterio.
+            </div>
+          ) : (
+            <>
+              <div className="grid flex-1 min-h-0 gap-3 md:grid-cols-3">
+                {pagedHardware.map((item) => {
+                  const certBadgeClass =
+                    item.certification_level === 'Certificado en Laboratorio'
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                      : item.certification_level === 'Protocolo Abierto'
+                        ? 'border-purple-200 bg-[#F3E8FF] text-[#6D28D9]'
+                        : 'border-amber-200 bg-amber-50 text-amber-800';
+                  const inSelection = requestedHardwareSkus.has(item.sku);
+                  const supportedOsList = Array.isArray(item.supported_os)
+                    ? item.supported_os
+                    : [];
+
+                  return (
+                    <article
+                      key={item.id || item.sku}
+                      className="ios-card-lg flex h-full flex-col justify-between p-4 overflow-hidden"
+                    >
+                      <div className="space-y-2 min-h-0">
+                        <div className="flex items-start justify-between gap-2">
+                          <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${certBadgeClass}`}>
+                            <ShieldCheck className="h-3 w-3 shrink-0" />
+                            {item.certification_level}
+                          </span>
+                          <span className="font-mono-tech text-[10px] text-[#52525B]">
+                            {item.sku}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-3">
+                          <div className="h-16 w-20 shrink-0 overflow-hidden rounded-xl border border-[#E5E7EB] bg-[#F5F5F7]">
+                            <PartImage
+                              src={item.image_url}
+                              alt={item.name}
+                              category={item.category}
+                              className="h-full w-full object-cover"
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <span className="text-[10px] font-semibold uppercase tracking-wide text-[#6D28D9]">
+                              {item.category}
+                            </span>
+                            <h2 className="text-sm font-bold leading-snug text-[#09090B] line-clamp-2">
+                              {item.name}
+                            </h2>
+                            <p className="text-[11px] text-[#52525B] truncate">
+                              {item.brand}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="space-y-1.5 rounded-xl border border-[#E5E7EB] bg-[#F5F5F7]/85 p-2.5 text-[11px]">
+                          <div className="flex items-start gap-1.5">
+                            <Cpu className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#6D28D9]" />
+                            <div className="min-w-0">
+                              <span className="font-semibold text-[#111827]">Protocolo: </span>
+                              <span className="text-[#52525B]">{item.protocol}</span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-start gap-1.5">
+                            <Smartphone className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#6D28D9]" />
+                            <div className="min-w-0">
+                              <span className="font-semibold text-[#111827]">SO: </span>
+                              <span className="text-[#52525B]">
+                                {supportedOsList.length > 0 ? supportedOsList.join(' · ') : 'Multiplataforma'}
+                              </span>
+                            </div>
+                          </div>
+
+                          {item.test_report && (
+                            <p className="border-t border-[#E5E7EB] pt-1.5 text-[10px] leading-relaxed text-[#52525B] line-clamp-2">
+                              <span className="font-semibold text-[#111827]">Validación técnica: </span>
+                              {item.test_report}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="mt-3 space-y-2 border-t border-[#E5E7EB] pt-2.5">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <div className="flex items-baseline gap-1.5">
+                            <span className="font-mono-tech text-sm font-bold text-[#09090B]">
+                              {formatUsd(item.price_usd)}
+                            </span>
+                            <span className="font-mono-tech text-[10px] text-[#52525B]">
+                              ({formatCrc(item.price_crc)})
+                            </span>
+                          </div>
+                          <span className="text-[10px] font-medium text-[#52525B]">
+                            Garantía 12 meses
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleAddHardwareCart(item)}
+                            className={`inline-flex flex-1 items-center justify-center gap-1 rounded-xl px-2.5 py-1.5 text-[11px] font-semibold transition ${
+                              inSelection
+                                ? 'border border-[#6D28D9]/30 bg-[#F3E8FF] text-[#6D28D9]'
+                                : 'ios-btn-primary'
+                            }`}
+                          >
+                            <ShoppingBag className="h-3.5 w-3.5" />
+                            {inSelection ? 'Agregado al Carrito' : 'Agregar al Carrito'}
+                          </button>
+
+                          <Link
+                            to={`/comprador/solicitudes?partName=${encodeURIComponent(item.name)}&oemCode=${encodeURIComponent(item.sku)}`}
+                            className="ios-btn-secondary px-2.5 py-1.5 text-[11px]"
+                          >
+                            Solicitar
+                            <ArrowRight className="h-3 w-3" />
+                          </Link>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+
+              <IosPagination
+                currentPage={safeHardwarePage}
+                totalPages={totalHardwarePages}
+                totalItems={totalHardwareItems}
+                itemLabel="equipos compatibles"
+                onPageChange={setHardwarePage}
               />
             </>
           )

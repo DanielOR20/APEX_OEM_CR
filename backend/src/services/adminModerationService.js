@@ -48,6 +48,20 @@ const publishPolicySchema = z.object({
   content: z.string().trim().min(20),
 });
 
+const updateWorkshopAgreementSchema = z.object({
+  agreement_status: z.enum(['active', 'pending', 'suspended']),
+  agreement_code: z.string().trim().max(60).optional().nullable(),
+  commission_rate: z.coerce.number().min(0).max(35).optional(),
+  loyalty_reimbursement_crc: z.coerce.number().min(0).max(500000).optional(),
+  participates_in_loyalty: z.boolean().optional(),
+  admin_notes: z.string().trim().max(1000).optional().nullable(),
+});
+
+const settleVoucherSchema = z.object({
+  settlement_amount_crc: z.coerce.number().positive().optional(),
+  notes: z.string().trim().max(500).optional().nullable(),
+});
+
 async function defaultRunInTransaction(callback) {
   return sequelize.transaction(callback);
 }
@@ -250,6 +264,133 @@ export function createAdminModerationService({
         );
 
         return policy;
+      });
+    },
+
+    async listAgreementsAndSettlements() {
+      const [workshops, vouchers] = await Promise.all([
+        operationsRepo.listAllWorkshopsWithAgreements(),
+        operationsRepo.listAllLoyaltyVouchers(),
+      ]);
+      return {
+        workshops,
+        vouchers,
+        summary: {
+          active_agreements: workshops.filter((w) => w.agreement_status === 'active').length,
+          pending_agreements: workshops.filter((w) => w.agreement_status === 'pending').length,
+          suspended_agreements: workshops.filter((w) => w.agreement_status === 'suspended').length,
+          pending_settlements_count: vouchers.filter((v) => v.voucher_status === 'validated').length,
+          settled_total_crc: vouchers
+            .filter((v) => v.voucher_status === 'settled')
+            .reduce((sum, v) => sum + Number(v.settlement_amount_crc || 0), 0),
+        },
+      };
+    },
+
+    async updateWorkshopAgreement(adminId, rawWorkshopId, payload) {
+      const workshopId = parsePositiveId(rawWorkshopId, 'taller');
+      const data = parseSchema(updateWorkshopAgreementSchema, payload);
+      const existing = await operationsRepo.findWorkshopById(workshopId);
+      if (!existing) {
+        throw new AppError('Taller no encontrado.', 404, 'WORKSHOP_NOT_FOUND');
+      }
+
+      const nextCode =
+        data.agreement_code?.trim() ||
+        existing.agreement_code ||
+        `APEX-CONV-${String(workshopId).padStart(3, '0')}`;
+
+      return runInTransaction(async (transaction) => {
+        const updates = {
+          agreement_status: data.agreement_status,
+          agreement_code: nextCode,
+          ...(data.commission_rate !== undefined ? { commission_rate: data.commission_rate } : {}),
+          ...(data.loyalty_reimbursement_crc !== undefined
+            ? { loyalty_reimbursement_crc: data.loyalty_reimbursement_crc }
+            : {}),
+          ...(data.participates_in_loyalty !== undefined
+            ? { participates_in_loyalty: data.participates_in_loyalty }
+            : {}),
+          ...(data.admin_notes !== undefined ? { admin_notes: data.admin_notes } : {}),
+          ...(data.agreement_status === 'active' && !existing.agreement_signed_at
+            ? { agreement_signed_at: new Date() }
+            : {}),
+        };
+
+        const updated = await operationsRepo.updateWorkshopAgreement(workshopId, updates, {
+          transaction,
+        });
+
+        await auditRepo.logAction(
+          {
+            actor_id: adminId,
+            actor_role: USER_ROLES.ADMIN,
+            action: 'ADMIN_WORKSHOP_AGREEMENT_UPDATED',
+            entity_type: 'Workshop',
+            entity_id: workshopId,
+            details: updates,
+          },
+          { transaction }
+        );
+
+        return updated;
+      });
+    },
+
+    async settleLoyaltyVoucher(adminId, rawVoucherLogId, payload = {}) {
+      const voucherId = parsePositiveId(rawVoucherLogId, 'cupón');
+      const data = parseSchema(settleVoucherSchema, payload);
+      const voucher = await operationsRepo.findLoyaltyVoucherById(voucherId);
+      if (!voucher || !voucher.voucher_code) {
+        throw new AppError('Cupón de lealtad no encontrado.', 404, 'VOUCHER_NOT_FOUND');
+      }
+      if (voucher.voucher_status === 'settled') {
+        throw new AppError('Este cupón ya fue liquidado al taller.', 409, 'VOUCHER_ALREADY_SETTLED');
+      }
+      if (voucher.voucher_status !== 'validated') {
+        throw new AppError(
+          'Solo se pueden liquidar cupones previamente validados por el taller en convenio.',
+          409,
+          'VOUCHER_NOT_VALIDATED'
+        );
+      }
+
+      const amountCrc = Number(
+        data.settlement_amount_crc || voucher.settlement_amount_crc || 25000
+      );
+
+      return runInTransaction(async (transaction) => {
+        const updated = await operationsRepo.settleLoyaltyVoucher(
+          voucherId,
+          {
+            voucher_status: 'settled',
+            settled_by_admin_id: adminId,
+            settled_at: new Date(),
+            settlement_amount_crc: amountCrc,
+            notes: data.notes
+              ? `${voucher.notes ? `${voucher.notes} | ` : ''}Liquidado por Admin: ${data.notes}`
+              : voucher.notes,
+          },
+          { transaction }
+        );
+
+        await auditRepo.logAction(
+          {
+            actor_id: adminId,
+            actor_role: USER_ROLES.ADMIN,
+            action: 'ADMIN_LOYALTY_VOUCHER_SETTLED',
+            entity_type: 'LoyaltyServiceLog',
+            entity_id: voucherId,
+            details: {
+              voucher_code: voucher.voucher_code,
+              workshop_id: voucher.workshop_id,
+              settlement_amount_crc: amountCrc,
+            },
+          },
+          { transaction }
+        );
+
+        return updated;
       });
     },
   };

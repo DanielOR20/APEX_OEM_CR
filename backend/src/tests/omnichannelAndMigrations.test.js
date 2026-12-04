@@ -6,6 +6,8 @@ import {
 } from '../integrations/whatsappClient.js';
 import {
   createGmailClient,
+  renderLoyaltyVoucherHtml,
+  renderMotorHoursAlertHtml,
   renderOrderConfirmationHtml,
   renderPrivacyBackupHtml,
   renderQuoteEmailHtml,
@@ -14,6 +16,9 @@ import { createYouTubeClient } from '../integrations/youtubeClient.js';
 import { createWebhookController } from '../controllers/webhookController.js';
 import { requestSanitizer } from '../middlewares/requestSanitizer.js';
 import { createCorsOriginValidator } from '../app.js';
+import { resolveDatabaseSslOptions } from '../config/database.js';
+import { createLoyaltyService } from '../services/loyaltyService.js';
+import { createMotorHoursValidationService } from '../services/motorHours/motorHoursValidationService.js';
 import * as migrationCore from '../migrations/202612010001-create-core-schema.js';
 import * as migrationMedia from '../migrations/202612010002-add-media-and-integrations.js';
 
@@ -264,5 +269,139 @@ describe('Omnichannel Integrations (WhatsApp, Gmail, YouTube) & Security Middlew
     expect(typeof migrationMedia.up).toBe('function');
     expect(typeof migrationMedia.down).toBe('function');
     expect(crypto.createHash('sha256').update('ok').digest('hex')).toHaveLength(64);
+  });
+
+  test('Cloud MySQL SSL config activates in production/DB_SSL=true and Gmail hooks fire for vouchers and hour meter alerts', async () => {
+    expect(resolveDatabaseSslOptions({ ssl: false, sslRejectUnauthorized: false }, 'development')).toEqual({});
+    expect(resolveDatabaseSslOptions({ ssl: true, sslRejectUnauthorized: false }, 'development')).toEqual({
+      ssl: { require: true, rejectUnauthorized: false },
+    });
+    expect(resolveDatabaseSslOptions({ ssl: false, sslRejectUnauthorized: false }, 'production')).toEqual({
+      ssl: { require: true, rejectUnauthorized: false },
+    });
+
+    const voucherHtml = renderLoyaltyVoucherHtml({
+      buyerName: 'Ana <script>x()</script>',
+      voucherCode: 'APEX-MANT-12AB34',
+      workshopName: 'MotoASAP Performance CR',
+      agreementCode: 'APEX-CONV-001-SJ',
+    });
+    expect(voucherHtml).toContain('APEX-MANT-12AB34');
+    expect(voucherHtml).not.toContain('<script>');
+
+    const alertHtml = renderMotorHoursAlertHtml({
+      buyerName: 'Daniel',
+      motorcycleLabel: 'Yamaha YZ450F 2024',
+      totalEngineHours: 29.5,
+      alertTitle: 'Refrescamiento Válvulas',
+      progressPct: 98,
+      hoursRemaining: 0.5,
+    });
+    expect(alertHtml).toContain('29.5 h');
+    expect(alertHtml).toContain('98%');
+
+    const sentEmails = [];
+    const mockEmailClient = {
+      async sendEmail(msg) {
+        sentEmails.push(msg);
+        return { ok: true, simulated: true };
+      },
+    };
+
+    const loyaltyWithHook = createLoyaltyService({
+      accountModel: {
+        async findAll() {
+          return [
+            {
+              id: 1,
+              user_id: 5,
+              motorcycle_id: 1,
+              oil_change_count: 4,
+              free_vouchers_available: 1,
+              free_vouchers_redeemed: 0,
+              async update(patch) {
+                Object.assign(this, patch);
+                return this;
+              },
+            },
+          ];
+        },
+      },
+      logModel: { async create(d) { return { id: 9, ...d }; } },
+      workshopModel: {
+        async findByPk() {
+          return {
+            id: 2,
+            business_name: 'MotoASAP',
+            province: 'San José',
+            canton: 'Curridabat',
+            approval_status: 'aprobado',
+            agreement_status: 'active',
+            participates_in_loyalty: true,
+            agreement_code: 'APEX-CONV-001-SJ',
+            loyalty_reimbursement_crc: 28000,
+          };
+        },
+      },
+      userModel: { async findByPk() { return { id: 5, email: 'rider@apex.cr', full_name: 'Rider' }; } },
+      auditModel: null,
+      emailClient: mockEmailClient,
+      runInTransaction: async (cb) => cb({ id: 'tx' }),
+    });
+
+    await loyaltyWithHook.redeemVoucher(5, { workshop_id: 2 });
+    expect(sentEmails).toHaveLength(1);
+    expect(sentEmails[0].to).toBe('rider@apex.cr');
+    expect(sentEmails[0].html).toContain('APEX-MANT-');
+
+    const garageRec = {
+      id: 3,
+      user_id: 5,
+      motorcycle_id: 1,
+      total_engine_hours: 20,
+      hours_offset: 0,
+      motorcycle: { brand: 'Yamaha', model: 'YZ450F', year: 2024 },
+      async update(p) { Object.assign(this, p); return this; },
+    };
+    const hoursWithHook = createMotorHoursValidationService({
+      garageModel: { async findOne() { return garageRec; } },
+      motoModel: {},
+      deviceModel: { async findOne() { return null; }, async create(d) { return { id: 1, ...d }; } },
+      readingModel: {
+        async findOne() { return null; },
+        async findAll() { return []; },
+        async create(d) { return { id: 1, ...d }; },
+      },
+      planModel: {
+        async findAll() {
+          return [
+            {
+              id: 7,
+              motorcycle_id: 1,
+              user_id: 5,
+              task_title: 'Cambio de Aceite Motor',
+              system_name: 'Motor',
+              interval_hours: 30,
+              last_service_hours: 0,
+              warning_threshold_pct: 80,
+            },
+          ];
+        },
+      },
+      hardwareModel: {},
+      auditModel: null,
+      userModel: { async findByPk() { return { id: 5, email: 'rider@apex.cr', full_name: 'Rider' }; } },
+      emailClient: mockEmailClient,
+      runInTransaction: async (cb) => cb({ id: 'tx-mh' }),
+    });
+
+    await hoursWithHook.syncReading(5, {
+      motorcycle_id: 1,
+      capture_method: 'manual',
+      reading_hours: 28.5,
+      idempotency_key: 'hook-alert-28-5',
+    });
+    expect(sentEmails).toHaveLength(2);
+    expect(sentEmails[1].subject).toContain('Alerta Horómetro');
   });
 });

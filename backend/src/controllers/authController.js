@@ -93,3 +93,51 @@ export async function resetPassword(req, res, next) {
     return next(error);
   }
 }
+
+export async function googleAuth(req, res, next) {
+  try {
+    const result = await authService.authenticateWithGoogle(req.body, extractClientIp(req));
+    return res.status(200).json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function requestPhoneOtp(req, res, next) {
+  try {
+    const result = await authService.requestPhoneOtp(req.body);
+    return res.status(200).json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function verifyPhoneOtp(req, res, next) {
+  try {
+    const result = await authService.verifyPhoneOtp(req.body, extractClientIp(req));
+    return res.status(200).json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function updateProfile(req, res, next) {
+  try {
+    const updated = await authService.updateDeliveryProfile(req.user.id, req.body);
+    return res.status(200).json({
+      success: true,
+      data: updated,
+    });
+  } catch (error) {
+    return next(error);
+  }
+}

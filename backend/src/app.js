@@ -10,7 +10,10 @@ import { env } from './config/env.js';
 import { API_PREFIX } from './config/constants.js';
 import { swaggerSpec } from './config/swagger.js';
 import { apiLimiter } from './middlewares/rateLimitMiddleware.js';
-import { requestSanitizer } from './middlewares/requestSanitizer.js';
+import {
+  guardServerComputedFieldsMiddleware,
+  requestSanitizer,
+} from './middlewares/requestSanitizer.js';
 import apiRoutes from './routes/index.js';
 import { AppError, notFoundHandler, errorHandler } from './middlewares/errorHandler.js';
 
@@ -77,6 +80,7 @@ export function createApp() {
   app.use(express.urlencoded({ extended: true, limit: '1mb' }));
   app.use(hpp());
   app.use(requestSanitizer);
+  app.use(guardServerComputedFieldsMiddleware);
 
   if (env.nodeEnv !== 'test') {
     app.use(morgan(env.nodeEnv === 'production' ? 'combined' : 'dev'));

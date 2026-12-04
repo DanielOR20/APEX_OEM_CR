@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   RefreshCw,
   LogOut,
+  MapPin,
 } from 'lucide-react';
 import { useAuth, getDashboardPathForRole } from '../context/AuthContext';
 import { httpClient, extractApiError } from '../api/httpClient';
@@ -18,6 +19,10 @@ import {
   IosSegmentedTabs,
   paginateItems,
 } from '../components/ui/IosUiControls';
+import {
+  DeliveryProfileForm,
+  isDeliveryProfileComplete,
+} from '../components/DeliveryProfileForm';
 
 function formatDateTime(iso) {
   if (!iso) return '—';
@@ -132,6 +137,7 @@ export function ProfilePrivacyPage() {
               onChange={setActiveTab}
               tabs={[
                 { id: 'perfil', label: 'Mi Perfil' },
+                { id: 'entrega', label: 'Datos y Entrega' },
                 { id: 'consentimientos', label: `Consentimientos (${consents.length})` },
                 { id: 'baja', label: 'Baja / ARCO' },
               ]}
@@ -219,12 +225,57 @@ export function ProfilePrivacyPage() {
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E7EB] pt-3 text-xs text-[#52525B]">
-              <span>Tus datos están protegidos bajo estándares de trazabilidad Ley N.° 8968.</span>
+              <div className="flex items-center gap-2">
+                {isDeliveryProfileComplete(profile) ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    Dirección de entrega completa
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('entrega')}
+                    className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800 border border-amber-200 hover:bg-amber-100"
+                  >
+                    <MapPin className="h-3.5 w-3.5" />
+                    Completar cédula y dirección de entrega →
+                  </button>
+                )}
+              </div>
               <Link to="/legal" className="font-semibold text-[#6D28D9] hover:text-[#9D00FF]">
                 Consultar políticas vigentes →
               </Link>
             </div>
           </div>
+        )}
+
+        {activeTab === 'entrega' && (
+          <section className="ios-card-lg flex flex-1 min-h-0 flex-col justify-between overflow-y-auto p-5">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] pb-2.5">
+              <div>
+                <h2 className="text-base font-bold text-[#09090B]">
+                  Datos Personales y Dirección de Entrega
+                </h2>
+                <p className="text-xs text-[#52525B]">
+                  Obligatorios para emitir factura electrónica y coordinar entregas puerta a puerta en Costa Rica.
+                </p>
+              </div>
+              {profile?.is_trusted_customer && (
+                <span className="ios-pill bg-[#F3E8FF] text-[#6D28D9] text-[11px]">
+                  Cliente Verificado ({profile.completed_orders_count || 0} órdenes)
+                </span>
+              )}
+            </div>
+
+            <div className="flex-1">
+              <DeliveryProfileForm
+                initialUser={profile}
+                onSaved={(updatedUser) => {
+                  if (updatedUser) setProfile(updatedUser);
+                }}
+              />
+            </div>
+          </section>
         )}
 
         {activeTab === 'consentimientos' && (

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -11,8 +11,20 @@ import {
   AlertCircle,
   Loader2,
   MapPin,
+  CreditCard,
+  Wallet,
+  Banknote,
+  Lock,
+  Sparkles,
+  Pencil,
 } from 'lucide-react';
 import { httpClient, extractApiError } from '../../api/httpClient';
+import { useAuth } from '../../context/AuthContext';
+import { IosModal } from '../../components/ui/IosUiControls';
+import {
+  DeliveryProfileForm,
+  isDeliveryProfileComplete,
+} from '../../components/DeliveryProfileForm';
 
 function readCheckoutDraft(state) {
   if (state?.part) return state;
@@ -39,9 +51,60 @@ function formatCrc(amount) {
   return `₡${Math.round(num).toLocaleString('es-CR')}`;
 }
 
+function validateLuhnClient(raw) {
+  const digits = String(raw || '').replace(/[\s-]/g, '');
+  if (!/^\d{13,19}$/.test(digits)) return false;
+  let sum = 0;
+  let dbl = false;
+  for (let i = digits.length - 1; i >= 0; i -= 1) {
+    let d = Number.parseInt(digits.charAt(i), 10);
+    if (dbl) {
+      d *= 2;
+      if (d > 9) d -= 9;
+    }
+    sum += d;
+    dbl = !dbl;
+  }
+  return sum % 10 === 0;
+}
+
+function detectBrandClient(raw) {
+  const digits = String(raw || '').replace(/[\s-]/g, '');
+  if (/^4/.test(digits)) return 'Visa';
+  if (/^(5[1-5]|2[2-7])/.test(digits)) return 'Mastercard';
+  if (/^3[47]/.test(digits)) return 'Amex';
+  return digits.length > 0 ? 'Tarjeta' : '';
+}
+
+function formatCardInput(raw) {
+  const digits = String(raw || '').replace(/\D/g, '').slice(0, 16);
+  return digits.replace(/(\d{4})(?=\d)/g, '$1 ');
+}
+
+function validateExpiryClient(mmYy) {
+  const m = String(mmYy || '').trim().match(/^(\d{1,2})\s*\/\s*(\d{2,4})$/);
+  if (!m) return false;
+  const month = Number.parseInt(m[1], 10);
+  let year = Number.parseInt(m[2], 10);
+  if (year < 100) year += 2000;
+  if (month < 1 || month > 12) return false;
+  const now = new Date();
+  const cy = now.getFullYear();
+  const cm = now.getMonth() + 1;
+  return year > cy || (year === cy && month >= cm);
+}
+
+const PAYMENT_LABELS = {
+  card: 'Tarjeta Crédito / Débito',
+  paypal: 'PayPal Express',
+  cash_on_delivery: 'Efectivo al Recibir',
+};
+
 export function BuyerCheckoutPage() {
+  const { user, refreshProfile } = useAuth();
   const location = useLocation();
   const initialDraft = readCheckoutDraft(location.state);
+  const deliveryComplete = isDeliveryProfileComplete(user);
 
   const [partsWithOffers, setPartsWithOffers] = useState([]);
   const [selectedPart, setSelectedPart] = useState(initialDraft?.part || null);
@@ -53,9 +116,25 @@ export function BuyerCheckoutPage() {
   const [quantity, setQuantity] = useState(1);
   const [weightKg, setWeightKg] = useState(initialDraft?.weightKg || 1.5);
   const [deliveryZone, setDeliveryZone] = useState(initialDraft?.deliveryZone || 'gam');
-  const [deliveryAddress, setDeliveryAddress] = useState(
-    'San José, Curridabat, 100m norte de Plaza del Sol'
+  const [deliveryAddress, setDeliveryAddress] = useState(() =>
+    user?.exact_address
+      ? `${user.province || ''}, ${user.canton || ''}, ${user.district || ''}. ${user.exact_address}`
+      : 'San José, Curridabat, 100m norte de Plaza del Sol'
   );
+  const [deliveryModalOpen, setDeliveryModalOpen] = useState(false);
+
+  // Pasarela Multi-Método y Lealtad
+  const [paymentMethod, setPaymentMethod] = useState('card');
+  const [methodsInfo, setMethodsInfo] = useState(null);
+  const [cardNumber, setCardNumber] = useState('');
+  const [cardHolder, setCardHolder] = useState(() => user?.full_name || '');
+  const [cardExpiry, setCardExpiry] = useState('');
+  const [cardCvv, setCardCvv] = useState('');
+
+  // Modal PayPal (Orden creada esperando captura)
+  const [paypalModalOpen, setPaypalModalOpen] = useState(false);
+  const [paypalPending, setPaypalPending] = useState(null);
+  const [capturingPaypal, setCapturingPaypal] = useState(false);
 
   const [pricing, setPricing] = useState(initialDraft?.pricingBreakdown || null);
   const [calculating, setCalculating] = useState(false);
@@ -63,17 +142,37 @@ export function BuyerCheckoutPage() {
   const [errorMsg, setErrorMsg] = useState('');
   const [officialReceipt, setOfficialReceipt] = useState(null);
 
-  // Carga ofertas aprobadas disponibles por si el comprador entra directo a /comprador/checkout
+  const idempotencyKeyRef = useRef(`chk_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
+
+  const refreshIdempotencyKey = () => {
+    idempotencyKeyRef.current = `chk_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  };
+
+  const loadPaymentEligibility = async () => {
+    try {
+      const { data } = await httpClient.get('/payments/methods');
+      setMethodsInfo(data?.data || null);
+    } catch {
+      // Mantiene fallback local
+    }
+  };
+
   useEffect(() => {
     let active = true;
-    async function loadCatalogOffers() {
-      try {
-        const { data } = await httpClient.get('/catalog/parts', { params: { limit: 40 } });
-        const items = Array.isArray(data?.data?.items) ? data.data.items : [];
+    async function loadInitialCheckoutData() {
+      const [partsRes, methodsRes] = await Promise.allSettled([
+        httpClient.get('/catalog/parts', { params: { limit: 40 } }),
+        httpClient.get('/payments/methods'),
+      ]);
+      if (!active) return;
+
+      if (partsRes.status === 'fulfilled') {
+        const items = Array.isArray(partsRes.value.data?.data?.items)
+          ? partsRes.value.data.data.items
+          : [];
         const withOffers = items.filter(
           (p) => Array.isArray(p.workshopOffers) && p.workshopOffers.length > 0
         );
-        if (!active) return;
         setPartsWithOffers(withOffers);
 
         if ((!selectedPart || !selectedOffer) && withOffers.length > 0) {
@@ -82,18 +181,19 @@ export function BuyerCheckoutPage() {
           setSelectedPart(fallbackPart);
           setSelectedOffer(fallbackPart.workshopOffers[0]);
         }
-      } catch {
-        // Silencioso si ya venía con draft
+      }
+
+      if (methodsRes.status === 'fulfilled') {
+        setMethodsInfo(methodsRes.value.data?.data || null);
       }
     }
-    loadCatalogOffers();
+    loadInitialCheckoutData();
     return () => {
       active = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Recalcula el desglose determinista en vivo cuando cambian cantidad, peso o zona
   useEffect(() => {
     let active = true;
     async function recalc() {
@@ -122,6 +222,61 @@ export function BuyerCheckoutPage() {
     };
   }, [selectedOffer, quantity, weightKg, deliveryZone]);
 
+  useEffect(() => {
+    if (isDeliveryProfileComplete(user)) {
+      setDeliveryAddress(
+        `${user.province}, ${user.canton}, ${user.district}. ${user.exact_address}`
+      );
+    }
+    if (user?.full_name && !cardHolder) {
+      setCardHolder(user.full_name);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user]);
+
+  const activeModalityObj =
+    acquisitionMode === 'logistica_integral' ? pricing?.modality_b : pricing?.modality_a;
+
+  const trustProgress = methodsInfo?.trust_progress || {
+    completed_orders_count: Number(user?.completed_orders_count || 0),
+    min_orders_required: 3,
+    is_trusted_customer: Boolean(user?.is_trusted_customer),
+    cod_max_limit_usd: 500,
+    orders_remaining: Math.max(0, 3 - Number(user?.completed_orders_count || 0)),
+  };
+
+  const codMethodInfo = methodsInfo?.methods?.find((m) => m.id === 'cash_on_delivery');
+  const codMaxLimitUsd = Number(codMethodInfo?.max_limit_usd || trustProgress.cod_max_limit_usd || 500);
+  const currentTotalUsd = Number(activeModalityObj?.total_usd || 0);
+  const codUnlocked = Boolean(
+    (codMethodInfo?.enabled ?? trustProgress.is_trusted_customer) && deliveryComplete
+  );
+  const codWithinLimit = currentTotalUsd <= codMaxLimitUsd;
+  const trustOrdersDone = Math.min(Number(trustProgress.completed_orders_count || 0), 3);
+  const trustOrdersMissing = Math.max(0, 3 - Number(trustProgress.completed_orders_count || 0));
+
+  const cardDigits = cardNumber.replace(/\D/g, '');
+  const cardBrand = detectBrandClient(cardDigits);
+  const cardLuhnOk = validateLuhnClient(cardDigits);
+  const cardExpiryOk = validateExpiryClient(cardExpiry);
+  const cardCvvOk = cardBrand === 'Amex' ? /^\d{4}$/.test(cardCvv) : /^\d{3,4}$/.test(cardCvv);
+
+  const finalizeReceipt = async (orderId, paymentSummary) => {
+    const receiptRes = await httpClient.get(`/orders/${orderId}/receipt`);
+    setOfficialReceipt({
+      ...receiptRes.data?.data,
+      delivery_address_note: deliveryAddress,
+      payment_summary: paymentSummary,
+    });
+    try {
+      sessionStorage.removeItem('apex_checkout_draft');
+    } catch {
+      // Ignorar
+    }
+    refreshIdempotencyKey();
+    await refreshProfile?.();
+  };
+
   const handleConfirmOrder = async (e) => {
     e.preventDefault();
     if (!selectedOffer?.workshop_id) {
@@ -129,42 +284,107 @@ export function BuyerCheckoutPage() {
       return;
     }
 
+    if (!isDeliveryProfileComplete(user)) {
+      setErrorMsg(
+        'Completa primero tu cédula, teléfono (+506) y dirección exacta de entrega antes de procesar el pago.'
+      );
+      setDeliveryModalOpen(true);
+      return;
+    }
+
+    if (paymentMethod === 'card') {
+      if (!cardLuhnOk) {
+        setErrorMsg('Verifica el número de tarjeta (validación Luhn no superada).');
+        return;
+      }
+      if (!cardHolder || cardHolder.trim().length < 3) {
+        setErrorMsg('Ingresa el nombre del titular exactamente como aparece en la tarjeta.');
+        return;
+      }
+      if (!cardExpiryOk) {
+        setErrorMsg('La fecha de vencimiento (MM/AA) es inválida o está vencida.');
+        return;
+      }
+      if (!cardCvvOk) {
+        setErrorMsg('El código de seguridad CVV es inválido.');
+        return;
+      }
+    }
+
     setErrorMsg('');
     setSubmittingOrder(true);
 
+    const baseCheckout = {
+      workshop_id: Number(selectedOffer.workshop_id),
+      oem_part_id: selectedPart?.id ? Number(selectedPart.id) : undefined,
+      inventory_item_id: selectedOffer.id ? Number(selectedOffer.id) : undefined,
+      acquisition_mode: acquisitionMode,
+      quantity: Math.max(1, Number(quantity) || 1),
+      weight_kg: Number(weightKg) || 1.5,
+      delivery_zone: deliveryZone,
+      idempotency_key: idempotencyKeyRef.current,
+    };
+
     try {
-      const payload = {
-        workshop_id: Number(selectedOffer.workshop_id),
-        oem_part_id: selectedPart?.id ? Number(selectedPart.id) : undefined,
-        inventory_item_id: selectedOffer.id ? Number(selectedOffer.id) : undefined,
-        acquisition_mode: acquisitionMode,
-        quantity: Math.max(1, Number(quantity) || 1),
-        weight_kg: Number(weightKg) || 1.5,
-        delivery_zone: deliveryZone,
+      if (paymentMethod === 'paypal') {
+        const { data } = await httpClient.post('/payments/paypal/create-order', baseCheckout);
+        setPaypalPending(data?.data || null);
+        setPaypalModalOpen(true);
+        setSubmittingOrder(false);
+        return;
+      }
+
+      const processPayload = {
+        ...baseCheckout,
+        payment_method: paymentMethod,
+        ...(paymentMethod === 'card'
+          ? {
+              card: {
+                card_number: cardDigits,
+                card_holder: cardHolder.trim(),
+                expiry: cardExpiry.trim(),
+                cvv: cardCvv.trim(),
+              },
+            }
+          : {}),
       };
 
-      const { data } = await httpClient.post('/orders', payload);
-      const createdOrder = data?.data;
-      if (!createdOrder?.id) {
-        throw new Error('La respuesta de creación de orden no incluyó ID.');
+      const { data } = await httpClient.post('/payments/process', processPayload);
+      const result = data?.data || {};
+      const orderId = result.order?.id;
+      if (!orderId) {
+        throw new Error('No se recibió confirmación de orden tras procesar el pago.');
       }
 
-      const receiptRes = await httpClient.get(`/orders/${createdOrder.id}/receipt`);
-      setOfficialReceipt({
-        ...receiptRes.data?.data,
-        delivery_address_note: deliveryAddress,
-      });
-
-      try {
-        sessionStorage.removeItem('apex_checkout_draft');
-      } catch {
-        // Ignorar
-      }
+      await finalizeReceipt(orderId, result.transaction);
     } catch (err) {
       const apiErr = extractApiError(err);
-      setErrorMsg(apiErr.message || 'No se pudo confirmar la orden en el servidor.');
+      setErrorMsg(apiErr.message || 'No se pudo procesar el pago en la pasarela.');
     } finally {
       setSubmittingOrder(false);
+    }
+  };
+
+  const handleCapturePaypal = async () => {
+    if (!paypalPending?.paypal_order_id) return;
+    setCapturingPaypal(true);
+    setErrorMsg('');
+    try {
+      const { data } = await httpClient.post('/payments/paypal/capture-order', {
+        paypal_order_id: paypalPending.paypal_order_id,
+      });
+      const result = data?.data || {};
+      if (!result.order?.id) {
+        throw new Error('La captura de PayPal no retornó una orden confirmada.');
+      }
+      setPaypalModalOpen(false);
+      await finalizeReceipt(result.order.id, result.transaction);
+    } catch (err) {
+      const apiErr = extractApiError(err);
+      setErrorMsg(apiErr.message || 'Error al capturar orden PayPal.');
+      setPaypalModalOpen(false);
+    } finally {
+      setCapturingPaypal(false);
     }
   };
 
@@ -172,6 +392,9 @@ export function BuyerCheckoutPage() {
   if (officialReceipt) {
     const fb = officialReceipt.financial_breakdown || {};
     const ws = officialReceipt.workshop_fiscal || {};
+    const tx = officialReceipt.payment_summary || {};
+    const methodText =
+      PAYMENT_LABELS[officialReceipt.payment_method || tx.method] || 'Pago Confirmado';
 
     return (
       <div className="mx-auto flex h-full w-full max-w-4xl flex-col gap-3 overflow-hidden">
@@ -210,13 +433,14 @@ export function BuyerCheckoutPage() {
                 {officialReceipt.document_title || 'Comprobante Digital Oficial APEX OEM CR'}
               </h1>
               <p className="font-mono-tech text-xs font-bold text-[#6D28D9]">
-                Orden: {officialReceipt.order_code}
+                Orden: {officialReceipt.order_code} · Pago: {methodText}
+                {tx.provider_reference ? ` (${tx.provider_reference})` : ''}
               </p>
             </div>
 
             <div className="text-left sm:text-right font-mono-tech text-xs">
               <div className="rounded-full bg-[#F3E8FF] px-3 py-1 font-bold text-[#6D28D9]">
-                {officialReceipt.status}
+                {officialReceipt.payment_status || officialReceipt.status}
               </div>
               <div className="mt-1 text-[11px] text-[#52525B]">
                 Modalidad: {officialReceipt.acquisition_mode}
@@ -287,7 +511,6 @@ export function BuyerCheckoutPage() {
             </div>
           </div>
 
-          {/* Código de verificación digital */}
           <div className="shrink-0 rounded-xl border border-[#6D28D9]/30 bg-[#F3E8FF]/55 p-3 text-xs space-y-1">
             <div className="flex items-center gap-1.5 font-bold text-[#6D28D9]">
               <ShieldCheck className="h-4 w-4" />
@@ -302,15 +525,12 @@ export function BuyerCheckoutPage() {
     );
   }
 
-  const activeModalityObj =
-    acquisitionMode === 'logistica_integral' ? pricing?.modality_b : pricing?.modality_a;
-
   const availableOffersForSelectedPart =
     partsWithOffers.find((p) => Number(p.id) === Number(selectedPart?.id))?.workshopOffers ||
     (selectedOffer ? [selectedOffer] : []);
 
   return (
-    <div className="flex h-full flex-col gap-3 overflow-hidden">
+    <div className="flex h-full flex-col gap-2.5 overflow-hidden">
       <div className="flex shrink-0 items-center justify-between">
         <Link
           to={selectedPart?.id ? `/comprador/piezas/${selectedPart.id}` : '/comprador/catalogo'}
@@ -320,12 +540,13 @@ export function BuyerCheckoutPage() {
           Volver al Comparador / Catálogo
         </Link>
         <span className="ios-pill bg-[#F3E8FF] text-[#6D28D9]">
-          Resumen y Confirmación de Compra
+          <ShieldCheck className="h-3.5 w-3.5" />
+          Checkout Seguro · Multi-Método
         </span>
       </div>
 
       {errorMsg && (
-        <div className="flex shrink-0 items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
+        <div className="flex shrink-0 items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-2.5 text-xs text-red-800">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
           <span>{errorMsg}</span>
         </div>
@@ -333,23 +554,25 @@ export function BuyerCheckoutPage() {
 
       <form
         onSubmit={handleConfirmOrder}
-        className="grid flex-1 min-h-0 gap-4 lg:grid-cols-12 overflow-hidden"
+        className="grid flex-1 min-h-0 gap-3.5 lg:grid-cols-12 overflow-hidden"
       >
-        {/* Columna Izquierda: Configuración del Pedido */}
-        <div className="ios-card-lg lg:col-span-7 flex h-full min-h-0 flex-col justify-between overflow-hidden p-5">
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-[#09090B]">
-              Confirmar Pedido OEM
-            </h1>
-            <p className="mt-0.5 text-xs text-[#52525B]">
-              Selecciona la pieza aprobada, cantidad, modalidad y dirección de entrega en CR.
-            </p>
+        {/* Columna Izquierda: Repuesto, Modalidad, Entrega y Selector de Pago Apple Pay */}
+        <div className="ios-card-lg lg:col-span-7 flex h-full min-h-0 flex-col justify-between gap-2.5 overflow-hidden p-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h1 className="text-lg font-bold tracking-tight text-[#09090B]">
+                Confirmar Pedido y Pago OEM
+              </h1>
+              <p className="text-[11px] text-[#52525B]">
+                Stock reservado en tiempo real · Desglose BCCR en colones y dólares.
+              </p>
+            </div>
           </div>
 
           {partsWithOffers.length > 0 && (
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-2.5 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block text-xs font-semibold text-[#18181B]">
+                <label className="mb-1 block text-[11px] font-semibold text-[#18181B]">
                   Repuesto OEM aprobado
                 </label>
                 <select
@@ -361,9 +584,10 @@ export function BuyerCheckoutPage() {
                     if (nextPart) {
                       setSelectedPart(nextPart);
                       setSelectedOffer(nextPart.workshopOffers?.[0] || null);
+                      refreshIdempotencyKey();
                     }
                   }}
-                  className="ios-input py-2 text-xs"
+                  className="ios-input py-1.5 text-xs"
                 >
                   {partsWithOffers.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -374,7 +598,7 @@ export function BuyerCheckoutPage() {
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-semibold text-[#18181B]">
+                <label className="mb-1 block text-[11px] font-semibold text-[#18181B]">
                   Oferta de Taller CR
                 </label>
                 <select
@@ -383,9 +607,12 @@ export function BuyerCheckoutPage() {
                     const nextOffer = availableOffersForSelectedPart.find(
                       (o) => String(o.id) === e.target.value
                     );
-                    if (nextOffer) setSelectedOffer(nextOffer);
+                    if (nextOffer) {
+                      setSelectedOffer(nextOffer);
+                      refreshIdempotencyKey();
+                    }
                   }}
-                  className="ios-input py-2 text-xs"
+                  className="ios-input py-1.5 text-xs"
                 >
                   {availableOffersForSelectedPart.map((o) => (
                     <option key={o.id} value={o.id}>
@@ -398,135 +625,258 @@ export function BuyerCheckoutPage() {
             </div>
           )}
 
-          {/* Modalidad */}
-          <div>
-            <label className="mb-1.5 block text-xs font-semibold text-[#18181B]">
-              Modalidad de Compra
-            </label>
-            <div className="grid gap-3 sm:grid-cols-2">
+          {/* Modalidad + Cantidad + Zona compactos */}
+          <div className="grid gap-2.5 sm:grid-cols-12">
+            <div className="sm:col-span-7 grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => setAcquisitionMode('contacto_directo')}
-                className={`rounded-xl border p-3 text-left transition ${
+                className={`rounded-xl border p-2 text-left transition ${
                   acquisitionMode === 'contacto_directo'
-                    ? 'border-[#6D28D9] bg-[#F3E8FF]/55 ring-2 ring-[#9D00FF]/20'
+                    ? 'border-[#6D28D9] bg-[#F3E8FF]/55 ring-1 ring-[#6D28D9]'
                     : 'border-[#E5E7EB] bg-white hover:bg-[#F5F5F7]'
                 }`}
               >
-                <div className="flex items-center gap-2 text-xs font-bold text-[#09090B]">
-                  <Store className="h-4 w-4 text-[#6D28D9]" />
+                <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#09090B]">
+                  <Store className="h-3.5 w-3.5 text-[#6D28D9]" />
                   Contacto Directo
                 </div>
-                <p className="mt-1 text-[11px] text-[#52525B]">
-                  Coordinación directa con el taller CR, 0 cargos aduanales APEX.
+                <p className="mt-0.5 text-[10px] text-[#52525B] truncate">
+                  Retiro o envío directo CR
                 </p>
               </button>
 
               <button
                 type="button"
                 onClick={() => setAcquisitionMode('logistica_integral')}
-                className={`rounded-xl border p-3 text-left transition ${
+                className={`rounded-xl border p-2 text-left transition ${
                   acquisitionMode === 'logistica_integral'
-                    ? 'border-[#6D28D9] bg-[#F3E8FF]/55 ring-2 ring-[#9D00FF]/20'
+                    ? 'border-[#6D28D9] bg-[#F3E8FF]/55 ring-1 ring-[#6D28D9]'
                     : 'border-[#E5E7EB] bg-white hover:bg-[#F5F5F7]'
                 }`}
               >
-                <div className="flex items-center gap-2 text-xs font-bold text-[#09090B]">
-                  <Truck className="h-4 w-4 text-[#6D28D9]" />
+                <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#09090B]">
+                  <Truck className="h-3.5 w-3.5 text-[#6D28D9]" />
                   Logística Integral
                 </div>
-                <p className="mt-1 text-[11px] text-[#52525B]">
-                  Incluye flete aéreo, tributos Hacienda CR (IVA 13%) y entrega.
+                <p className="mt-0.5 text-[10px] text-[#52525B] truncate">
+                  Aduana CR e IVA incluidos
                 </p>
               </button>
             </div>
+
+            <div className="sm:col-span-5 grid grid-cols-2 gap-2">
+              <div>
+                <label className="mb-0.5 block text-[10px] font-semibold text-[#18181B]">
+                  Cant. (máx. {selectedOffer?.stock_qty ?? 10})
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={selectedOffer?.stock_qty || 20}
+                  value={quantity}
+                  onChange={(e) => setQuantity(e.target.value)}
+                  className="ios-input py-1.5 font-mono-tech text-xs"
+                />
+              </div>
+              <div>
+                <label className="mb-0.5 block text-[10px] font-semibold text-[#18181B]">
+                  Zona CR
+                </label>
+                <select
+                  value={deliveryZone}
+                  onChange={(e) => setDeliveryZone(e.target.value)}
+                  className="ios-input py-1.5 text-xs"
+                >
+                  <option value="gam">GAM ($8)</option>
+                  <option value="nacional">País ($14)</option>
+                </select>
+              </div>
+            </div>
           </div>
 
-          {/* Cantidad, peso y zona */}
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-[#18181B]">
-                Cantidad (máx. {selectedOffer?.stock_qty ?? 10})
-              </label>
-              <input
-                type="number"
-                min={1}
-                max={selectedOffer?.stock_qty || 20}
-                value={quantity}
-                onChange={(e) => setQuantity(e.target.value)}
-                className="ios-input py-2 font-mono-tech text-xs"
-              />
-            </div>
+          {/* Resumen de Dirección Obligatoria con edición rápida */}
+          <div className="rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] p-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#18181B]">
+                <MapPin className="h-3.5 w-3.5 text-[#6D28D9]" />
+                Dirección de entrega verificada
+                {deliveryComplete ? (
+                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                    Completa ({user?.national_id})
+                  </span>
+                ) : (
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                    Pendiente
+                  </span>
+                )}
+              </div>
 
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-[#18181B]">
-                Peso unitario (kg)
-              </label>
-              <input
-                type="number"
-                min={0.2}
-                max={100}
-                step={0.1}
-                value={weightKg}
-                onChange={(e) => setWeightKg(e.target.value)}
-                className="ios-input py-2 font-mono-tech text-xs"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-[#18181B]">
-                Zona Entrega CR
-              </label>
-              <select
-                value={deliveryZone}
-                onChange={(e) => setDeliveryZone(e.target.value)}
-                className="ios-input py-2 text-xs"
+              <button
+                type="button"
+                onClick={() => setDeliveryModalOpen(true)}
+                className="inline-flex items-center gap-1 rounded-full border border-[#E5E7EB] bg-white px-2.5 py-0.5 text-[10px] font-semibold text-[#6D28D9] hover:border-[#6D28D9]"
               >
-                <option value="gam">GAM Costa Rica ($8)</option>
-                <option value="nacional">Resto del País ($14)</option>
-              </select>
+                <Pencil className="h-2.5 w-2.5" />
+                {deliveryComplete ? 'Editar dirección' : 'Completar datos'}
+              </button>
             </div>
+            <p className="mt-1 truncate text-[11px] text-[#52525B]">
+              {deliveryAddress} · Peso ref: {weightKg} kg
+            </p>
           </div>
 
+          {/* Selector Visual estilo Apple Pay: Tarjeta / PayPal / Efectivo al Recibir */}
           <div>
-            <label className="mb-1 block text-xs font-semibold text-[#18181B]">
-              <MapPin className="mr-1 inline h-3.5 w-3.5 text-[#6D28D9]" />
-              Dirección exacta de entrega o retiro en Costa Rica
-            </label>
-            <textarea
-              rows={2}
-              required
-              value={deliveryAddress}
-              onChange={(e) => setDeliveryAddress(e.target.value)}
-              className="ios-input resize-none py-2 text-xs"
-            />
+            <div className="mb-1.5 flex items-center justify-between">
+              <span className="text-[11px] font-semibold text-[#18181B]">
+                Método de Pago
+              </span>
+              <span className="font-mono-tech text-[10px] text-[#52525B]">
+                Cifrado TLS · Idempotente
+              </span>
+            </div>
+
+            <div className="grid gap-2 sm:grid-cols-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setPaymentMethod('card');
+                  setErrorMsg('');
+                }}
+                className={`flex flex-col justify-between rounded-2xl border p-2.5 text-left transition ${
+                  paymentMethod === 'card'
+                    ? 'border-[#6D28D9] bg-[#F3E8FF]/60 ring-2 ring-[#9D00FF]/20'
+                    : 'border-[#E5E7EB] bg-white hover:bg-[#F5F5F7]'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <CreditCard className="h-4 w-4 text-[#6D28D9]" />
+                  <span className="rounded-full bg-[#111827] px-1.5 py-0.5 font-mono-tech text-[9px] font-bold text-white">
+                    VISA / MC
+                  </span>
+                </div>
+                <div className="mt-1.5">
+                  <div className="text-xs font-bold text-[#09090B]">Tarjeta</div>
+                  <div className="text-[10px] text-[#52525B]">Débito o Crédito</div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setPaymentMethod('paypal');
+                  setErrorMsg('');
+                }}
+                className={`flex flex-col justify-between rounded-2xl border p-2.5 text-left transition ${
+                  paymentMethod === 'paypal'
+                    ? 'border-[#6D28D9] bg-[#F3E8FF]/60 ring-2 ring-[#9D00FF]/20'
+                    : 'border-[#E5E7EB] bg-white hover:bg-[#F5F5F7]'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <Wallet className="h-4 w-4 text-[#0070BA]" />
+                  <span className="rounded-full bg-[#E0F2FE] px-1.5 py-0.5 font-mono-tech text-[9px] font-bold text-[#0369A1]">
+                    USD
+                  </span>
+                </div>
+                <div className="mt-1.5">
+                  <div className="text-xs font-bold text-[#09090B]">PayPal</div>
+                  <div className="text-[10px] text-[#52525B]">Pago rápido en línea</div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                disabled={!codUnlocked || !codWithinLimit}
+                onClick={() => {
+                  setPaymentMethod('cash_on_delivery');
+                  setErrorMsg('');
+                }}
+                className={`flex flex-col justify-between rounded-2xl border p-2.5 text-left transition ${
+                  paymentMethod === 'cash_on_delivery'
+                    ? 'border-emerald-600 bg-emerald-50 ring-2 ring-emerald-500/20'
+                    : codUnlocked && codWithinLimit
+                      ? 'border-[#E5E7EB] bg-white hover:border-emerald-400'
+                      : 'cursor-not-allowed border-[#E5E7EB] bg-[#F5F5F7] opacity-85'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  {codUnlocked && codWithinLimit ? (
+                    <Banknote className="h-4 w-4 text-emerald-600" />
+                  ) : (
+                    <Lock className="h-4 w-4 text-[#52525B]" />
+                  )}
+                  {codUnlocked ? (
+                    <span className="rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-bold text-emerald-800">
+                      Cliente de Confianza
+                    </span>
+                  ) : (
+                    <span className="rounded-full bg-[#E5E7EB] px-1.5 py-0.5 font-mono-tech text-[9px] font-bold text-[#52525B]">
+                      {trustOrdersDone}/3
+                    </span>
+                  )}
+                </div>
+                <div className="mt-1.5">
+                  <div className="text-xs font-bold text-[#09090B]">Efectivo al Recibir</div>
+                  {codUnlocked ? (
+                    <div className="text-[10px] text-emerald-700">
+                      {codWithinLimit
+                        ? `Hasta $${codMaxLimitUsd} USD`
+                        : `Límite máx $${codMaxLimitUsd} USD`}
+                    </div>
+                  ) : (
+                    <div className="mt-0.5 space-y-1">
+                      <div className="h-1 w-full overflow-hidden rounded-full bg-[#E5E7EB]">
+                        <div
+                          className="h-full rounded-full bg-[#6D28D9]"
+                          style={{ width: `${Math.min(100, Math.round((trustOrdersDone / 3) * 100))}%` }}
+                        />
+                      </div>
+                      <div className="text-[9px] leading-tight text-[#52525B]">
+                        {trustOrdersMissing > 0
+                          ? `Te faltan ${trustOrdersMissing} compras para desbloquear`
+                          : 'Verifica tu dirección'}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </button>
+            </div>
           </div>
         </div>
 
-        {/* Columna Derecha: Resumen Determinista BCCR + Botón Confirmar */}
-        <div className="ios-card-lg lg:col-span-5 flex h-full min-h-0 flex-col justify-between overflow-hidden p-5">
-          <div className="space-y-4">
-            <div>
-              <span className="text-xs font-semibold uppercase tracking-wider text-[#6D28D9]">
-                Resumen Financiero Determinista
-              </span>
-              <h2 className="mt-1 text-lg font-bold text-[#09090B]">
-                {selectedPart?.name || 'Selecciona un repuesto'}
-              </h2>
-              {selectedPart?.oem_code && (
-                <p className="font-mono-tech text-xs font-semibold text-[#6D28D9]">
-                  {selectedPart.oem_code} · Cantidad: {quantity}
-                </p>
+        {/* Columna Derecha: Desglose USD/CRC + Detalles del Método + Botón Pagar */}
+        <div className="ios-card-lg lg:col-span-5 flex h-full min-h-0 flex-col justify-between gap-2.5 overflow-hidden p-4">
+          <div className="space-y-2.5 min-h-0">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-[#6D28D9]">
+                  Total Oficial BCCR (₡{Number(pricing?.exchange_rate_used || 512.8).toFixed(2)})
+                </span>
+                <h2 className="truncate text-sm font-bold text-[#09090B]">
+                  {selectedPart?.name || 'Selecciona un repuesto'}
+                </h2>
+              </div>
+              {activeModalityObj && (
+                <div className="text-right shrink-0">
+                  <div className="font-mono-tech text-base font-bold text-[#6D28D9]">
+                    {formatCrc(activeModalityObj.total_crc)}
+                  </div>
+                  <div className="font-mono-tech text-[10px] text-[#52525B]">
+                    {formatUsd(activeModalityObj.total_usd)} USD
+                  </div>
+                </div>
               )}
             </div>
 
             {calculating ? (
-              <div className="flex items-center gap-2 rounded-2xl bg-[#F5F5F7] p-4 text-xs text-[#52525B]">
+              <div className="flex items-center gap-2 rounded-xl bg-[#F5F5F7] p-3 text-xs text-[#52525B]">
                 <Loader2 className="h-4 w-4 animate-spin text-[#6D28D9]" />
-                Recalculando montos exactos con tipo de cambio BCCR...
+                Actualizando conversión BCCR...
               </div>
             ) : activeModalityObj ? (
-              <div className="rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-4 font-mono-tech text-xs space-y-2">
+              <div className="rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] p-2.5 font-mono-tech text-[11px] space-y-1">
                 <div className="flex justify-between">
                   <span className="text-[#52525B]">Repuesto OEM ({quantity}x):</span>
                   <span className="font-semibold text-[#09090B]">
@@ -534,60 +884,255 @@ export function BuyerCheckoutPage() {
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#52525B]">Flete aéreo internacional:</span>
-                  <span>{formatUsd(activeModalityObj.freight_usd)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[#52525B]">Tributos y desaduanaje CR:</span>
-                  <span>{formatUsd(activeModalityObj.customs_usd)}</span>
+                  <span className="text-[#52525B]">Flete + Aduana CR:</span>
+                  <span>
+                    {formatUsd(Number(activeModalityObj.freight_usd || 0) + Number(activeModalityObj.customs_usd || 0))}
+                  </span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-[#52525B]">Entrega local CR:</span>
                   <span>{formatUsd(activeModalityObj.delivery_usd)}</span>
                 </div>
+              </div>
+            ) : null}
 
-                <div className="border-t border-[#E5E7EB] pt-3 flex items-baseline justify-between">
-                  <span className="text-[11px] font-sans font-semibold text-[#52525B]">
-                    Total BCCR (₡{Number(pricing?.exchange_rate_used || 0).toFixed(2)}):
+            {/* Formulario según método seleccionado */}
+            {paymentMethod === 'card' && (
+              <div className="rounded-2xl border border-[#E5E7EB] bg-white p-3 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-[#09090B]">
+                    Datos de Tarjeta
                   </span>
-                  <div className="text-right">
-                    <div className="text-xl font-bold text-[#6D28D9]">
-                      {formatCrc(activeModalityObj.total_crc)}
-                    </div>
-                    <div className="text-[11px] text-[#52525B]">
-                      {formatUsd(activeModalityObj.total_usd)} USD
-                    </div>
+                  <span
+                    className={`rounded-full px-2 py-0.5 font-mono-tech text-[10px] font-semibold ${
+                      cardDigits.length >= 13 && cardLuhnOk
+                        ? 'bg-emerald-50 text-emerald-700'
+                        : 'bg-[#F5F5F7] text-[#52525B]'
+                    }`}
+                  >
+                    {cardBrand || 'Visa / MC / Amex'}
+                    {cardDigits.length >= 13 ? (cardLuhnOk ? ' · Válida' : ' · Revisar número') : ''}
+                  </span>
+                </div>
+
+                <div>
+                  <label className="mb-0.5 block text-[10px] font-semibold text-[#18181B]">
+                    Número de tarjeta
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="cc-number"
+                    required
+                    value={cardNumber}
+                    onChange={(e) => setCardNumber(formatCardInput(e.target.value))}
+                    placeholder="4532 •••• •••• 4532"
+                    className="ios-input py-1.5 font-mono-tech text-xs"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-0.5 block text-[10px] font-semibold text-[#18181B]">
+                    Titular de la tarjeta
+                  </label>
+                  <input
+                    type="text"
+                    autoComplete="cc-name"
+                    required
+                    value={cardHolder}
+                    onChange={(e) => setCardHolder(e.target.value)}
+                    placeholder="Nombre como figura en el plástico"
+                    className="ios-input py-1.5 text-xs"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="mb-0.5 block text-[10px] font-semibold text-[#18181B]">
+                      Vencimiento (MM/AA)
+                    </label>
+                    <input
+                      type="text"
+                      autoComplete="cc-exp"
+                      required
+                      maxLength={7}
+                      value={cardExpiry}
+                      onChange={(e) => setCardExpiry(e.target.value)}
+                      placeholder="12/28"
+                      className="ios-input py-1.5 font-mono-tech text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-0.5 block text-[10px] font-semibold text-[#18181B]">
+                      CVV / CVC
+                    </label>
+                    <input
+                      type="password"
+                      inputMode="numeric"
+                      autoComplete="cc-csc"
+                      required
+                      maxLength={4}
+                      value={cardCvv}
+                      onChange={(e) => setCardCvv(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                      placeholder="123"
+                      className="ios-input py-1.5 font-mono-tech text-xs"
+                    />
                   </div>
                 </div>
               </div>
-            ) : (
-              <div className="rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-4 text-xs text-[#52525B]">
-                Selecciona una oferta válida para calcular el total.
+            )}
+
+            {paymentMethod === 'paypal' && (
+              <div className="rounded-2xl border border-[#BAE6FD] bg-[#F0F9FF] p-3.5 space-y-2 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-[#0369A1]">PayPal Checkout v2</span>
+                  <span className="rounded-full bg-white px-2 py-0.5 font-mono-tech text-[10px] font-semibold text-[#0369A1]">
+                    Protección al Comprador
+                  </span>
+                </div>
+                <p className="text-[11px] leading-relaxed text-[#0C4A6E]">
+                  Se generará una orden segura en USD ({formatUsd(currentTotalUsd)}) vinculada al inventario del taller y se confirmará al instante tras aprobar en PayPal.
+                </p>
+              </div>
+            )}
+
+            {paymentMethod === 'cash_on_delivery' && (
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-3.5 space-y-1.5 text-xs">
+                <div className="flex items-center gap-1.5 font-bold text-emerald-800">
+                  <Sparkles className="h-4 w-4 text-emerald-600" />
+                  Beneficio Cliente de Confianza Activo
+                </div>
+                <p className="text-[11px] leading-relaxed text-emerald-900">
+                  Pagarás {formatCrc(activeModalityObj?.total_crc)} directamente al recibir tu repuesto en tu dirección verificada.
+                </p>
               </div>
             )}
           </div>
 
-          <div className="space-y-3 border-t border-[#E5E7EB] pt-3">
+          <div className="space-y-2 border-t border-[#E5E7EB] pt-2.5">
             <button
               type="submit"
               disabled={submittingOrder || !selectedOffer?.workshop_id}
-              className="ios-btn-primary w-full py-2.5 text-xs"
+              className={`w-full py-2.5 text-xs ${
+                paymentMethod === 'paypal'
+                  ? 'inline-flex items-center justify-center gap-2 rounded-full bg-[#0070BA] font-semibold text-white hover:bg-[#005EA6] transition disabled:opacity-50'
+                  : 'ios-btn-primary'
+              }`}
             >
               {submittingOrder ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
+              ) : paymentMethod === 'paypal' ? (
+                <Wallet className="h-4 w-4" />
+              ) : paymentMethod === 'cash_on_delivery' ? (
+                <Banknote className="h-4 w-4" />
               ) : (
                 <CheckCircle2 className="h-4 w-4" />
               )}
-              {submittingOrder ? 'Generando orden y comprobante...' : 'Confirmar Orden y Emitir Recibo'}
+              {submittingOrder
+                ? 'Procesando transacción...'
+                : paymentMethod === 'paypal'
+                  ? `Continuar con PayPal (${formatUsd(currentTotalUsd)})`
+                  : paymentMethod === 'cash_on_delivery'
+                    ? 'Confirmar Pedido Contra Entrega'
+                    : `Pagar ${formatCrc(activeModalityObj?.total_crc)} con Tarjeta`}
             </button>
 
-            <p className="flex items-center gap-1.5 text-[11px] text-[#52525B]">
-              <ShieldCheck className="h-4 w-4 shrink-0 text-[#6D28D9]" />
-              Al confirmar se reserva tu repuesto y se emite un comprobante digital verificable.
+            <p className="flex items-center gap-1.5 text-[10px] text-[#52525B]">
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#6D28D9]" />
+              Stock bloqueado atómicamente y comprobante digital oficial al confirmar.
             </p>
           </div>
         </div>
       </form>
+
+      <IosModal
+        open={deliveryModalOpen}
+        onClose={() => setDeliveryModalOpen(false)}
+        title="Datos Personales y Dirección de Entrega"
+        subtitle="Requeridos para envío, facturación y desbloqueo de Cliente de Confianza"
+        maxWidth="max-w-2xl"
+      >
+        <DeliveryProfileForm
+          compact
+          initialUser={user}
+          submitLabel="Guardar Datos de Entrega"
+          onSaved={async (updatedUser) => {
+            if (updatedUser?.exact_address) {
+              setDeliveryAddress(
+                `${updatedUser.province}, ${updatedUser.canton}, ${updatedUser.district}. ${updatedUser.exact_address}`
+              );
+            }
+            await refreshProfile?.();
+            await loadPaymentEligibility();
+            setErrorMsg('');
+            setDeliveryModalOpen(false);
+          }}
+        />
+      </IosModal>
+
+      <IosModal
+        open={paypalModalOpen}
+        onClose={() => !capturingPaypal && setPaypalModalOpen(false)}
+        title="Autorización PayPal Express"
+        subtitle="Confirma la captura segura en dólares para emitir tu orden oficial APEX OEM CR"
+        maxWidth="max-w-md"
+      >
+        {paypalPending && (
+          <div className="space-y-4">
+            <div className="rounded-2xl border border-[#BAE6FD] bg-[#F0F9FF] p-4 space-y-2 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-[#0369A1]">Referencia PayPal:</span>
+                <span className="font-mono-tech font-bold text-[#09090B]">
+                  {paypalPending.paypal_order_id}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-[#0369A1]">Cargo a autorizar:</span>
+                <span className="font-mono-tech text-base font-bold text-[#09090B]">
+                  {formatUsd(paypalPending.amount_usd)} USD
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-[11px] text-[#0C4A6E]">
+                <span>Equivalente BCCR:</span>
+                <span className="font-mono-tech font-semibold">
+                  {formatCrc(paypalPending.amount_crc)}
+                </span>
+              </div>
+            </div>
+
+            {paypalPending.approve_url && !paypalPending.sandbox_mode && (
+              <a
+                href={paypalPending.approve_url}
+                target="_blank"
+                rel="noreferrer"
+                className="block text-center text-xs font-semibold text-[#0070BA] underline"
+              >
+                Abrir ventana de aprobación en PayPal →
+              </a>
+            )}
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={capturingPaypal}
+                onClick={() => setPaypalModalOpen(false)}
+                className="ios-btn-secondary flex-1 py-2 text-xs"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={capturingPaypal}
+                onClick={handleCapturePaypal}
+                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-[#0070BA] py-2 text-xs font-semibold text-white hover:bg-[#005EA6] disabled:opacity-50"
+              >
+                {capturingPaypal ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+                {capturingPaypal ? 'Capturando...' : 'Autorizar y Capturar'}
+              </button>
+            </div>
+          </div>
+        )}
+      </IosModal>
     </div>
   );
 }

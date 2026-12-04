@@ -15,9 +15,28 @@ import { userRepository, sanitizeUser } from '../repositories/userRepository.js'
 import { legalRepository } from '../repositories/legalRepository.js';
 import { auditRepository } from '../repositories/auditRepository.js';
 import { workshopRepository } from '../repositories/workshopRepository.js';
+import { whatsappClient } from '../integrations/whatsappClient.js';
 
 const BCRYPT_SALT_ROUNDS = 12;
 const CR_PHONE_REGEX = /^\+506[\s-]?\d{4}[\s-]?\d{4}$/;
+export const COSTA_RICA_PROVINCES = Object.freeze([
+  'San José',
+  'Alajuela',
+  'Cartago',
+  'Heredia',
+  'Guanacaste',
+  'Puntarenas',
+  'Limón',
+]);
+
+export function normalizeCostaRicaPhone(rawPhone = '') {
+  const digits = String(rawPhone || '').replace(/\D/g, '');
+  const local8 = digits.length === 11 && digits.startsWith('506') ? digits.slice(3) : digits;
+  if (!/^[245678]\d{7}$/.test(local8)) {
+    return null;
+  }
+  return `+506 ${local8.slice(0, 4)}-${local8.slice(4)}`;
+}
 
 const passwordSchema = z
   .string({ message: 'La contraseña es requerida.' })
@@ -113,6 +132,48 @@ const resetPasswordSchema = z.object({
   new_password: passwordSchema,
 });
 
+const googleLoginSchema = z.object({
+  credential: z.string().trim().min(4, 'Token de Google requerido.').max(12000).optional(),
+  email: z.string().trim().email('Correo de Google inválido.').toLowerCase().optional(),
+  full_name: z.string().trim().min(2).max(150).optional(),
+  google_id: z.string().trim().min(3).max(120).optional(),
+  avatar_url: z.string().trim().url().max(500).optional().nullable(),
+});
+
+const phoneOtpRequestSchema = z.object({
+  phone: z.string({ message: 'El teléfono (+506) es obligatorio.' }).trim().min(8).max(30),
+});
+
+const phoneOtpVerifySchema = z.object({
+  phone: z.string({ message: 'El teléfono (+506) es obligatorio.' }).trim().min(8).max(30),
+  code: z
+    .string({ message: 'El código de 6 dígitos es obligatorio.' })
+    .trim()
+    .regex(/^\d{6}$/, 'El código de verificación debe tener 6 dígitos.'),
+  full_name: z.string().trim().min(2).max(150).optional(),
+});
+
+const deliveryProfileUpdateSchema = z.object({
+  full_name: z.string().trim().min(3, 'El nombre debe tener al menos 3 caracteres.').max(150),
+  national_id: z
+    .string({ message: 'La cédula es obligatoria para factura y despacho.' })
+    .trim()
+    .min(9, 'La cédula física/jurídica debe tener al menos 9 caracteres.')
+    .max(40),
+  phone: z.string({ message: 'El teléfono es obligatorio.' }).trim().min(8).max(30),
+  province: z.enum(COSTA_RICA_PROVINCES, {
+    message: 'Selecciona una de las 7 provincias de Costa Rica.',
+  }),
+  canton: z.string().trim().min(2, 'El cantón es obligatorio.').max(80),
+  district: z.string().trim().min(2, 'El distrito es obligatorio.').max(80),
+  exact_address: z
+    .string()
+    .trim()
+    .min(8, 'Indica las señas exactas de entrega (mínimo 8 caracteres).')
+    .max(600),
+  delivery_notes: z.string().trim().max(400).optional().nullable(),
+});
+
 function parseOrThrowValidationError(schema, payload) {
   const result = schema.safeParse(payload);
   if (result.success) return result.data;
@@ -162,6 +223,9 @@ export function createAuthService({
   workshopRepo = workshopRepository,
   runInTransaction = defaultRunInTransaction,
   resetCodeNotifier = null,
+  fetchFn = globalThis.fetch,
+  waClient = whatsappClient,
+  googleClientId = env.integrations.google?.clientId || '',
 } = {}) {
   async function requireActiveRegistrationPolicies(transaction) {
     const policies = await legalRepo.getActivePolicies({
@@ -569,6 +633,410 @@ export function createAuthService({
         message: 'Contraseña actualizada correctamente. Ya puedes iniciar sesión.',
       };
     },
+
+    async authenticateWithGoogle(payload, ipAddress = null) {
+      const data = parseOrThrowValidationError(googleLoginSchema, payload || {});
+      let verifiedEmail = data.email || null;
+      let verifiedGoogleId = data.google_id || null;
+      let verifiedName = data.full_name || null;
+      let verifiedAvatar = data.avatar_url || null;
+
+      if (googleClientId) {
+        if (!data.credential) {
+          throw new AppError('Token ID de Google requerido.', 400, 'GOOGLE_CREDENTIAL_REQUIRED');
+        }
+        const tokenRes = await fetchFn(
+          `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(data.credential)}`
+        );
+        const tokenInfo = await tokenRes.json().catch(() => ({}));
+        if (!tokenRes.ok || tokenInfo.aud !== googleClientId || !tokenInfo.email) {
+          throw new AppError(
+            'El token de Google no pudo ser verificado.',
+            401,
+            'INVALID_GOOGLE_TOKEN'
+          );
+        }
+        if (tokenInfo.email_verified !== true && tokenInfo.email_verified !== 'true') {
+          throw new AppError(
+            'La cuenta de Google no tiene correo verificado.',
+            401,
+            'GOOGLE_EMAIL_UNVERIFIED'
+          );
+        }
+        verifiedEmail = String(tokenInfo.email).trim().toLowerCase();
+        verifiedGoogleId = String(tokenInfo.sub || verifiedEmail);
+        verifiedName = tokenInfo.name || verifiedName || verifiedEmail.split('@')[0];
+        verifiedAvatar = tokenInfo.picture || verifiedAvatar || null;
+      } else {
+        if (env.nodeEnv === 'production') {
+          throw new AppError(
+            'GOOGLE_CLIENT_ID no está configurado en el servidor.',
+            503,
+            'GOOGLE_AUTH_NOT_CONFIGURED'
+          );
+        }
+        // Modo sandbox controlado en desarrollo: decodifica JWT sin firma externa o acepta perfil de prueba
+        if (data.credential && data.credential.split('.').length === 3) {
+          try {
+            const payloadJson = JSON.parse(
+              Buffer.from(data.credential.split('.')[1], 'base64url').toString('utf8')
+            );
+            verifiedEmail = verifiedEmail || payloadJson.email;
+            verifiedGoogleId = verifiedGoogleId || payloadJson.sub;
+            verifiedName = verifiedName || payloadJson.name;
+            verifiedAvatar = verifiedAvatar || payloadJson.picture || null;
+          } catch {
+            // Mantiene valores del payload sandbox
+          }
+        }
+        if (!verifiedEmail) {
+          throw new AppError(
+            'En modo desarrollo debes enviar correo o credential JWT válido de Google.',
+            400,
+            'GOOGLE_EMAIL_REQUIRED'
+          );
+        }
+        verifiedGoogleId =
+          verifiedGoogleId || `google_sbx_${crypto.createHash('sha256').update(verifiedEmail).digest('hex').slice(0, 16)}`;
+        verifiedName = verifiedName || verifiedEmail.split('@')[0];
+      }
+
+      let user =
+        (userRepo.findByGoogleId && (await userRepo.findByGoogleId(verifiedGoogleId))) ||
+        (await userRepo.findByEmail(verifiedEmail));
+      let isNewUser = false;
+
+      if (user) {
+        if (
+          user.status === USER_STATUSES.SUSPENDIDO ||
+          user.status === USER_STATUSES.ANONIMIZADO
+        ) {
+          throw new AppError(
+            'Tu cuenta se encuentra suspendida o anonimizada.',
+            403,
+            'ACCOUNT_BLOCKED'
+          );
+        }
+        const shouldUpgradeGoogleId =
+          !user.google_id ||
+          (String(user.google_id).startsWith('google_sbx_') &&
+            !String(verifiedGoogleId).startsWith('google_sbx_'));
+        if (shouldUpgradeGoogleId || (verifiedAvatar && !user.avatar_url)) {
+          user = await userRepo.updateProfileOrStatus(user.id, {
+            ...(shouldUpgradeGoogleId ? { google_id: verifiedGoogleId } : {}),
+            ...(verifiedAvatar ? { avatar_url: verifiedAvatar } : {}),
+          });
+        } else {
+          user = sanitizeUser(user);
+        }
+      } else {
+        isNewUser = true;
+        const randomPasswordHash = await bcrypt.hash(crypto.randomBytes(24).toString('hex'), BCRYPT_SALT_ROUNDS);
+        user = await runInTransaction(async (transaction) => {
+          const activePolicies = await legalRepo.getActivePolicies({
+            policyTypes: [LEGAL_POLICY_TYPES.PRIVACIDAD, LEGAL_POLICY_TYPES.TERMINOS],
+            transaction,
+          });
+          const created = await userRepo.createUser(
+            {
+              full_name: verifiedName,
+              email: verifiedEmail,
+              google_id: verifiedGoogleId,
+              avatar_url: verifiedAvatar,
+              password_hash: randomPasswordHash,
+              role: USER_ROLES.COMPRADOR,
+              status: USER_STATUSES.ACTIVO,
+            },
+            { transaction }
+          );
+          for (const policy of activePolicies || []) {
+            await legalRepo.recordConsent(
+              {
+                user_id: created.id,
+                policy_id: policy.id,
+                ip_address: ipAddress || '0.0.0.0',
+                purpose: 'registro_rapido_google_ley_8968',
+                accepted_at: new Date(),
+              },
+              { transaction }
+            );
+          }
+          await auditRepo.logAction(
+            {
+              actor_id: created.id,
+              actor_role: USER_ROLES.COMPRADOR,
+              action: 'USER_REGISTERED_GOOGLE',
+              entity_type: 'User',
+              entity_id: created.id,
+              details: { email: verifiedEmail, ip_address: ipAddress || '0.0.0.0' },
+            },
+            { transaction }
+          );
+          return created;
+        });
+      }
+
+      const token = signAuthToken(user);
+      await auditRepo.logAction({
+        actor_id: user.id,
+        actor_role: user.role,
+        action: 'USER_LOGIN_GOOGLE',
+        entity_type: 'User',
+        entity_id: user.id,
+        details: { is_new_user: isNewUser },
+      });
+
+      return { token, user, is_new_user: isNewUser };
+    },
+
+    async requestPhoneOtp(payload) {
+      const data = parseOrThrowValidationError(phoneOtpRequestSchema, payload || {});
+      const normalizedPhone = normalizeCostaRicaPhone(data.phone);
+      if (!normalizedPhone) {
+        throw new AppError(
+          'Ingresa un número de teléfono válido de Costa Rica (+506 XXXX-XXXX).',
+          400,
+          'INVALID_CR_PHONE'
+        );
+      }
+
+      const otpCode = String(crypto.randomInt(100000, 1000000));
+      const codeHash = crypto.createHash('sha256').update(otpCode).digest('hex');
+      const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
+
+      await userRepo.createPhoneOtp({
+        phone: normalizedPhone,
+        code_hash: codeHash,
+        expires_at: expiresAt,
+      });
+
+      const waDigits = normalizedPhone.replace(/\D/g, '');
+      const waResult = waClient
+        ? await waClient
+            .sendTextMessage({
+              to: waDigits,
+              text: `Tu código de verificación APEX OEM CR es: *${otpCode}*. Válido por 5 minutos.`,
+            })
+            .catch(() => ({ ok: false, simulated: true }))
+        : { ok: false, simulated: true };
+
+      await auditRepo.logAction({
+        actor_id: null,
+        actor_role: 'anonymous',
+        action: 'PHONE_OTP_REQUESTED',
+        entity_type: 'PhoneOtpCode',
+        entity_id: normalizedPhone,
+        details: {
+          expires_at: expiresAt.toISOString(),
+          whatsapp_simulated: Boolean(waResult?.simulated),
+        },
+      });
+
+      if (env.nodeEnv !== 'production') {
+        console.info(`[APEX Auth OTP] Teléfono ${normalizedPhone} -> código temporal: ${otpCode}`);
+      }
+
+      return {
+        sent: true,
+        phone: normalizedPhone,
+        expires_in_seconds: 300,
+        message: 'Código de 6 dígitos enviado. Válido por 5 minutos (máximo 3 intentos).',
+        ...(env.nodeEnv !== 'production' ? { dev_otp_preview: otpCode } : {}),
+      };
+    },
+
+    async verifyPhoneOtp(payload, ipAddress = null) {
+      const data = parseOrThrowValidationError(phoneOtpVerifySchema, payload || {});
+      const normalizedPhone = normalizeCostaRicaPhone(data.phone);
+      if (!normalizedPhone) {
+        throw new AppError(
+          'Ingresa un número de teléfono válido de Costa Rica (+506 XXXX-XXXX).',
+          400,
+          'INVALID_CR_PHONE'
+        );
+      }
+
+      const activeOtp = await userRepo.findActivePhoneOtp(normalizedPhone);
+      if (!activeOtp) {
+        throw new AppError(
+          'El código OTP ha expirado o no fue solicitado. Solicita uno nuevo.',
+          400,
+          'INVALID_OR_EXPIRED_OTP'
+        );
+      }
+
+      if (Number(activeOtp.attempts) >= Number(activeOtp.max_attempts || 3)) {
+        await userRepo.registerPhoneOtpAttempt(activeOtp.id, {
+          nextAttempts: Number(activeOtp.attempts),
+          markUsed: true,
+        });
+        throw new AppError(
+          'Se agotaron los 3 intentos permitidos. Solicita un nuevo código OTP.',
+          429,
+          'OTP_MAX_ATTEMPTS_EXCEEDED'
+        );
+      }
+
+      const candidateHash = crypto.createHash('sha256').update(data.code).digest('hex');
+      const matches = crypto.timingSafeEqual(
+        Buffer.from(candidateHash, 'utf8'),
+        Buffer.from(activeOtp.code_hash, 'utf8')
+      );
+
+      if (!matches) {
+        const nextAttempts = Number(activeOtp.attempts || 0) + 1;
+        const maxAtt = Number(activeOtp.max_attempts || 3);
+        const exhausted = nextAttempts >= maxAtt;
+        await userRepo.registerPhoneOtpAttempt(activeOtp.id, {
+          nextAttempts,
+          markUsed: exhausted,
+        });
+        throw new AppError(
+          exhausted
+            ? 'Código incorrecto. Se alcanzó el límite de 3 intentos; solicita un nuevo código.'
+            : `Código OTP incorrecto. Te quedan ${maxAtt - nextAttempts} intento(s).`,
+          400,
+          exhausted ? 'OTP_MAX_ATTEMPTS_EXCEEDED' : 'INVALID_OTP_CODE'
+        );
+      }
+
+      await userRepo.registerPhoneOtpAttempt(activeOtp.id, {
+        nextAttempts: Number(activeOtp.attempts || 0) + 1,
+        markUsed: true,
+      });
+
+      let user = userRepo.findByPhone ? await userRepo.findByPhone(normalizedPhone) : null;
+      let isNewUser = false;
+
+      if (user) {
+        if (
+          user.status === USER_STATUSES.SUSPENDIDO ||
+          user.status === USER_STATUSES.ANONIMIZADO
+        ) {
+          throw new AppError(
+            'Tu cuenta se encuentra suspendida o anonimizada.',
+            403,
+            'ACCOUNT_BLOCKED'
+          );
+        }
+        user = await userRepo.updateProfileOrStatus(user.id, {
+          phone: normalizedPhone,
+          phone_verified: true,
+        });
+      } else {
+        isNewUser = true;
+        const digits8 = normalizedPhone.replace(/\D/g, '').slice(-8);
+        const generatedEmail = `tel_${digits8}@usuarios.apexcr.com`;
+        const randomPasswordHash = await bcrypt.hash(crypto.randomBytes(24).toString('hex'), BCRYPT_SALT_ROUNDS);
+        user = await runInTransaction(async (transaction) => {
+          const activePolicies = await legalRepo.getActivePolicies({
+            policyTypes: [LEGAL_POLICY_TYPES.PRIVACIDAD, LEGAL_POLICY_TYPES.TERMINOS],
+            transaction,
+          });
+          const created = await userRepo.createUser(
+            {
+              full_name: data.full_name || `Comprador ${digits8}`,
+              email: generatedEmail,
+              phone: normalizedPhone,
+              phone_verified: true,
+              password_hash: randomPasswordHash,
+              role: USER_ROLES.COMPRADOR,
+              status: USER_STATUSES.ACTIVO,
+            },
+            { transaction }
+          );
+          for (const policy of activePolicies || []) {
+            await legalRepo.recordConsent(
+              {
+                user_id: created.id,
+                policy_id: policy.id,
+                ip_address: ipAddress || '0.0.0.0',
+                purpose: 'registro_rapido_telefono_otp_ley_8968',
+                accepted_at: new Date(),
+              },
+              { transaction }
+            );
+          }
+          await auditRepo.logAction(
+            {
+              actor_id: created.id,
+              actor_role: USER_ROLES.COMPRADOR,
+              action: 'USER_REGISTERED_PHONE_OTP',
+              entity_type: 'User',
+              entity_id: created.id,
+              details: { phone: normalizedPhone, ip_address: ipAddress || '0.0.0.0' },
+            },
+            { transaction }
+          );
+          return created;
+        });
+      }
+
+      const token = signAuthToken(user);
+      await auditRepo.logAction({
+        actor_id: user.id,
+        actor_role: user.role,
+        action: 'USER_LOGIN_PHONE_OTP',
+        entity_type: 'User',
+        entity_id: user.id,
+        details: { phone: normalizedPhone, is_new_user: isNewUser },
+      });
+
+      return { token, user, is_new_user: isNewUser };
+    },
+
+    async updateDeliveryProfile(userId, payload) {
+      const data = parseOrThrowValidationError(deliveryProfileUpdateSchema, payload || {});
+      const normalizedPhone = normalizeCostaRicaPhone(data.phone);
+      if (!normalizedPhone) {
+        throw new AppError(
+          'El teléfono debe tener formato de Costa Rica (+506 XXXX-XXXX).',
+          400,
+          'INVALID_CR_PHONE'
+        );
+      }
+
+      if (userRepo.findByPhone) {
+        const existingPhoneUser = await userRepo.findByPhone(normalizedPhone);
+        if (existingPhoneUser && Number(existingPhoneUser.id) !== Number(userId)) {
+          throw new AppError(
+            'El número de teléfono ya pertenece a otra cuenta registrada.',
+            409,
+            'PHONE_ALREADY_EXISTS'
+          );
+        }
+      }
+
+      const updated = await userRepo.updateProfileOrStatus(userId, {
+        full_name: data.full_name,
+        national_id: data.national_id,
+        phone: normalizedPhone,
+        province: data.province,
+        canton: data.canton,
+        district: data.district,
+        exact_address: data.exact_address,
+        delivery_notes: data.delivery_notes ?? null,
+      });
+
+      if (!updated) {
+        throw new AppError('Usuario no encontrado.', 404, 'USER_NOT_FOUND');
+      }
+
+      await auditRepo.logAction({
+        actor_id: userId,
+        actor_role: updated.role,
+        action: 'USER_DELIVERY_PROFILE_UPDATED',
+        entity_type: 'User',
+        entity_id: userId,
+        details: {
+          province: data.province,
+          canton: data.canton,
+          district: data.district,
+        },
+      });
+
+      return this.getProfile(userId);
+    },
   };
 }
 
@@ -581,3 +1049,7 @@ export const getProfile = (...args) => authService.getProfile(...args);
 export const logout = (...args) => authService.logout(...args);
 export const forgotPassword = (...args) => authService.forgotPassword(...args);
 export const resetPassword = (...args) => authService.resetPassword(...args);
+export const authenticateWithGoogle = (...args) => authService.authenticateWithGoogle(...args);
+export const requestPhoneOtp = (...args) => authService.requestPhoneOtp(...args);
+export const verifyPhoneOtp = (...args) => authService.verifyPhoneOtp(...args);
+export const updateDeliveryProfile = (...args) => authService.updateDeliveryProfile(...args);

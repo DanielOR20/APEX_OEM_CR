@@ -7,12 +7,15 @@ import {
   ShieldCheck,
   Cpu,
   AlertCircle,
+  AlertTriangle,
   CheckCircle2,
   XCircle,
   Search,
   Loader2,
   ArrowRight,
   WifiOff,
+  Gauge,
+  RotateCcw,
 } from 'lucide-react';
 import { httpClient, extractApiError } from '../../api/httpClient';
 import {
@@ -20,6 +23,7 @@ import {
   IosPagination,
   paginateItems,
 } from '../../components/ui/IosUiControls';
+import MotorHoursSyncModal from '../../components/MotorHoursSyncModal';
 
 const POPULAR_BRANDS = [
   'Yamaha',
@@ -74,6 +78,12 @@ export function BuyerGaragePage() {
   const [activeAgentEntry, setActiveAgentEntry] = useState(null);
   const [agentStates, setAgentStates] = useState({});
 
+  // Telemetría de Horómetros y Mantenimiento Predictivo por Motocicleta
+  const [telemetryByMoto, setTelemetryByMoto] = useState({});
+  const [activeHoursEntry, setActiveHoursEntry] = useState(null);
+  const [resettingServiceKey, setResettingServiceKey] = useState('');
+  const [serviceNotice, setServiceNotice] = useState({ motoId: null, text: '' });
+
   const effectiveBrand =
     selectedBrand === '__other__' ? customBrand.trim() : selectedBrand.trim();
 
@@ -106,6 +116,27 @@ export function BuyerGaragePage() {
       setGarage(garageList);
       setVehicles(vehicleList);
       setCatalogParts(partsList);
+
+      const uniqueMotoIds = [...new Set(garageList.map((g) => g.motorcycle_id).filter(Boolean))];
+      if (uniqueMotoIds.length > 0) {
+        const telemetryEntries = await Promise.all(
+          uniqueMotoIds.map(async (motoId) => {
+            try {
+              const res = await httpClient.get(`/motor-hours/motorcycle/${motoId}`);
+              return [motoId, res.data?.data || null];
+            } catch {
+              return [motoId, null];
+            }
+          }),
+        );
+        const mapped = {};
+        telemetryEntries.forEach(([motoId, payload]) => {
+          if (payload) mapped[motoId] = payload;
+        });
+        setTelemetryByMoto(mapped);
+      } else {
+        setTelemetryByMoto({});
+      }
     } catch (err) {
       const apiErr = extractApiError(err);
       setErrorMsg(apiErr.message || 'No fue posible cargar tu garaje y el catálogo maestro.');
@@ -555,6 +586,173 @@ export function BuyerGaragePage() {
                       </button>
                     </div>
 
+                    {(() => {
+                      const telemetry = telemetryByMoto[entry.motorcycle_id];
+                      const currentHours = Number(
+                        telemetry?.total_engine_hours ?? entry.total_engine_hours ?? 0,
+                      );
+                      const plans = Array.isArray(telemetry?.maintenance_plans)
+                        ? [...telemetry.maintenance_plans].sort(
+                            (a, b) => Number(b.progress_pct || 0) - Number(a.progress_pct || 0),
+                          )
+                        : [];
+                      const alerts = Array.isArray(telemetry?.alerts) ? telemetry.alerts : [];
+                      const primaryAlert = alerts[0] || null;
+                      const visiblePlans = plans.slice(0, 3);
+                      const activeDevice = telemetry?.active_device;
+
+                      return (
+                        <div className="mt-2.5 rounded-xl border border-[#E5E7EB] bg-[#F5F5F7]/85 p-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <Gauge className="h-3.5 w-3.5 text-[#6D28D9] shrink-0" />
+                              <span className="text-[11px] font-semibold text-[#111827] truncate">
+                                Horómetro Actual
+                              </span>
+                              {activeDevice && (
+                                <span className="rounded-full border border-[#DDD6FE] bg-[#EDE9FE] px-1.5 py-0.5 text-[9px] font-medium text-[#6D28D9] truncate max-w-[110px]">
+                                  {activeDevice.manufacturer || activeDevice.connection_type}
+                                </span>
+                              )}
+                            </div>
+                            <span className="font-mono-tech text-xs font-bold text-[#6D28D9] shrink-0">
+                              {currentHours.toFixed(1)} h
+                            </span>
+                          </div>
+
+                          {visiblePlans.length > 0 ? (
+                            <div className="mt-2 space-y-1.5">
+                              {visiblePlans.map((plan) => {
+                                const pct = Math.min(100, Math.max(0, Number(plan.progress_pct || 0)));
+                                const level = plan.alert_level || (pct >= 90 ? 'red' : pct >= 75 ? 'amber' : 'green');
+                                const barColor =
+                                  level === 'red'
+                                    ? 'bg-[#DC2626]'
+                                    : level === 'amber'
+                                      ? 'bg-[#D97706]'
+                                      : 'bg-[#16A34A]';
+                                const textColor =
+                                  level === 'red'
+                                    ? 'text-[#DC2626]'
+                                    : level === 'amber'
+                                      ? 'text-[#B45309]'
+                                      : 'text-[#15803D]';
+                                const resetKey = `${entry.motorcycle_id}-${plan.id}`;
+
+                                return (
+                                  <div key={plan.id} className="space-y-0.5">
+                                    <div className="flex items-center justify-between gap-2 text-[10px]">
+                                      <span className="truncate font-medium text-[#111827]">
+                                        {plan.task_title}
+                                      </span>
+                                      <div className="flex items-center gap-1.5 shrink-0">
+                                        <span className={`font-mono-tech font-semibold ${textColor}`}>
+                                          {Number(plan.hours_used || 0).toFixed(1)} / {Number(plan.interval_hours || 0).toFixed(0)} h ({pct}%)
+                                        </span>
+                                        <button
+                                          type="button"
+                                          onClick={async () => {
+                                            setResettingServiceKey(resetKey);
+                                            setServiceNotice({ motoId: entry.motorcycle_id, text: '' });
+                                            try {
+                                              await httpClient.post('/motor-hours/services', {
+                                                motorcycle_id: entry.motorcycle_id,
+                                                plan_id: plan.id,
+                                              });
+                                              const refreshed = await httpClient.get(
+                                                `/motor-hours/motorcycle/${entry.motorcycle_id}`,
+                                              );
+                                              if (refreshed.data?.data) {
+                                                setTelemetryByMoto((prev) => ({
+                                                  ...prev,
+                                                  [entry.motorcycle_id]: refreshed.data.data,
+                                                }));
+                                              }
+                                              setServiceNotice({
+                                                motoId: entry.motorcycle_id,
+                                                text: `Servicio "${plan.task_title}" reiniciado en ${currentHours.toFixed(1)} h.`,
+                                              });
+                                            } catch (err) {
+                                              const apiErr = extractApiError(err);
+                                              setServiceNotice({
+                                                motoId: entry.motorcycle_id,
+                                                text: apiErr?.message || 'No fue posible registrar el servicio.',
+                                              });
+                                            } finally {
+                                              setResettingServiceKey('');
+                                            }
+                                          }}
+                                          disabled={resettingServiceKey === resetKey}
+                                          title="Marcar servicio realizado y reiniciar contador"
+                                          className="inline-flex items-center gap-0.5 rounded-md border border-[#E5E7EB] bg-white px-1.5 py-0.5 text-[9px] font-medium text-[#52525B] hover:border-[#6D28D9] hover:text-[#6D28D9] disabled:opacity-50"
+                                        >
+                                          {resettingServiceKey === resetKey ? (
+                                            <Loader2 className="h-2.5 w-2.5 animate-spin" />
+                                          ) : (
+                                            <RotateCcw className="h-2.5 w-2.5" />
+                                          )}
+                                          Servicio
+                                        </button>
+                                      </div>
+                                    </div>
+                                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E5E7EB]">
+                                      <div
+                                        className={`h-full rounded-full transition-all duration-300 ${barColor}`}
+                                        style={{ width: `${pct}%` }}
+                                      />
+                                    </div>
+                                  </div>
+                                );
+                              })}
+
+                              {plans.length > 3 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setActiveHoursEntry(entry)}
+                                  className="text-[10px] font-medium text-[#6D28D9] hover:underline"
+                                >
+                                  Ver los {plans.length} intervalos de mantenimiento
+                                </button>
+                              )}
+                            </div>
+                          ) : (
+                            <p className="mt-1.5 text-[10px] text-[#52525B]">
+                              Sin alertas activas. Puedes personalizar tus intervalos o registrar horas.
+                            </p>
+                          )}
+
+                          {primaryAlert && (
+                            <div
+                              className={`mt-2 flex items-center justify-between gap-2 rounded-lg border px-2 py-1.5 text-[10px] ${
+                                primaryAlert.alert_level === 'red'
+                                  ? 'border-[#FCA5A5] bg-[#FEF2F2] text-[#991B1B]'
+                                  : 'border-[#FCD34D] bg-[#FFFBEB] text-[#92400E]'
+                              }`}
+                            >
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                                <span className="truncate font-medium">
+                                  {primaryAlert.task_title} al {primaryAlert.progress_pct}%
+                                </span>
+                              </div>
+                              <Link
+                                to={`/comprador/catalogo?motorcycle_id=${entry.motorcycle_id}&category=${encodeURIComponent(primaryAlert.system_name || '')}`}
+                                className="shrink-0 rounded-md bg-white/90 px-2 py-0.5 font-semibold text-[#6D28D9] border border-[#DDD6FE] hover:bg-white"
+                              >
+                                Ver Repuestos OEM para este Servicio
+                              </Link>
+                            </div>
+                          )}
+
+                          {serviceNotice?.text && serviceNotice.motoId === entry.motorcycle_id && (
+                            <p className="mt-1 text-[10px] font-medium text-[#6D28D9] truncate">
+                              {serviceNotice.text}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })()}
+
                     {verdict && (
                       <div className="mt-3 rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] px-3 py-2 text-xs flex items-center justify-between">
                         <span className="text-[#52525B]">Última verificación OEM:</span>
@@ -592,6 +790,15 @@ export function BuyerGaragePage() {
                       Piezas OEM
                       <ArrowRight className="h-3.5 w-3.5" />
                     </Link>
+
+                    <button
+                      type="button"
+                      onClick={() => setActiveHoursEntry(entry)}
+                      className="ios-btn-secondary py-2 px-3 text-xs border-[#DDD6FE] text-[#6D28D9] hover:bg-[#F5F3FF]"
+                    >
+                      <Gauge className="h-3.5 w-3.5" />
+                      Sincronizar / Registrar Horas
+                    </button>
                   </div>
                 </article>
               );
@@ -946,6 +1153,29 @@ export function BuyerGaragePage() {
           </div>
         )}
       </IosModal>
+
+      <MotorHoursSyncModal
+        open={Boolean(activeHoursEntry)}
+        onClose={() => setActiveHoursEntry(null)}
+        garageEntry={activeHoursEntry}
+        telemetry={activeHoursEntry ? telemetryByMoto[activeHoursEntry.motorcycle_id] || null : null}
+        onTelemetryUpdated={async () => {
+          if (!activeHoursEntry?.motorcycle_id) return;
+          try {
+            const refreshed = await httpClient.get(
+              `/motor-hours/motorcycle/${activeHoursEntry.motorcycle_id}`,
+            );
+            if (refreshed.data?.data) {
+              setTelemetryByMoto((prev) => ({
+                ...prev,
+                [activeHoursEntry.motorcycle_id]: refreshed.data.data,
+              }));
+            }
+          } catch {
+            // Ignora error silencioso tras actualización
+          }
+        }}
+      />
     </div>
   );
 }

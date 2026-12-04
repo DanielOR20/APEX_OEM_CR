@@ -582,7 +582,7 @@ export function OemPartDetailComparatorPage() {
                   className="inline-flex items-center justify-center gap-1 rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] px-2 py-1.5 text-[11px] font-semibold text-[#09090B] transition hover:border-[#6D28D9]/45"
                 >
                   <Youtube className="h-3.5 w-3.5 text-red-600 shrink-0" />
-                  <span className="truncate">Ver Tutoriales de Instalación</span>
+                  <span className="truncate">Ver Tutoriales de Montaje</span>
                 </button>
                 <a
                   href={`https://wa.me/50680002739?text=${encodeURIComponent(
@@ -593,7 +593,7 @@ export function OemPartDetailComparatorPage() {
                   className="inline-flex items-center justify-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2 py-1.5 text-[11px] font-semibold text-emerald-700 transition hover:bg-emerald-100"
                 >
                   <Smartphone className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate">WhatsApp Directo</span>
+                  <span className="truncate">Hablar por WhatsApp</span>
                   <ExternalLink className="h-2.5 w-2.5 shrink-0" />
                 </a>
                 <button
@@ -623,7 +623,7 @@ export function OemPartDetailComparatorPage() {
                   className="inline-flex items-center justify-center gap-1 rounded-xl bg-emerald-600 px-2 py-1.5 text-[11px] font-semibold text-white transition hover:bg-emerald-700"
                 >
                   <Smartphone className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate">Probar Bot WhatsApp en Vivo</span>
+                  <span className="truncate">Simulador Bot WhatsApp</span>
                 </button>
               </div>
             </div>

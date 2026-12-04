@@ -14,6 +14,8 @@ import {
   ChevronDown,
   ArrowLeftRight,
   X,
+  Award,
+  MapPin,
 } from 'lucide-react';
 import { httpClient, extractApiError } from '../api/httpClient';
 import { useAuth, getDashboardPathForRole } from '../context/AuthContext';
@@ -64,6 +66,7 @@ export function LandingPage() {
   const [bccrOpen, setBccrOpen] = useState(false);
   const [usdInput, setUsdInput] = useState('100');
   const [crcInput, setCrcInput] = useState('51280');
+  const [partnerAgreements, setPartnerAgreements] = useState([]);
 
   const fetchParts = async (query = '') => {
     setLoading(true);
@@ -95,6 +98,14 @@ export function LandingPage() {
 
   useEffect(() => {
     fetchParts('');
+    httpClient
+      .get('/loyalty/agreements')
+      .then((res) => {
+        if (Array.isArray(res.data?.data)) {
+          setPartnerAgreements(res.data.data);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -369,6 +380,7 @@ export function LandingPage() {
             { id: 'explorar', label: `Explorar OEM (${totalParts || parts.length})` },
             { id: 'marcas', label: 'Marcas (6)' },
             { id: 'modalidades', label: 'Directo vs Integral' },
+            { id: 'talleres', label: `Talleres en Convenio (${partnerAgreements.length})` },
           ]}
         />
 
@@ -631,6 +643,81 @@ export function LandingPage() {
                 </li>
               </ul>
             </div>
+          </div>
+        )}
+
+        {activeTab === 'talleres' && (
+          <div className="flex flex-1 min-h-0 flex-col gap-3 overflow-hidden">
+            <div className="ios-card flex shrink-0 flex-wrap items-center justify-between gap-2 border-[#DDD6FE] bg-gradient-to-r from-[#FAF5FF] to-white px-4 py-2.5 text-xs">
+              <div className="flex items-center gap-2">
+                <Award className="h-4 w-4 text-[#6D28D9]" />
+                <span className="font-bold text-[#09090B]">
+                  Red Oficial con Convenio APEX Pass (4 mantenimientos = 1 gratis)
+                </span>
+              </div>
+              <Link
+                to={isAuthenticated ? dashboardPath : '/register'}
+                className="font-semibold text-[#6D28D9] hover:text-[#9D00FF]"
+              >
+                Activar mi tarjeta de lealtad →
+              </Link>
+            </div>
+
+            {partnerAgreements.length === 0 ? (
+              <div className="ios-card flex flex-1 items-center justify-center p-8 text-xs text-[#52525B]">
+                Cargando red de talleres en convenio en Costa Rica...
+              </div>
+            ) : (
+              <div className="grid flex-1 min-h-0 gap-3 md:grid-cols-2 lg:grid-cols-3 auto-rows-min overflow-y-auto pr-1">
+                {partnerAgreements.map((ws) => (
+                  <article
+                    key={ws.id}
+                    className="ios-card-lg flex flex-col justify-between p-4 space-y-2.5"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="ios-pill bg-emerald-50 font-mono-tech text-[10px] font-bold text-emerald-700">
+                          {ws.agreement_code || 'Convenio Activo'}
+                        </span>
+                        <span className="font-mono-tech text-xs font-bold text-[#6D28D9]">
+                          ★ {Number(ws.rating || 4.8).toFixed(1)}
+                        </span>
+                      </div>
+                      <h3 className="text-sm font-bold text-[#09090B]">{ws.business_name}</h3>
+                      <p className="inline-flex items-center gap-1 text-[11px] text-[#52525B]">
+                        <MapPin className="h-3.5 w-3.5 text-[#6D28D9]" />
+                        {ws.canton}, {ws.province}
+                      </p>
+                      <div className="flex flex-wrap gap-1 pt-1">
+                        {(Array.isArray(ws.authorized_brands) ? ws.authorized_brands : []).map(
+                          (brand) => (
+                            <span
+                              key={brand}
+                              className="rounded-full border border-[#E5E7EB] bg-[#F5F5F7] px-2 py-0.5 text-[10px] font-semibold text-[#18181B]"
+                            >
+                              {brand}
+                            </span>
+                          )
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between border-t border-[#E5E7EB] pt-2 text-[11px]">
+                      <span className="font-semibold text-emerald-700">
+                        Acepta cupón 4=1
+                      </span>
+                      <Link
+                        to={isAuthenticated ? dashboardPath : '/login'}
+                        className="inline-flex items-center gap-1 font-semibold text-[#6D28D9] hover:text-[#9D00FF]"
+                      >
+                        Ver ofertas
+                        <ArrowRight className="h-3 w-3" />
+                      </Link>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>

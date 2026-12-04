@@ -114,6 +114,43 @@ export function AuthProvider({ children }) {
     return response.data.data;
   }, []);
 
+  const loginWithGoogle = useCallback(
+    async (payload) => {
+      const response = await httpClient.post('/auth/google', payload);
+      const { token: nextToken, user: nextUser } = response.data.data;
+      persistSession(nextToken, nextUser);
+      return response.data.data;
+    },
+    [persistSession]
+  );
+
+  const requestPhoneOtp = useCallback(async (phone) => {
+    const response = await httpClient.post('/auth/phone/request-otp', { phone });
+    return response.data.data;
+  }, []);
+
+  const verifyPhoneOtp = useCallback(
+    async (payload) => {
+      const response = await httpClient.post('/auth/phone/verify-otp', payload);
+      const { token: nextToken, user: nextUser } = response.data.data;
+      persistSession(nextToken, nextUser);
+      return response.data.data;
+    },
+    [persistSession]
+  );
+
+  const updateDeliveryProfile = useCallback(
+    async (payload) => {
+      const response = await httpClient.put('/auth/profile', payload);
+      const updatedUser = response.data?.data;
+      if (updatedUser) {
+        persistSession(null, updatedUser);
+      }
+      return updatedUser;
+    },
+    [persistSession]
+  );
+
   const logout = useCallback(async () => {
     try {
       if (localStorage.getItem(STORAGE_TOKEN_KEY)) {
@@ -138,6 +175,10 @@ export function AuthProvider({ children }) {
       isAdmin: role === 'admin',
       isAuditor: role === 'auditor',
       login,
+      loginWithGoogle,
+      requestPhoneOtp,
+      verifyPhoneOtp,
+      updateDeliveryProfile,
       registerBuyer,
       registerWorkshop,
       logout,
@@ -149,6 +190,10 @@ export function AuthProvider({ children }) {
     token,
     loading,
     login,
+    loginWithGoogle,
+    requestPhoneOtp,
+    verifyPhoneOtp,
+    updateDeliveryProfile,
     registerBuyer,
     registerWorkshop,
     logout,

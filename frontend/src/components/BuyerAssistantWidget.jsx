@@ -239,7 +239,7 @@ export function BuyerAssistantWidget() {
                       : 'text-[#52525B] hover:text-[#09090B]'
                   }`}
                 >
-                  Probar Bot WhatsApp
+                  Simulador Bot WhatsApp
                 </button>
               </div>
 
@@ -249,7 +249,7 @@ export function BuyerAssistantWidget() {
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition"
               >
-                WhatsApp Directo
+                Hablar por WhatsApp
                 <ExternalLink className="h-2.5 w-2.5" />
               </a>
             </div>

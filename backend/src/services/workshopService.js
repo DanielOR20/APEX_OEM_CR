@@ -137,10 +137,13 @@ export function createWorkshopService({
         );
       }
 
-      const [inventory, openRequests, orders] = await Promise.all([
+      const [inventory, openRequests, orders, vouchers] = await Promise.all([
         operationsRepo.listInventoryByWorkshop(workshop.id),
         operationsRepo.listOpenPartRequests(),
         operationsRepo.listOrdersByWorkshop(workshop.id),
+        typeof operationsRepo.listWorkshopLoyaltyVouchers === 'function'
+          ? operationsRepo.listWorkshopLoyaltyVouchers(workshop.id)
+          : [],
       ]);
 
       const inventoryByStatus = {
@@ -157,8 +160,30 @@ export function createWorkshopService({
         }
       }
 
+      const pendingSettlementCrc = vouchers
+        .filter((v) => v.voucher_status === 'validated')
+        .reduce((acc, v) => acc + Number(v.settlement_amount_crc || workshop.loyalty_reimbursement_crc || 25000), 0);
+      const settledTotalCrc = vouchers
+        .filter((v) => v.voucher_status === 'settled')
+        .reduce((acc, v) => acc + Number(v.settlement_amount_crc || 0), 0);
+
       return {
         workshop,
+        agreement: {
+          agreement_code: workshop.agreement_code || `APEX-CONV-${String(workshop.id).padStart(3, '0')}`,
+          agreement_status: workshop.agreement_status || 'pending',
+          commission_rate: Number(workshop.commission_rate || 8),
+          participates_in_loyalty: Boolean(workshop.participates_in_loyalty),
+          loyalty_reimbursement_crc: Number(workshop.loyalty_reimbursement_crc || 25000),
+          agreement_signed_at: workshop.agreement_signed_at || null,
+        },
+        voucher_settlements: {
+          items: vouchers,
+          pending_settlement_crc: Number(pendingSettlementCrc.toFixed(2)),
+          settled_total_crc: Number(settledTotalCrc.toFixed(2)),
+          validated_count: vouchers.filter((v) => v.voucher_status === 'validated').length,
+          settled_count: vouchers.filter((v) => v.voucher_status === 'settled').length,
+        },
         inventory_by_status: inventoryByStatus,
         open_part_requests: openRequests,
         assigned_orders: orders,

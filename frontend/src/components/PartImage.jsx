@@ -1,5 +1,17 @@
 import { useEffect, useState } from 'react';
 import { Bike, Box } from 'lucide-react';
+import { API_BASE_URL } from '../api/httpClient';
+
+function resolveUploadOrAssetUrl(rawUrl) {
+  const clean = String(rawUrl || '').trim();
+  if (!clean) return '';
+  if (/^https?:\/\//i.test(clean)) return clean;
+  if (clean.startsWith('/uploads/')) {
+    const backendOrigin = API_BASE_URL.replace(/\/api\/v1\/?$/, '');
+    return `${backendOrigin}${clean}`;
+  }
+  return clean;
+}
 
 const BRAND_BADGES = {
   yamaha: 'YAMAHA OEM',
@@ -121,15 +133,16 @@ export function PartImage({
     partName,
   });
 
-  const initialSrc = src && String(src).trim() ? String(src).trim() : fallbackUrl;
+  const resolvedSrc = resolveUploadOrAssetUrl(src);
+  const initialSrc = resolvedSrc || fallbackUrl;
   const [currentSrc, setCurrentSrc] = useState(initialSrc);
   const [stage, setStage] = useState(initialSrc === fallbackUrl ? 1 : 0);
 
   useEffect(() => {
-    const nextSrc = src && String(src).trim() ? String(src).trim() : fallbackUrl;
+    const nextSrc = resolvedSrc || fallbackUrl;
     setCurrentSrc(nextSrc);
     setStage(nextSrc === fallbackUrl ? 1 : 0);
-  }, [src, fallbackUrl]);
+  }, [resolvedSrc, fallbackUrl]);
 
   const handleError = () => {
     if (stage === 0 && currentSrc !== fallbackUrl) {

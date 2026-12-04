@@ -13,6 +13,11 @@ import n8nRoutes from './n8nRoutes.js';
 import uploadRoutes from './uploadRoutes.js';
 import wishlistRoutes from './wishlistRoutes.js';
 import auditRoutes from './auditRoutes.js';
+import motorHoursRoutes from './motorHoursRoutes.js';
+import hardwareRoutes from './hardwareRoutes.js';
+import loyaltyRoutes from './loyaltyRoutes.js';
+import workshopLoyaltyRoutes from './workshopLoyaltyRoutes.js';
+import paymentRoutes from './paymentRoutes.js';
 
 const router = Router();
 
@@ -30,5 +35,10 @@ router.use('/n8n', n8nRoutes);
 router.use('/uploads', uploadRoutes);
 router.use('/wishlist', wishlistRoutes);
 router.use('/audit', auditRoutes);
+router.use('/motor-hours', motorHoursRoutes);
+router.use('/hardware', hardwareRoutes);
+router.use('/loyalty', loyaltyRoutes);
+router.use('/workshop', workshopLoyaltyRoutes);
+router.use('/payments', paymentRoutes);
 
 export default router;

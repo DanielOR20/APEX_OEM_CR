@@ -12,6 +12,9 @@ import {
   moderateInventory,
   createMasterCatalogEntry,
   resolveClaim,
+  listAgreementsAndSettlements,
+  updateWorkshopAgreement,
+  settleLoyaltyVoucher,
 } from '../controllers/adminController.js';
 import { verifyAdminAccess } from '../controllers/rbacController.js';
 import { authenticateJWT, authorizeRoles } from '../middlewares/authMiddleware.js';
@@ -42,5 +45,8 @@ router.get('/inventory/pending', listPendingInventory);
 router.patch('/inventory/:id/moderate', moderateInventory);
 router.post('/catalog/master', createMasterCatalogEntry);
 router.patch('/claims/:id/resolve', resolveClaim);
+router.get('/agreements', listAgreementsAndSettlements);
+router.patch('/workshops/:id/agreement', updateWorkshopAgreement);
+router.patch('/loyalty/vouchers/:id/settle', settleLoyaltyVoucher);
 
 export default router;

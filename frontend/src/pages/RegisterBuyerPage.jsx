@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useAuth, getDashboardPathForRole } from '../context/AuthContext';
 import { extractApiError } from '../api/httpClient';
+import { QuickAuthButtons } from '../components/QuickAuthButtons';
 
 const PHONE_REGEX = /^\+506[\s-]?\d{4}[\s-]?\d{4}$/;
 
@@ -125,6 +126,16 @@ export function RegisterBuyerPage() {
               Inicia sesión
             </Link>
           </div>
+        </div>
+
+        <div className="mt-3 rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7]/75 p-2.5">
+          <QuickAuthButtons
+            compact
+            onAuthenticated={(authData) => {
+              const targetPath = getDashboardPathForRole(authData?.user?.role || 'comprador');
+              navigate(targetPath, { replace: true });
+            }}
+          />
         </div>
 
         {errorState.message && (

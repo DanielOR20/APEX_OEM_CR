@@ -130,3 +130,38 @@ export async function resolveClaim(req, res, next) {
     return next(error);
   }
 }
+
+export async function listAgreementsAndSettlements(_req, res, next) {
+  try {
+    const data = await adminModerationService.listAgreementsAndSettlements();
+    return res.status(200).json({ success: true, data });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function updateWorkshopAgreement(req, res, next) {
+  try {
+    const updated = await adminModerationService.updateWorkshopAgreement(
+      req.user.id,
+      req.params.id,
+      req.body
+    );
+    return res.status(200).json({ success: true, data: updated });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function settleLoyaltyVoucher(req, res, next) {
+  try {
+    const updated = await adminModerationService.settleLoyaltyVoucher(
+      req.user.id,
+      req.params.id,
+      req.body
+    );
+    return res.status(200).json({ success: true, data: updated });
+  } catch (error) {
+    return next(error);
+  }
+}

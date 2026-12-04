@@ -12,6 +12,7 @@ import {
   getReceipt,
 } from '../controllers/orderController.js';
 import { authenticateJWT, authorizeRoles } from '../middlewares/authMiddleware.js';
+import { paymentLimiter } from '../middlewares/integrationRateLimiter.js';
 import { USER_ROLES } from '../config/constants.js';
 
 const router = Router();
@@ -21,10 +22,10 @@ router.use(authenticateJWT);
 router.get('/my-orders', authorizeRoles(USER_ROLES.COMPRADOR), getMyOrders);
 router.get('/my-requests', authorizeRoles(USER_ROLES.COMPRADOR), getMyRequests);
 router.get('/my-claims', authorizeRoles(USER_ROLES.COMPRADOR), getMyClaims);
-router.patch('/quotes/:quoteId/accept', authorizeRoles(USER_ROLES.COMPRADOR), acceptQuote);
+router.patch('/quotes/:quoteId/accept', paymentLimiter, authorizeRoles(USER_ROLES.COMPRADOR), acceptQuote);
 
 router.post('/requests', authorizeRoles(USER_ROLES.COMPRADOR), createRequest);
-router.post('/', authorizeRoles(USER_ROLES.COMPRADOR), createOrder);
+router.post('/', paymentLimiter, authorizeRoles(USER_ROLES.COMPRADOR), createOrder);
 router.post('/claims', authorizeRoles(USER_ROLES.COMPRADOR), createClaim);
 
 router.get(

@@ -8,6 +8,8 @@ import {
   AlertCircle,
   MapPin,
   Loader2,
+  Handshake,
+  Ticket,
 } from 'lucide-react';
 import { httpClient, extractApiError } from '../../api/httpClient';
 import {
@@ -57,26 +59,85 @@ export function AdminOperationsPage() {
   const [ordersPage, setOrdersPage] = useState(1);
   const [claimsPage, setClaimsPage] = useState(1);
 
+  // Estado Convenios y Liquidaciones Admin
+  const [agreementsData, setAgreementsData] = useState({ workshops: [], vouchers: [], summary: {} });
+  const [agreementsPage, setAgreementsPage] = useState(1);
+  const [vouchersPage, setVouchersPage] = useState(1);
+  const [agreementForms, setAgreementForms] = useState({});
+  const [settlingVoucherId, setSettlingVoucherId] = useState(null);
+
   const loadData = async () => {
     setLoading(true);
     setErrorMsg('');
     try {
-      const [ordersRes, claimsRes] = await Promise.all([
+      const [ordersRes, claimsRes, agreementsRes] = await Promise.allSettled([
         httpClient.get('/admin/orders'),
         httpClient.get('/admin/claims'),
+        httpClient.get('/admin/agreements'),
       ]);
-      const orderList = Array.isArray(ordersRes.data?.data) ? ordersRes.data.data : [];
-      const claimList = Array.isArray(claimsRes.data?.data) ? claimsRes.data.data : [];
+      const orderList =
+        ordersRes.status === 'fulfilled' && Array.isArray(ordersRes.value.data?.data)
+          ? ordersRes.value.data.data
+          : [];
+      const claimList =
+        claimsRes.status === 'fulfilled' && Array.isArray(claimsRes.value.data?.data)
+          ? claimsRes.value.data.data
+          : [];
       setOrders(orderList);
       setClaims(claimList);
+      if (agreementsRes.status === 'fulfilled' && agreementsRes.value.data?.data) {
+        setAgreementsData(agreementsRes.value.data.data);
+      }
       if (!selectedOrderId && orderList.length > 0) {
         setSelectedOrderId(orderList[0].id);
       }
     } catch (err) {
       const apiErr = extractApiError(err);
-      setErrorMsg(apiErr.message || 'No fue posible cargar órdenes y reclamos globales.');
+      setErrorMsg(apiErr.message || 'No fue posible cargar órdenes, reclamos y convenios.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleUpdateWorkshopAgreement = async (ws, nextStatus) => {
+    const form = agreementForms[ws.id] || {
+      commission_rate: Number(ws.commission_rate || 8),
+      loyalty_reimbursement_crc: Number(ws.loyalty_reimbursement_crc || 25000),
+      agreement_code: ws.agreement_code || `APEX-CONV-${String(ws.id).padStart(3, '0')}`,
+    };
+    setErrorMsg('');
+    setSuccessMsg('');
+    try {
+      await httpClient.patch(`/admin/workshops/${ws.id}/agreement`, {
+        agreement_status: nextStatus || ws.agreement_status,
+        agreement_code: form.agreement_code,
+        commission_rate: Number(form.commission_rate),
+        loyalty_reimbursement_crc: Number(form.loyalty_reimbursement_crc),
+        participates_in_loyalty: true,
+      });
+      setSuccessMsg(`Convenio de "${ws.business_name}" actualizado a "${nextStatus || ws.agreement_status}".`);
+      await loadData();
+    } catch (err) {
+      const apiErr = extractApiError(err);
+      setErrorMsg(apiErr.message || 'No se pudo actualizar el convenio del taller.');
+    }
+  };
+
+  const handleSettleVoucher = async (voucher) => {
+    setSettlingVoucherId(voucher.id);
+    setErrorMsg('');
+    setSuccessMsg('');
+    try {
+      await httpClient.patch(`/admin/loyalty/vouchers/${voucher.id}/settle`, {
+        settlement_amount_crc: Number(voucher.settlement_amount_crc || 25000),
+      });
+      setSuccessMsg(`Cupón ${voucher.voucher_code} liquidado y reembolsado al taller.`);
+      await loadData();
+    } catch (err) {
+      const apiErr = extractApiError(err);
+      setErrorMsg(apiErr.message || 'No se pudo liquidar el cupón.');
+    } finally {
+      setSettlingVoucherId(null);
     }
   };
 
@@ -159,6 +220,20 @@ export function AdminOperationsPage() {
     totalItems: totalClaimsItems,
   } = paginateItems(claims, claimsPage, 2);
 
+  const {
+    pageItems: pagedWorkshops,
+    currentPage: safeAgreementsPage,
+    totalPages: totalAgreementsPages,
+    totalItems: totalAgreementsItems,
+  } = paginateItems(agreementsData.workshops || [], agreementsPage, 2);
+
+  const {
+    pageItems: pagedAdminVouchers,
+    currentPage: safeAdminVouchersPage,
+    totalPages: totalAdminVouchersPages,
+    totalItems: totalAdminVouchersItems,
+  } = paginateItems(agreementsData.vouchers || [], vouchersPage, 3);
+
   return (
     <div className="flex h-full flex-col gap-3 overflow-hidden">
       <section className="ios-card-lg shrink-0 p-4 space-y-2.5">
@@ -180,6 +255,11 @@ export function AdminOperationsPage() {
               tabs={[
                 { id: 'orders', label: `Órdenes (${orders.length})`, icon: Truck },
                 { id: 'claims', label: `Reclamos (${claims.length})`, icon: ShieldAlert },
+                {
+                  id: 'agreements',
+                  label: `Convenios y Liquidaciones (${(agreementsData.workshops || []).length})`,
+                  icon: Handshake,
+                },
               ]}
             />
             <button
@@ -445,6 +525,197 @@ export function AdminOperationsPage() {
             onPageChange={setClaimsPage}
           />
         </section>
+      )}
+
+      {activeTab === 'agreements' && (
+        <div className="grid flex-1 min-h-0 gap-4 lg:grid-cols-12 overflow-hidden">
+          {/* Columna Izquierda: Convenios con Talleres */}
+          <div className="ios-card-lg lg:col-span-7 flex h-full min-h-0 flex-col justify-between gap-2.5 overflow-hidden p-4">
+            <div className="flex shrink-0 items-center justify-between">
+              <h2 className="text-sm font-bold text-[#09090B]">
+                Convenios Comerciales y Tarifa Preferencial
+              </h2>
+              <span className="font-mono-tech text-[11px] font-semibold text-[#6D28D9]">
+                Activos: {agreementsData.summary?.active_agreements || 0}
+              </span>
+            </div>
+
+            <div className="flex-1 min-h-0 space-y-2.5 overflow-hidden">
+              {pagedWorkshops.map((ws) => {
+                const form = agreementForms[ws.id] || {
+                  commission_rate: Number(ws.commission_rate || 8),
+                  loyalty_reimbursement_crc: Number(ws.loyalty_reimbursement_crc || 25000),
+                  agreement_code: ws.agreement_code || `APEX-CONV-${String(ws.id).padStart(3, '0')}`,
+                };
+                return (
+                  <article
+                    key={ws.id}
+                    className="rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7]/75 p-3 space-y-2 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="font-bold text-[#09090B]">{ws.business_name}</span>
+                        <span className="ml-2 font-mono-tech text-[10px] text-[#52525B]">
+                          {ws.legal_id} · {ws.province}
+                        </span>
+                      </div>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 font-mono-tech text-[10px] font-bold ${
+                          ws.agreement_status === 'active'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : ws.agreement_status === 'suspended'
+                              ? 'bg-red-100 text-red-800'
+                              : 'bg-amber-100 text-amber-800'
+                        }`}
+                      >
+                        {ws.agreement_status}
+                      </span>
+                    </div>
+
+                    <div className="grid gap-2 sm:grid-cols-3">
+                      <input
+                        type="text"
+                        value={form.agreement_code}
+                        onChange={(e) =>
+                          setAgreementForms((p) => ({
+                            ...p,
+                            [ws.id]: { ...form, agreement_code: e.target.value },
+                          }))
+                        }
+                        placeholder="Código convenio"
+                        className="ios-input py-1 font-mono-tech text-[11px]"
+                      />
+                      <input
+                        type="number"
+                        step="0.5"
+                        value={form.commission_rate}
+                        onChange={(e) =>
+                          setAgreementForms((p) => ({
+                            ...p,
+                            [ws.id]: { ...form, commission_rate: e.target.value },
+                          }))
+                        }
+                        title="Comisión %"
+                        className="ios-input py-1 font-mono-tech text-[11px]"
+                      />
+                      <input
+                        type="number"
+                        step="500"
+                        value={form.loyalty_reimbursement_crc}
+                        onChange={(e) =>
+                          setAgreementForms((p) => ({
+                            ...p,
+                            [ws.id]: { ...form, loyalty_reimbursement_crc: e.target.value },
+                          }))
+                        }
+                        title="Reembolso cupón CRC"
+                        className="ios-input py-1 font-mono-tech text-[11px]"
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleUpdateWorkshopAgreement(ws, 'active')}
+                        className="rounded-full bg-emerald-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                      >
+                        Aprobar / Activar Convenio
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleUpdateWorkshopAgreement(ws, 'suspended')}
+                        className="rounded-full border border-red-200 bg-white px-3 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-50"
+                      >
+                        Suspender
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+
+            <IosPagination
+              currentPage={safeAgreementsPage}
+              totalPages={totalAgreementsPages}
+              totalItems={totalAgreementsItems}
+              itemLabel="talleres"
+              onPageChange={setAgreementsPage}
+            />
+          </div>
+
+          {/* Columna Derecha: Liquidación de Cupones de Mantenimiento Gratis */}
+          <div className="ios-card-lg lg:col-span-5 flex h-full min-h-0 flex-col justify-between gap-2.5 overflow-hidden p-4">
+            <div className="flex shrink-0 items-center justify-between">
+              <h2 className="inline-flex items-center gap-1.5 text-sm font-bold text-[#09090B]">
+                <Ticket className="h-4 w-4 text-[#6D28D9]" />
+                Liquidación de Mantenimientos Gratis
+              </h2>
+              <span className="font-mono-tech text-[11px] font-bold text-emerald-700">
+                {formatCrc(agreementsData.summary?.settled_total_crc || 0)}
+              </span>
+            </div>
+
+            <div className="flex-1 min-h-0 space-y-2 overflow-hidden">
+              {pagedAdminVouchers.length === 0 ? (
+                <div className="flex h-full items-center justify-center rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] p-6 text-center text-xs text-[#52525B]">
+                  No hay cupones pendientes o liquidados todavía.
+                </div>
+              ) : (
+                pagedAdminVouchers.map((v) => (
+                  <div
+                    key={v.id}
+                    className="rounded-xl border border-[#E5E7EB] bg-white p-3 space-y-1.5 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono-tech font-bold text-[#6D28D9]">
+                        {v.voucher_code}
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          v.voucher_status === 'settled'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : v.voucher_status === 'validated'
+                              ? 'bg-amber-100 text-amber-800'
+                              : 'bg-[#F3E8FF] text-[#6D28D9]'
+                        }`}
+                      >
+                        {v.voucher_status}
+                      </span>
+                    </div>
+
+                    <p className="truncate text-[11px] text-[#52525B]">
+                      {v.workshop?.business_name || 'Taller CR'} · Cliente: {v.user?.full_name || 'Piloto'}
+                    </p>
+
+                    <div className="flex items-center justify-between pt-1">
+                      <span className="font-mono-tech font-bold text-[#09090B]">
+                        {formatCrc(v.settlement_amount_crc || 25000)}
+                      </span>
+                      {v.voucher_status === 'validated' && (
+                        <button
+                          type="button"
+                          disabled={settlingVoucherId === v.id}
+                          onClick={() => handleSettleVoucher(v)}
+                          className="ios-btn-primary px-3 py-1 text-[11px]"
+                        >
+                          {settlingVoucherId === v.id ? 'Liquidando...' : 'Liquidar Reembolso'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <IosPagination
+              currentPage={safeAdminVouchersPage}
+              totalPages={totalAdminVouchersPages}
+              totalItems={totalAdminVouchersItems}
+              itemLabel="cupones"
+              onPageChange={setVouchersPage}
+            />
+          </div>
+        </div>
       )}
     </div>
   );
