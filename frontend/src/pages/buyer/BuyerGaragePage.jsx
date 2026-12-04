@@ -17,7 +17,7 @@ import {
   Gauge,
   RotateCcw,
 } from 'lucide-react';
-import { httpClient, extractApiError } from '../../api/httpClient';
+import { garageAndHoursController } from '../../controllers/garageAndHoursController.js';
 import {
   IosModal,
   IosPagination,
@@ -99,46 +99,13 @@ export function BuyerGaragePage() {
     setLoading(true);
     setErrorMsg('');
     try {
-      const [garageRes, vehiclesRes, partsRes] = await Promise.all([
-        httpClient.get('/catalog/garage'),
-        httpClient.get('/catalog/vehicles', { params: { limit: 100 } }),
-        httpClient.get('/catalog/parts', { params: { limit: 100 } }),
-      ]);
-
-      const garageList = Array.isArray(garageRes.data?.data) ? garageRes.data.data : [];
-      const vehicleList = Array.isArray(vehiclesRes.data?.data?.items)
-        ? vehiclesRes.data.data.items
-        : [];
-      const partsList = Array.isArray(partsRes.data?.data?.items)
-        ? partsRes.data.data.items
-        : [];
-
-      setGarage(garageList);
-      setVehicles(vehicleList);
-      setCatalogParts(partsList);
-
-      const uniqueMotoIds = [...new Set(garageList.map((g) => g.motorcycle_id).filter(Boolean))];
-      if (uniqueMotoIds.length > 0) {
-        const telemetryEntries = await Promise.all(
-          uniqueMotoIds.map(async (motoId) => {
-            try {
-              const res = await httpClient.get(`/motor-hours/motorcycle/${motoId}`);
-              return [motoId, res.data?.data || null];
-            } catch {
-              return [motoId, null];
-            }
-          }),
-        );
-        const mapped = {};
-        telemetryEntries.forEach(([motoId, payload]) => {
-          if (payload) mapped[motoId] = payload;
-        });
-        setTelemetryByMoto(mapped);
-      } else {
-        setTelemetryByMoto({});
-      }
+      const workspace = await garageAndHoursController.loadGarageWorkspace();
+      setGarage(workspace.garage);
+      setVehicles(workspace.vehicles);
+      setCatalogParts(workspace.catalogParts);
+      setTelemetryByMoto(workspace.telemetryByMoto || {});
     } catch (err) {
-      const apiErr = extractApiError(err);
+      const apiErr = garageAndHoursController.extractError(err);
       setErrorMsg(apiErr.message || 'No fue posible cargar tu garaje y el catálogo maestro.');
     } finally {
       setLoading(false);
@@ -164,17 +131,14 @@ export function BuyerGaragePage() {
       setModelsNotice('');
 
       try {
-        const { data } = await httpClient.get('/integrations/vehicles/models', {
-          params: {
-            make: effectiveBrand,
-            year: Number(selectedYear),
-          },
-        });
+        const payload = await garageAndHoursController.fetchNhtsaModelsByMakeAndYear(
+          effectiveBrand,
+          Number(selectedYear)
+        );
 
         if (!active) return;
 
-        const payload = data?.data || {};
-        const remoteModels = Array.isArray(payload.models) ? payload.models : [];
+        const remoteModels = Array.isArray(payload?.models) ? payload.models : [];
 
         // Integra también modelos ya registrados localmente para esa marca y año
         const mergedMap = new Map();
@@ -283,10 +247,7 @@ export function BuyerGaragePage() {
     setModalErrorMsg('');
 
     try {
-      const { data } = await httpClient.get(
-        `/integrations/vehicles/vin/${encodeURIComponent(cleanVin)}`
-      );
-      const info = data?.data || {};
+      const info = await garageAndHoursController.decodeNhtsaVinCode(cleanVin);
       setVinOptional(cleanVin);
 
       if (!info.found || (!info.make && !info.model)) {
@@ -331,7 +292,7 @@ export function BuyerGaragePage() {
           .join(' · ')}`,
       });
     } catch (err) {
-      const apiErr = extractApiError(err);
+      const apiErr = garageAndHoursController.extractError(err);
       setVinFeedback({
         type: 'error',
         text:
@@ -384,9 +345,9 @@ export function BuyerGaragePage() {
             vin_optional: vinOptional.trim() || undefined,
           };
 
-      const { data } = await httpClient.post('/catalog/garage', payload);
-      if (data?.data) {
-        setGarage((prev) => [data.data, ...prev]);
+      const createdEntry = await garageAndHoursController.addMotorcycleToGarage(payload);
+      if (createdEntry) {
+        setGarage((prev) => [createdEntry, ...prev]);
         setNickname('');
         setVinOptional('');
         setVinSearchInput('');
@@ -398,7 +359,7 @@ export function BuyerGaragePage() {
         loadData();
       }
     } catch (err) {
-      const apiErr = extractApiError(err);
+      const apiErr = garageAndHoursController.extractError(err);
       setModalErrorMsg(apiErr.message || 'No se pudo agregar la motocicleta al garaje.');
     } finally {
       setAdding(false);
@@ -409,10 +370,10 @@ export function BuyerGaragePage() {
     setRemovingId(garageId);
     setErrorMsg('');
     try {
-      await httpClient.delete(`/catalog/garage/${garageId}`);
+      await garageAndHoursController.removeMotorcycleFromGarage(garageId);
       setGarage((prev) => prev.filter((item) => item.id !== garageId));
     } catch (err) {
-      const apiErr = extractApiError(err);
+      const apiErr = garageAndHoursController.extractError(err);
       setErrorMsg(apiErr.message || 'No se pudo eliminar la motocicleta.');
     } finally {
       setRemovingId(null);
@@ -441,7 +402,7 @@ export function BuyerGaragePage() {
     }));
 
     try {
-      const { data } = await httpClient.post('/ai/agents/2/execute', {
+      const agentData = await garageAndHoursController.validateGaragePartCompatibility({
         motorcycle_id: entry.motorcycle_id,
         oem_part_id: targetPartId ? Number(targetPartId) : undefined,
         oem_code: targetOemCode || undefined,
@@ -452,11 +413,11 @@ export function BuyerGaragePage() {
         [entry.id]: {
           ...prev[entry.id],
           loading: false,
-          result: data?.data || null,
+          result: agentData || null,
         },
       }));
     } catch (err) {
-      const apiErr = extractApiError(err);
+      const apiErr = garageAndHoursController.extractError(err);
       setAgentStates((prev) => ({
         ...prev,
         [entry.id]: {
@@ -655,17 +616,15 @@ export function BuyerGaragePage() {
                                             setResettingServiceKey(resetKey);
                                             setServiceNotice({ motoId: entry.motorcycle_id, text: '' });
                                             try {
-                                              await httpClient.post('/motor-hours/services', {
-                                                motorcycle_id: entry.motorcycle_id,
-                                                plan_id: plan.id,
-                                              });
-                                              const refreshed = await httpClient.get(
-                                                `/motor-hours/motorcycle/${entry.motorcycle_id}`,
-                                              );
-                                              if (refreshed.data?.data) {
+                                              const refreshed =
+                                                await garageAndHoursController.recordMaintenanceServiceAndRefresh({
+                                                  motorcycle_id: entry.motorcycle_id,
+                                                  plan_id: plan.id,
+                                                });
+                                              if (refreshed) {
                                                 setTelemetryByMoto((prev) => ({
                                                   ...prev,
-                                                  [entry.motorcycle_id]: refreshed.data.data,
+                                                  [entry.motorcycle_id]: refreshed,
                                                 }));
                                               }
                                               setServiceNotice({
@@ -673,7 +632,8 @@ export function BuyerGaragePage() {
                                                 text: `Servicio "${plan.task_title}" reiniciado en ${currentHours.toFixed(1)} h.`,
                                               });
                                             } catch (err) {
-                                              const apiErr = extractApiError(err);
+                                              const apiErr =
+                                                garageAndHoursController.extractError(err);
                                               setServiceNotice({
                                                 motoId: entry.motorcycle_id,
                                                 text: apiErr?.message || 'No fue posible registrar el servicio.',
@@ -1162,13 +1122,13 @@ export function BuyerGaragePage() {
         onTelemetryUpdated={async () => {
           if (!activeHoursEntry?.motorcycle_id) return;
           try {
-            const refreshed = await httpClient.get(
-              `/motor-hours/motorcycle/${activeHoursEntry.motorcycle_id}`,
+            const refreshed = await garageAndHoursController.getMotorcycleTelemetry(
+              activeHoursEntry.motorcycle_id
             );
-            if (refreshed.data?.data) {
+            if (refreshed) {
               setTelemetryByMoto((prev) => ({
                 ...prev,
-                [activeHoursEntry.motorcycle_id]: refreshed.data.data,
+                [activeHoursEntry.motorcycle_id]: refreshed,
               }));
             }
           } catch {

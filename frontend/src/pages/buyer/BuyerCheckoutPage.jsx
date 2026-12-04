@@ -18,7 +18,7 @@ import {
   Sparkles,
   Pencil,
 } from 'lucide-react';
-import { httpClient, extractApiError } from '../../api/httpClient';
+import { checkoutAndLoyaltyController } from '../../controllers/checkoutAndLoyaltyController.js';
 import { useAuth } from '../../context/AuthContext';
 import { IosModal } from '../../components/ui/IosUiControls';
 import {
@@ -150,8 +150,8 @@ export function BuyerCheckoutPage() {
 
   const loadPaymentEligibility = async () => {
     try {
-      const { data } = await httpClient.get('/payments/methods');
-      setMethodsInfo(data?.data || null);
+      const methodsData = await checkoutAndLoyaltyController.refreshPaymentMethods();
+      setMethodsInfo(methodsData || null);
     } catch {
       // Mantiene fallback local
     }
@@ -160,31 +160,24 @@ export function BuyerCheckoutPage() {
   useEffect(() => {
     let active = true;
     async function loadInitialCheckoutData() {
-      const [partsRes, methodsRes] = await Promise.allSettled([
-        httpClient.get('/catalog/parts', { params: { limit: 40 } }),
-        httpClient.get('/payments/methods'),
-      ]);
+      const bootstrap = await checkoutAndLoyaltyController.loadCheckoutBootstrap();
       if (!active) return;
 
-      if (partsRes.status === 'fulfilled') {
-        const items = Array.isArray(partsRes.value.data?.data?.items)
-          ? partsRes.value.data.data.items
-          : [];
-        const withOffers = items.filter(
-          (p) => Array.isArray(p.workshopOffers) && p.workshopOffers.length > 0
-        );
-        setPartsWithOffers(withOffers);
+      const items = Array.isArray(bootstrap?.parts) ? bootstrap.parts : [];
+      const withOffers = items.filter(
+        (p) => Array.isArray(p.workshopOffers) && p.workshopOffers.length > 0
+      );
+      setPartsWithOffers(withOffers);
 
-        if ((!selectedPart || !selectedOffer) && withOffers.length > 0) {
-          const fallbackPart =
-            withOffers.find((p) => Number(p.id) === Number(selectedPart?.id)) || withOffers[0];
-          setSelectedPart(fallbackPart);
-          setSelectedOffer(fallbackPart.workshopOffers[0]);
-        }
+      if ((!selectedPart || !selectedOffer) && withOffers.length > 0) {
+        const fallbackPart =
+          withOffers.find((p) => Number(p.id) === Number(selectedPart?.id)) || withOffers[0];
+        setSelectedPart(fallbackPart);
+        setSelectedOffer(fallbackPart.workshopOffers[0]);
       }
 
-      if (methodsRes.status === 'fulfilled') {
-        setMethodsInfo(methodsRes.value.data?.data || null);
+      if (bootstrap?.methodsInfo) {
+        setMethodsInfo(bootstrap.methodsInfo);
       }
     }
     loadInitialCheckoutData();
@@ -201,7 +194,7 @@ export function BuyerCheckoutPage() {
       setCalculating(true);
       try {
         const qty = Math.max(1, Number(quantity) || 1);
-        const { data } = await httpClient.post('/integrations/pricing/calculate', {
+        const pricingData = await checkoutAndLoyaltyController.calculatePricingSummary({
           part_price_usd: Number(selectedOffer.price_usd) * qty,
           local_workshop_price_crc: selectedOffer.price_crc
             ? Number(selectedOffer.price_crc) * qty
@@ -209,7 +202,7 @@ export function BuyerCheckoutPage() {
           weight_kg: (Number(weightKg) || 1.5) * qty,
           delivery_zone: deliveryZone,
         });
-        if (active) setPricing(data?.data || null);
+        if (active) setPricing(pricingData || null);
       } catch {
         // Mantiene último pricing calculado
       } finally {
@@ -262,9 +255,9 @@ export function BuyerCheckoutPage() {
   const cardCvvOk = cardBrand === 'Amex' ? /^\d{4}$/.test(cardCvv) : /^\d{3,4}$/.test(cardCvv);
 
   const finalizeReceipt = async (orderId, paymentSummary) => {
-    const receiptRes = await httpClient.get(`/orders/${orderId}/receipt`);
+    const receiptData = await checkoutAndLoyaltyController.getOrderOfficialReceipt(orderId);
     setOfficialReceipt({
-      ...receiptRes.data?.data,
+      ...(receiptData || {}),
       delivery_address_note: deliveryAddress,
       payment_summary: paymentSummary,
     });
@@ -327,8 +320,10 @@ export function BuyerCheckoutPage() {
 
     try {
       if (paymentMethod === 'paypal') {
-        const { data } = await httpClient.post('/payments/paypal/create-order', baseCheckout);
-        setPaypalPending(data?.data || null);
+        const paypalOrder = await checkoutAndLoyaltyController.createPaypalCheckoutOrder(
+          baseCheckout
+        );
+        setPaypalPending(paypalOrder || null);
         setPaypalModalOpen(true);
         setSubmittingOrder(false);
         return;
@@ -349,16 +344,15 @@ export function BuyerCheckoutPage() {
           : {}),
       };
 
-      const { data } = await httpClient.post('/payments/process', processPayload);
-      const result = data?.data || {};
-      const orderId = result.order?.id;
+      const result = await checkoutAndLoyaltyController.processPaymentOrder(processPayload);
+      const orderId = result?.order?.id;
       if (!orderId) {
         throw new Error('No se recibió confirmación de orden tras procesar el pago.');
       }
 
       await finalizeReceipt(orderId, result.transaction);
     } catch (err) {
-      const apiErr = extractApiError(err);
+      const apiErr = checkoutAndLoyaltyController.extractError(err);
       setErrorMsg(apiErr.message || 'No se pudo procesar el pago en la pasarela.');
     } finally {
       setSubmittingOrder(false);
@@ -370,17 +364,16 @@ export function BuyerCheckoutPage() {
     setCapturingPaypal(true);
     setErrorMsg('');
     try {
-      const { data } = await httpClient.post('/payments/paypal/capture-order', {
-        paypal_order_id: paypalPending.paypal_order_id,
-      });
-      const result = data?.data || {};
-      if (!result.order?.id) {
+      const result = await checkoutAndLoyaltyController.capturePaypalCheckoutOrder(
+        paypalPending.paypal_order_id
+      );
+      if (!result?.order?.id) {
         throw new Error('La captura de PayPal no retornó una orden confirmada.');
       }
       setPaypalModalOpen(false);
       await finalizeReceipt(result.order.id, result.transaction);
     } catch (err) {
-      const apiErr = extractApiError(err);
+      const apiErr = checkoutAndLoyaltyController.extractError(err);
       setErrorMsg(apiErr.message || 'Error al capturar orden PayPal.');
       setPaypalModalOpen(false);
     } finally {

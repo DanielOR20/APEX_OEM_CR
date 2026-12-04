@@ -21,7 +21,7 @@ import {
   Store,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { httpClient, extractApiError } from '../../api/httpClient';
+import { checkoutAndLoyaltyController } from '../../controllers/checkoutAndLoyaltyController.js';
 import {
   IosModal,
   IosPagination,
@@ -62,33 +62,18 @@ export function BuyerDashboardPage() {
 
   const loadSummary = async () => {
     setLoading(true);
-    const [garageRes, ordersRes, wishRes, loyaltyRes] = await Promise.allSettled([
-      httpClient.get('/catalog/garage'),
-      httpClient.get('/orders/my-orders'),
-      httpClient.get('/wishlist'),
-      httpClient.get('/loyalty/my-status'),
-    ]);
-
-    if (garageRes.status === 'fulfilled') {
-      const items = garageRes.value.data?.data;
-      setGarage(Array.isArray(items) ? items : []);
-    }
-    if (ordersRes.status === 'fulfilled') {
-      const items = ordersRes.value.data?.data;
-      setOrders(Array.isArray(items) ? items : []);
-    }
-    if (wishRes.status === 'fulfilled') {
-      const items = wishRes.value.data?.data;
-      setWishlist(Array.isArray(items) ? items : []);
-    }
-    if (loyaltyRes.status === 'fulfilled') {
-      const payload = loyaltyRes.value.data?.data || null;
+    try {
+      const overview = await checkoutAndLoyaltyController.loadBuyerDashboardOverview();
+      setGarage(Array.isArray(overview.garage) ? overview.garage : []);
+      setOrders(Array.isArray(overview.orders) ? overview.orders : []);
+      setWishlist(Array.isArray(overview.wishlist) ? overview.wishlist : []);
+      const payload = overview.loyaltyStatus || null;
       setLoyaltyStatus(payload);
       const firstWsId = payload?.partner_workshops?.[0]?.id;
       if (firstWsId) setSelectedVoucherWorkshopId(String(firstWsId));
+    } finally {
+      setLoading(false);
     }
-
-    setLoading(false);
   };
 
   const handleRedeemFreeVoucher = async (e) => {
@@ -97,13 +82,13 @@ export function BuyerDashboardPage() {
     setRedeemingVoucher(true);
     setVoucherError('');
     try {
-      const { data } = await httpClient.post('/loyalty/redeem-voucher', {
-        workshop_id: Number(selectedVoucherWorkshopId),
-      });
-      setVoucherResult(data?.data || null);
+      const voucherData = await checkoutAndLoyaltyController.redeemFreeMaintenanceVoucher(
+        Number(selectedVoucherWorkshopId)
+      );
+      setVoucherResult(voucherData || null);
       await loadSummary();
     } catch (err) {
-      const apiErr = extractApiError(err);
+      const apiErr = checkoutAndLoyaltyController.extractError(err);
       setVoucherError(apiErr.message || 'No se pudo generar el cupón de mantenimiento gratis.');
     } finally {
       setRedeemingVoucher(false);
@@ -121,12 +106,12 @@ export function BuyerDashboardPage() {
     setAiError('');
 
     try {
-      const { data } = await httpClient.post('/ai/agents/8/execute', {
-        question: aiQuestion.trim(),
-      });
-      setAiAnswer(data?.data || null);
+      const answerData = await checkoutAndLoyaltyController.askNormativeComplianceAssistant(
+        aiQuestion.trim()
+      );
+      setAiAnswer(answerData || null);
     } catch (err) {
-      const apiErr = extractApiError(err);
+      const apiErr = checkoutAndLoyaltyController.extractError(err);
       setAiError(apiErr.message || 'No se pudo consultar al asistente normativo.');
     } finally {
       setAiLoading(false);

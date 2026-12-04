@@ -27,7 +27,7 @@ import {
   DEFAULT_STAR_GLB_CANDIDATES,
   OemAssemblyViewer3D,
 } from '../../components/OemAssemblyViewer3D';
-import { httpClient, extractApiError } from '../../api/httpClient';
+import { catalogController } from '../../controllers/catalogController.js';
 import {
   IosModal,
   IosPagination,
@@ -91,23 +91,23 @@ export function OemPartDetailComparatorPage() {
       if (offersList.length > 0) {
         const results = await Promise.all(
           offersList.map(async (offer) => {
-            const { data } = await httpClient.post('/integrations/pricing/calculate', {
+            const breakdown = await catalogController.calculatePricingEstimate({
               part_price_usd: Number(offer.price_usd),
               local_workshop_price_crc: offer.price_crc ? Number(offer.price_crc) : undefined,
               weight_kg: Number(nextWeight) || 1.5,
               delivery_zone: nextZone,
             });
-            return [offer.id, data?.data];
+            return [offer.id, breakdown];
           })
         );
         setPricingMap(Object.fromEntries(results));
       } else if (partData?.reference_usd) {
-        const { data } = await httpClient.post('/integrations/pricing/calculate', {
+        const breakdown = await catalogController.calculatePricingEstimate({
           part_price_usd: Number(partData.reference_usd),
           weight_kg: Number(nextWeight) || 1.5,
           delivery_zone: nextZone,
         });
-        setPricingMap({ reference: data?.data });
+        setPricingMap({ reference: breakdown });
       }
     } catch {
       // Mantiene cálculo base incluido en GET /catalog/parts/:id si falla recálculo
@@ -127,40 +127,24 @@ export function OemPartDetailComparatorPage() {
       setSelected3DNode(null);
 
       try {
-        const [detailRes, garageRes, partsRes, wishRes] = await Promise.allSettled([
-          httpClient.get(`/catalog/parts/${id}`),
-          httpClient.get('/catalog/garage'),
-          httpClient.get('/catalog/parts', { params: { limit: 40 } }),
-          httpClient.get('/wishlist'),
-        ]);
+        const workspace = await catalogController.loadPartDetailWorkspace(id, {
+          relatedLimit: 40,
+        });
 
         if (!active) return;
 
-        if (detailRes.status !== 'fulfilled') {
-          throw detailRes.reason;
-        }
-
-        const payload = detailRes.value.data?.data;
+        const payload = workspace.detail;
         setDetail(payload);
-
-        if (garageRes.status === 'fulfilled') {
-          setGarage(Array.isArray(garageRes.value.data?.data) ? garageRes.value.data.data : []);
-        }
-        if (partsRes.status === 'fulfilled') {
-          setAllParts(
-            Array.isArray(partsRes.value.data?.data?.items) ? partsRes.value.data.data.items : []
-          );
-        }
-        if (wishRes.status === 'fulfilled') {
-          const wishItems = Array.isArray(wishRes.value.data?.data) ? wishRes.value.data.data : [];
-          setSavedToWishlist(wishItems.some((w) => Number(w.oem_part_id) === Number(id)));
-        }
+        setGarage(Array.isArray(workspace.garage) ? workspace.garage : []);
+        setAllParts(Array.isArray(workspace.relatedParts) ? workspace.relatedParts : []);
+        const wishItems = Array.isArray(workspace.wishlist) ? workspace.wishlist : [];
+        setSavedToWishlist(wishItems.some((w) => Number(w.oem_part_id) === Number(id)));
 
         const offers = payload?.offers_summary?.all_offers_sorted || [];
         await recalculateOffersPricing(payload?.part, offers, weightKg, deliveryZone);
       } catch (err) {
         if (!active) return;
-        const apiErr = extractApiError(err);
+        const apiErr = catalogController.extractError(err);
         setErrorMsg(apiErr.message || 'No fue posible cargar la ficha técnica de la pieza OEM.');
       } finally {
         if (active) setLoading(false);
@@ -190,12 +174,12 @@ export function OemPartDetailComparatorPage() {
     setAgent4Loading(true);
     setAgent4Error('');
     try {
-      const { data } = await httpClient.post('/ai/agents/4/execute', {
+      const advisorData = await catalogController.consultPartPriceAndSpecAdvisor({
         part_id: detail.part.id,
       });
-      setAgent4Result(data?.data || null);
+      setAgent4Result(advisorData || null);
     } catch (err) {
-      const apiErr = extractApiError(err);
+      const apiErr = catalogController.extractError(err);
       setAgent4Error(apiErr.message || 'No se pudo analizar la mejor opción disponible.');
     } finally {
       setAgent4Loading(false);
@@ -205,13 +189,12 @@ export function OemPartDetailComparatorPage() {
   const handleSaveWishlist = async () => {
     if (!detail?.part?.id) return;
     try {
-      await httpClient.post('/wishlist', {
-        oem_part_id: detail.part.id,
-        notify_local_stock: true,
+      await catalogController.savePartToWishlist(detail.part.id, {
+        notifyLocalStock: true,
       });
       setSavedToWishlist(true);
     } catch (err) {
-      const apiErr = extractApiError(err);
+      const apiErr = catalogController.extractError(err);
       setErrorMsg(apiErr.message || 'Error al guardar en Lista de Deseos.');
     }
   };
@@ -605,7 +588,7 @@ export function OemPartDetailComparatorPage() {
                     setWaLoading(true);
                     setWaError('');
                     try {
-                      const res = await httpClient.post('/integrations/whatsapp/webhook', {
+                      const waData = await catalogController.sendWhatsAppPartInquiry({
                         phone: '50688880000',
                         sender_name: 'Comprador APEX',
                         oem_code: part.oem_code,
@@ -613,9 +596,11 @@ export function OemPartDetailComparatorPage() {
                         message: defaultMsg,
                         channel: 'web_simulator',
                       });
-                      setWaResponse(res?.data?.data || null);
+                      setWaResponse(waData || null);
                     } catch (err) {
-                      setWaError(extractApiError(err).message || 'No se pudo consultar el bot.');
+                      setWaError(
+                        catalogController.extractError(err).message || 'No se pudo consultar el bot.'
+                      );
                     } finally {
                       setWaLoading(false);
                     }
@@ -813,7 +798,7 @@ export function OemPartDetailComparatorPage() {
               setWaLoading(true);
               setWaError('');
               try {
-                const res = await httpClient.post('/integrations/whatsapp/webhook', {
+                const waData = await catalogController.sendWhatsAppPartInquiry({
                   phone: '50688880000',
                   sender_name: 'Comprador APEX',
                   oem_code: part.oem_code,
@@ -821,9 +806,11 @@ export function OemPartDetailComparatorPage() {
                   message: waPrompt.trim(),
                   channel: 'web_simulator',
                 });
-                setWaResponse(res?.data?.data || null);
+                setWaResponse(waData || null);
               } catch (err) {
-                setWaError(extractApiError(err).message || 'No se pudo consultar el bot.');
+                setWaError(
+                  catalogController.extractError(err).message || 'No se pudo consultar el bot.'
+                );
               } finally {
                 setWaLoading(false);
               }
@@ -1052,7 +1039,7 @@ function ModalitySideBySideCards({ offer, pricing, part, onSelectModality }) {
               setWaLoading(true);
               setWaError('');
               try {
-                const res = await httpClient.post('/integrations/whatsapp/webhook', {
+                const waData = await catalogController.sendWhatsAppPartInquiry({
                   phone: '50688880000',
                   sender_name: 'Comprador APEX',
                   oem_code: part.oem_code,
@@ -1060,9 +1047,11 @@ function ModalitySideBySideCards({ offer, pricing, part, onSelectModality }) {
                   message: waPrompt.trim(),
                   channel: 'web_simulator',
                 });
-                setWaResponse(res?.data?.data || null);
+                setWaResponse(waData || null);
               } catch (err) {
-                setWaError(extractApiError(err).message || 'No se pudo consultar el bot.');
+                setWaError(
+                  catalogController.extractError(err).message || 'No se pudo consultar el bot.'
+                );
               } finally {
                 setWaLoading(false);
               }

@@ -16,7 +16,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { IosModal, IosSegmentedTabs } from './ui/IosUiControls';
-import { extractApiError, httpClient } from '../api/httpClient';
+import { garageAndHoursController } from '../controllers/garageAndHoursController.js';
 
 function detectBleEnvironment() {
   if (typeof navigator === 'undefined') {
@@ -100,8 +100,15 @@ export function MotorHoursSyncModal({
     setErrorMsg('');
     setSuccessMsg('');
     try {
-      const { data } = await httpClient.post('/motor-hours/sync', payload);
-      const resData = data?.data || {};
+      const resData = await garageAndHoursController.syncMotorHoursReading(payload);
+      if (resData?.queuedOffline) {
+        setPendingAnomaly(null);
+        setSuccessMsg(
+          resData.message ||
+            'Lectura guardada en cola sin conexión para sincronizar automáticamente.'
+        );
+        return;
+      }
       setPendingAnomaly(null);
       setSuccessMsg(
         `Horómetro actualizado a ${Number(resData?.state?.total_engine_hours ?? 0).toFixed(1)} h.`
@@ -118,7 +125,7 @@ export function MotorHoursSyncModal({
           ...anomalyData,
         });
       } else {
-        const apiErr = extractApiError(err);
+        const apiErr = garageAndHoursController.extractError(err);
         setErrorMsg(apiErr.message || 'No se pudo sincronizar la lectura del horómetro.');
       }
     } finally {
@@ -210,7 +217,7 @@ export function MotorHoursSyncModal({
     setErrorMsg('');
     setSuccessMsg('');
     try {
-      const { data } = await httpClient.post('/motor-hours/maintenance-plans', {
+      const resData = await garageAndHoursController.saveCustomMaintenancePlan({
         motorcycle_id: garageEntry.motorcycle_id,
         plan_id: customPlanId ? Number(customPlanId) : undefined,
         task_title: customTaskTitle.trim(),
@@ -218,11 +225,13 @@ export function MotorHoursSyncModal({
         interval_hours: Number(customIntervalHours),
       });
       setSuccessMsg('Intervalo de mantenimiento personalizado guardado para esta motocicleta.');
-      if (typeof onTelemetryUpdated === 'function' && data?.data?.state) {
-        onTelemetryUpdated(data.data.state);
+      if (typeof onTelemetryUpdated === 'function' && resData?.state) {
+        onTelemetryUpdated(resData.state);
       }
     } catch (err) {
-      setErrorMsg(extractApiError(err).message || 'No se pudo actualizar el intervalo.');
+      setErrorMsg(
+        garageAndHoursController.extractError(err).message || 'No se pudo actualizar el intervalo.'
+      );
     } finally {
       setSubmitting(false);
     }

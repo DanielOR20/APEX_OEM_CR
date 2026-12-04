@@ -17,7 +17,7 @@ import {
   Award,
   MapPin,
 } from 'lucide-react';
-import { httpClient, extractApiError } from '../api/httpClient';
+import { catalogController } from '../controllers/catalogController.js';
 import { useAuth, getDashboardPathForRole } from '../context/AuthContext';
 import {
   IosPagination,
@@ -76,8 +76,7 @@ export function LandingPage() {
       if (query.trim()) {
         params.q = query.trim();
       }
-      const { data } = await httpClient.get('/catalog/parts', { params });
-      const payload = data?.data || {};
+      const payload = await catalogController.searchCatalogParts(params);
       setParts(Array.isArray(payload.items) ? payload.items : []);
       setTotalParts(Number(payload.total ?? payload.items?.length ?? 0));
       setExchangeRate((prev) => payload.exchange_rate || prev);
@@ -89,7 +88,7 @@ export function LandingPage() {
       }
       setCurrentPage(1);
     } catch (err) {
-      const apiErr = extractApiError(err);
+      const apiErr = catalogController.extractError(err);
       setErrorMsg(apiErr.message || 'No fue posible consultar el catálogo OEM en este momento.');
     } finally {
       setLoading(false);
@@ -98,11 +97,11 @@ export function LandingPage() {
 
   useEffect(() => {
     fetchParts('');
-    httpClient
-      .get('/loyalty/agreements')
-      .then((res) => {
-        if (Array.isArray(res.data?.data)) {
-          setPartnerAgreements(res.data.data);
+    catalogController
+      .loadPublicAgreements()
+      .then((agreements) => {
+        if (Array.isArray(agreements)) {
+          setPartnerAgreements(agreements);
         }
       })
       .catch(() => {});
@@ -112,10 +111,10 @@ export function LandingPage() {
     let active = true;
     async function loadBccrCurrent() {
       try {
-        const res = await httpClient.get('/integrations/bccr/current');
-        if (active && res.data?.data) {
-          setExchangeRate(res.data.data);
-          const sell = Number(res.data.data.sell_rate);
+        const bccrData = await catalogController.loadCurrentBccrRate();
+        if (active && bccrData) {
+          setExchangeRate(bccrData);
+          const sell = Number(bccrData.sell_rate);
           if (Number.isFinite(sell) && sell > 0) {
             setCrcInput(String(Math.round(100 * sell)));
           }

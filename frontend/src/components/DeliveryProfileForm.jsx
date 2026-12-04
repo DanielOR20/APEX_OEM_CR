@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { AlertCircle, CheckCircle2, Loader2, MapPin, Save } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { extractApiError } from '../api/httpClient';
+import { hasCompleteCostaRicaDeliveryProfile } from '../models/userModel';
 
 export const COSTA_RICA_PROVINCES = [
   'San José',
@@ -14,16 +15,7 @@ export const COSTA_RICA_PROVINCES = [
 ];
 
 export function isDeliveryProfileComplete(user) {
-  if (!user) return false;
-  return Boolean(
-    String(user.full_name || '').trim().length >= 3 &&
-      String(user.national_id || '').trim().length >= 9 &&
-      String(user.phone || '').trim().length >= 8 &&
-      String(user.province || '').trim() &&
-      String(user.canton || '').trim().length >= 2 &&
-      String(user.district || '').trim().length >= 2 &&
-      String(user.exact_address || '').trim().length >= 8
-  );
+  return hasCompleteCostaRicaDeliveryProfile(user);
 }
 
 export function DeliveryProfileForm({

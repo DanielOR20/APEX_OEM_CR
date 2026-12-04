@@ -10,8 +10,7 @@ import {
   ShieldCheck,
   Clock,
 } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
-import { extractApiError } from '../api/httpClient';
+import { useAuthController } from '../controllers/authController.js';
 import { IosSegmentedTabs } from '../components/ui/IosUiControls';
 
 const PHONE_REGEX = /^\+506[\s-]?\d{4}[\s-]?\d{4}$/;
@@ -38,7 +37,10 @@ const BRAND_OPTIONS = [
 ];
 
 export function RegisterWorkshopPage() {
-  const { registerWorkshop } = useAuth();
+  const {
+    executeRegisterWorkshop,
+    extractControllerError: extractApiError,
+  } = useAuthController();
 
   // Representative user fields
   const [fullName, setFullName] = useState('');
@@ -144,7 +146,7 @@ export function RegisterWorkshopPage() {
 
     setSubmitting(true);
     try {
-      const data = await registerWorkshop({
+      const data = await executeRegisterWorkshop({
         full_name: fullName.trim(),
         email: email.trim(),
         phone: phone.trim(),

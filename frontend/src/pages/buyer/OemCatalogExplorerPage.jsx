@@ -15,7 +15,7 @@ import {
   ShoppingBag,
   Smartphone,
 } from 'lucide-react';
-import { httpClient, extractApiError } from '../../api/httpClient';
+import { catalogController } from '../../controllers/catalogController.js';
 import {
   IosPagination,
   IosSegmentedTabs,
@@ -109,26 +109,24 @@ export function OemCatalogExplorerPage() {
 
   const fetchGarageVehiclesAndWishlist = async () => {
     const [garageRes, vehiclesRes, wishRes, hardwareRes] = await Promise.allSettled([
-      httpClient.get('/catalog/garage'),
-      httpClient.get('/catalog/vehicles', { params: { limit: 100 } }),
-      httpClient.get('/wishlist'),
-      httpClient.get('/hardware/compatible'),
+      catalogController.listGarageVehicles(),
+      catalogController.listCatalogVehicles({ limit: 100 }),
+      catalogController.listWishlistEntries(),
+      catalogController.listCompatibleHardware(),
     ]);
     if (garageRes.status === 'fulfilled') {
-      setGarage(Array.isArray(garageRes.value.data?.data) ? garageRes.value.data.data : []);
+      setGarage(Array.isArray(garageRes.value) ? garageRes.value : []);
     }
     if (vehiclesRes.status === 'fulfilled') {
-      const list = Array.isArray(vehiclesRes.value.data?.data?.items)
-        ? vehiclesRes.value.data.data.items
-        : [];
+      const list = Array.isArray(vehiclesRes.value?.items) ? vehiclesRes.value.items : [];
       setCatalogVehicles(list);
     }
     if (wishRes.status === 'fulfilled') {
-      const items = Array.isArray(wishRes.value.data?.data) ? wishRes.value.data.data : [];
+      const items = Array.isArray(wishRes.value) ? wishRes.value : [];
       setWishlistPartIds(new Set(items.map((w) => Number(w.oem_part_id))));
     }
     if (hardwareRes.status === 'fulfilled') {
-      const hwList = Array.isArray(hardwareRes.value.data?.data) ? hardwareRes.value.data.data : [];
+      const hwList = Array.isArray(hardwareRes.value) ? hardwareRes.value : [];
       setHardwareItems(hwList);
     }
   };
@@ -147,11 +145,11 @@ export function OemCatalogExplorerPage() {
       if (tab === 'kits') {
         const params = {};
         if (motoId) params.motorcycle_id = motoId;
-        const { data } = await httpClient.get('/catalog/kits', { params });
-        setKits(Array.isArray(data?.data) ? data.data : []);
+        const kitsList = await catalogController.listMaintenanceKits(params);
+        setKits(Array.isArray(kitsList) ? kitsList : []);
       } else if (tab === 'hardware') {
-        const { data } = await httpClient.get('/hardware/compatible');
-        setHardwareItems(Array.isArray(data?.data) ? data.data : []);
+        const hwList = await catalogController.listCompatibleHardware();
+        setHardwareItems(Array.isArray(hwList) ? hwList : []);
       } else {
         const params = { limit: PARTS_PAGE_SIZE, page };
 
@@ -159,14 +157,13 @@ export function OemCatalogExplorerPage() {
         if (motoId) params.motorcycle_id = motoId;
         if (sys) params.category = sys;
 
-        const { data } = await httpClient.get('/catalog/parts', { params });
-        const payload = data?.data || {};
+        const payload = await catalogController.searchCatalogParts(params);
         setParts(Array.isArray(payload.items) ? payload.items : []);
         setTotalPartsCount(Number(payload.total ?? payload.items?.length ?? 0));
         setExchangeRate(payload.exchange_rate || null);
       }
     } catch (err) {
-      const apiErr = extractApiError(err);
+      const apiErr = catalogController.extractError(err);
       setErrorMsg(apiErr.message || 'No fue posible consultar el catálogo OEM.');
     } finally {
       setLoading(false);
@@ -249,14 +246,13 @@ export function OemCatalogExplorerPage() {
     setSavingWishId(part.id);
     setToastMsg('');
     try {
-      await httpClient.post('/wishlist', {
-        oem_part_id: part.id,
-        notify_local_stock: true,
+      await catalogController.savePartToWishlist(part.id, {
+        notifyLocalStock: true,
       });
       setWishlistPartIds((prev) => new Set(prev).add(Number(part.id)));
       setToastMsg(`"${part.name}" (${part.oem_code}) guardada en tu Lista de Deseos.`);
     } catch (err) {
-      const apiErr = extractApiError(err);
+      const apiErr = catalogController.extractError(err);
       setErrorMsg(apiErr.message || 'No se pudo guardar en Lista de Deseos.');
     } finally {
       setSavingWishId(null);

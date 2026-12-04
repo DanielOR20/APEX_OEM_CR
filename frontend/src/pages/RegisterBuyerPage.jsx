@@ -9,14 +9,17 @@ import {
   AlertCircle,
   ShieldCheck,
 } from 'lucide-react';
-import { useAuth, getDashboardPathForRole } from '../context/AuthContext';
-import { extractApiError } from '../api/httpClient';
+import { useAuthController } from '../controllers/authController.js';
 import { QuickAuthButtons } from '../components/QuickAuthButtons';
 
 const PHONE_REGEX = /^\+506[\s-]?\d{4}[\s-]?\d{4}$/;
 
 export function RegisterBuyerPage() {
-  const { registerBuyer } = useAuth();
+  const {
+    executeRegisterBuyer,
+    resolveRoleDashboardPath,
+    extractControllerError: extractApiError,
+  } = useAuthController();
   const navigate = useNavigate();
 
   const [fullName, setFullName] = useState('');
@@ -85,7 +88,7 @@ export function RegisterBuyerPage() {
 
     setSubmitting(true);
     try {
-      const result = await registerBuyer({
+      const result = await executeRegisterBuyer({
         full_name: fullName.trim(),
         email: email.trim(),
         phone: phone.trim(),
@@ -94,7 +97,7 @@ export function RegisterBuyerPage() {
         accepted_terms: true,
       });
 
-      const targetPath = getDashboardPathForRole(result?.user?.role || 'comprador');
+      const targetPath = result?.dashboardPath || resolveRoleDashboardPath(result?.user?.role || 'comprador');
       navigate(targetPath, { replace: true });
     } catch (err) {
       const apiErr = extractApiError(err);

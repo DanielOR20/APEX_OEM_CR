@@ -25,7 +25,7 @@ import {
 } from '../../components/OemAssemblyViewer3D';
 import { PartImage } from '../../components/PartImage';
 import { YouTubeTutorialsModal } from '../../components/YouTubeTutorialsModal';
-import { extractApiError, httpClient } from '../../api/httpClient';
+import { studio3dController } from '../../controllers/studio3dController.js';
 
 const CANONICAL_MOTO_SPECS = [
   {
@@ -163,9 +163,8 @@ export function Buyer3DStudioPage() {
     async function loadVehicles() {
       setLoadingVehicles(true);
       try {
-        const res = await httpClient.get('/catalog/vehicles', { params: { limit: 50 } });
-        const items = Array.isArray(res?.data?.data?.items) ? res.data.data.items : [];
-        if (active) setVehicles(items);
+        const items = await studio3dController.loadStudioVehicles();
+        if (active) setVehicles(Array.isArray(items) ? items : []);
       } catch {
         if (active) setVehicles([]);
       } finally {
@@ -221,10 +220,9 @@ export function Buyer3DStudioPage() {
         const params = activeBike.id
           ? { motorcycle_id: activeBike.id, limit: 100 }
           : { brand: activeBike.brand, limit: 100 };
-        const res = await httpClient.get('/catalog/parts', { params });
-        const items = Array.isArray(res?.data?.data?.items) ? res.data.data.items : [];
+        const items = await studio3dController.loadBikeTechnicalParts(params);
         if (active) {
-          setVehicleParts(items);
+          setVehicleParts(Array.isArray(items) ? items : []);
           if (!activeBike.hasInteractive3D && items.length > 0) {
             setSelectedCatalogPartId(items[0].id);
           }
@@ -389,15 +387,15 @@ export function Buyer3DStudioPage() {
     setAssistantLoading(true);
     setAssistantError('');
     try {
-      const { data } = await httpClient.post('/ai/agents/3/execute', {
+      const compatData = await studio3dController.consult3DNodeCompatibility({
         mesh_node_id: activeSelection.key || 'engine_block',
         part_id: matchedDbPart?.id || undefined,
         oem_code: matchedDbPart?.oem_code || activeSelection.oemCode,
         system_name: matchedDbPart?.system_name || activeSelection.systemName,
       });
-      setAssistantResult(data?.data || null);
+      setAssistantResult(compatData || null);
     } catch (err) {
-      const apiErr = extractApiError(err);
+      const apiErr = studio3dController.extractError(err);
       setAssistantError(
         apiErr.message || 'No se pudo consultar la compatibilidad técnica en este momento.'
       );

@@ -1,71 +1,69 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
-  httpClient,
   STORAGE_TOKEN_KEY,
   STORAGE_USER_KEY,
-} from '../api/httpClient.js';
+  CANONICAL_TOKEN_KEY,
+  CANONICAL_USER_KEY,
+} from '../services/apiClient.js';
+import { authService } from '../services/authService.js';
+import { syncSessionStorageAliases } from '../migrations/storageMigrationRunner.js';
+import { getDashboardRouteByRole, normalizeUser } from '../models/userModel.js';
 
 const AuthContext = createContext(null);
 
 export function getDashboardPathForRole(role) {
-  switch (role) {
-    case 'comprador':
-      return '/comprador';
-    case 'colaborador':
-      return '/taller';
-    case 'admin':
-      return '/admin';
-    case 'auditor':
-      return '/auditor';
-    default:
-      return '/';
-  }
+  return getDashboardRouteByRole(role);
 }
 
 function readStoredUser() {
   try {
-    const raw = localStorage.getItem(STORAGE_USER_KEY);
-    return raw ? JSON.parse(raw) : null;
+    const raw =
+      localStorage.getItem(STORAGE_USER_KEY) ||
+      localStorage.getItem(CANONICAL_USER_KEY);
+    return raw ? normalizeUser(JSON.parse(raw)) : null;
   } catch {
     return null;
   }
 }
 
 export function AuthProvider({ children }) {
-  const [token, setToken] = useState(() => localStorage.getItem(STORAGE_TOKEN_KEY));
+  const [token, setToken] = useState(
+    () => localStorage.getItem(STORAGE_TOKEN_KEY) || localStorage.getItem(CANONICAL_TOKEN_KEY)
+  );
   const [user, setUser] = useState(() => readStoredUser());
-  const [loading, setLoading] = useState(() => Boolean(localStorage.getItem(STORAGE_TOKEN_KEY)));
+  const [loading, setLoading] = useState(() =>
+    Boolean(localStorage.getItem(STORAGE_TOKEN_KEY) || localStorage.getItem(CANONICAL_TOKEN_KEY))
+  );
 
   const persistSession = useCallback((nextToken, nextUser) => {
+    const cleanUser = nextUser ? normalizeUser(nextUser) : null;
+    syncSessionStorageAliases(nextToken || undefined, cleanUser || undefined);
     if (nextToken) {
-      localStorage.setItem(STORAGE_TOKEN_KEY, nextToken);
       setToken(nextToken);
     }
-    if (nextUser) {
-      localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(nextUser));
-      setUser(nextUser);
+    if (cleanUser) {
+      setUser(cleanUser);
     }
   }, []);
 
   const clearSession = useCallback(() => {
-    localStorage.removeItem(STORAGE_TOKEN_KEY);
-    localStorage.removeItem(STORAGE_USER_KEY);
+    syncSessionStorageAliases(null, null);
     setToken(null);
     setUser(null);
   }, []);
 
   const refreshProfile = useCallback(async () => {
-    const activeToken = localStorage.getItem(STORAGE_TOKEN_KEY);
+    const activeToken =
+      localStorage.getItem(STORAGE_TOKEN_KEY) || localStorage.getItem(CANONICAL_TOKEN_KEY);
     if (!activeToken) {
       setLoading(false);
       return null;
     }
 
     try {
-      const response = await httpClient.get('/auth/me');
-      const profile = response.data?.data || null;
+      const profile = await authService.getCurrentProfile();
       if (profile) {
-        localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(profile));
+        syncSessionStorageAliases(activeToken, profile);
         setUser(profile);
       }
       return profile;
@@ -91,58 +89,51 @@ export function AuthProvider({ children }) {
 
   const login = useCallback(
     async (email, password) => {
-      const response = await httpClient.post('/auth/login', { email, password });
-      const { token: nextToken, user: nextUser } = response.data.data;
-      persistSession(nextToken, nextUser);
-      return response.data.data;
+      const data = await authService.login(email, password);
+      persistSession(data.token, data.user);
+      return data;
     },
     [persistSession]
   );
 
   const registerBuyer = useCallback(
     async (payload) => {
-      const response = await httpClient.post('/auth/register', payload);
-      const { token: nextToken, user: nextUser } = response.data.data;
-      persistSession(nextToken, nextUser);
-      return response.data.data;
+      const data = await authService.registerBuyer(payload);
+      persistSession(data.token, data.user);
+      return data;
     },
     [persistSession]
   );
 
   const registerWorkshop = useCallback(async (payload) => {
-    const response = await httpClient.post('/auth/register-workshop', payload);
-    return response.data.data;
+    return authService.registerWorkshop(payload);
   }, []);
 
   const loginWithGoogle = useCallback(
     async (payload) => {
-      const response = await httpClient.post('/auth/google', payload);
-      const { token: nextToken, user: nextUser } = response.data.data;
-      persistSession(nextToken, nextUser);
-      return response.data.data;
+      const data = await authService.loginWithGoogle(payload);
+      persistSession(data.token, data.user);
+      return data;
     },
     [persistSession]
   );
 
   const requestPhoneOtp = useCallback(async (phone) => {
-    const response = await httpClient.post('/auth/phone/request-otp', { phone });
-    return response.data.data;
+    return authService.requestPhoneOtp(phone);
   }, []);
 
   const verifyPhoneOtp = useCallback(
     async (payload) => {
-      const response = await httpClient.post('/auth/phone/verify-otp', payload);
-      const { token: nextToken, user: nextUser } = response.data.data;
-      persistSession(nextToken, nextUser);
-      return response.data.data;
+      const data = await authService.verifyPhoneOtp(payload);
+      persistSession(data.token, data.user);
+      return data;
     },
     [persistSession]
   );
 
   const updateDeliveryProfile = useCallback(
     async (payload) => {
-      const response = await httpClient.put('/auth/profile', payload);
-      const updatedUser = response.data?.data;
+      const updatedUser = await authService.updateDeliveryProfile(payload);
       if (updatedUser) {
         persistSession(null, updatedUser);
       }
@@ -153,11 +144,11 @@ export function AuthProvider({ children }) {
 
   const logout = useCallback(async () => {
     try {
-      if (localStorage.getItem(STORAGE_TOKEN_KEY)) {
-        await httpClient.post('/auth/logout');
+      if (localStorage.getItem(STORAGE_TOKEN_KEY) || localStorage.getItem(CANONICAL_TOKEN_KEY)) {
+        await authService.logout();
       }
     } catch {
-      // Si el token ya expiró o falló la red, limpiar sesión local igualmente
+      // Limpia sesión local incluso si el token expiró
     } finally {
       clearSession();
     }

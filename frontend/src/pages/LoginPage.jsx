@@ -12,8 +12,7 @@ import {
   FileSearch,
   ArrowRight,
 } from 'lucide-react';
-import { useAuth, getDashboardPathForRole } from '../context/AuthContext';
-import { extractApiError } from '../api/httpClient';
+import { useAuthController } from '../controllers/authController.js';
 import { ApexLogo } from '../components/ApexLogo';
 import { QuickAuthButtons } from '../components/QuickAuthButtons';
 
@@ -53,7 +52,7 @@ const DEMO_ACCOUNTS = [
 ];
 
 export function LoginPage() {
-  const { login } = useAuth();
+  const { executeLogin, resolveRoleDashboardPath, extractControllerError } = useAuthController();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -73,14 +72,14 @@ export function LoginPage() {
     setSubmitting(true);
 
     try {
-      const authData = await login(email.trim(), password);
+      const authData = await executeLogin({ email, password });
       const loggedUser = authData?.user;
       const fromPath = location.state?.from?.pathname;
-      const roleHome = getDashboardPathForRole(loggedUser?.role);
+      const roleHome = authData?.dashboardPath || resolveRoleDashboardPath(loggedUser?.role);
       const targetPath = fromPath && fromPath !== '/login' ? fromPath : roleHome;
       navigate(targetPath, { replace: true });
     } catch (err) {
-      const apiErr = extractApiError(err);
+      const apiErr = extractControllerError(err);
       setErrorMsg(apiErr.message || 'Credenciales inválidas. Verifica tu correo y contraseña.');
     } finally {
       setSubmitting(false);
