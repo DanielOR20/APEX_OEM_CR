@@ -20,6 +20,7 @@ import {
   IosPagination,
   paginateItems,
 } from '../../components/ui/IosUiControls';
+import { PartImage } from '../../components/PartImage';
 
 function formatUsd(amount) {
   const num = Number(amount);
@@ -296,185 +297,207 @@ export function BuyerRequestsQuotesPage() {
             </button>
           </div>
         ) : (
-          <div className="grid flex-1 min-h-0 gap-4 md:grid-cols-2 overflow-hidden">
-            {pageItems.map((req) => {
-              const quotes = Array.isArray(req.quotes) ? req.quotes : [];
-              return (
-                <article
-                  key={req.id}
-                  className="ios-card-lg flex h-full min-h-0 flex-col gap-3 overflow-hidden p-4"
-                >
-                  <div className="shrink-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="ios-pill bg-[#F3E8FF] font-mono-tech text-[10px] text-[#6D28D9]">
-                        SOLICITUD #{req.id}
-                      </span>
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 font-mono-tech text-[10px] font-semibold ${
-                          req.status === 'cotizada'
-                            ? 'bg-emerald-50 text-emerald-700'
-                            : req.status === 'cerrada'
-                            ? 'bg-[#F5F5F7] text-[#52525B]'
-                            : 'bg-amber-50 text-amber-800'
-                        }`}
-                      >
-                        {req.status}
-                      </span>
-                      {req.requested_oem_code && (
-                        <span className="font-mono-tech text-[11px] font-semibold text-[#18181B]">
-                          OEM: {req.requested_oem_code}
-                        </span>
-                      )}
+          <div className="flex-1 min-h-0 apple-scroll pb-6 pr-1">
+            <div
+              className={
+                requests.length === 1
+                  ? 'grid grid-cols-1 w-full gap-5 items-start content-start'
+                  : 'grid grid-cols-1 xl:grid-cols-2 gap-5 items-start content-start'
+              }
+            >
+              {pageItems.map((req) => {
+                const quotes = Array.isArray(req.quotes) ? req.quotes : [];
+                return (
+                  <article
+                    key={req.id}
+                    className="ios-card-lg flex h-auto flex-col gap-4 p-5"
+                  >
+                    <div className="flex items-start gap-3.5">
+                      <PartImage
+                        src={req.evidence_url}
+                        brand={req.motorcycle?.brand}
+                        model={req.motorcycle?.model}
+                        partName={req.part_name}
+                        alt={req.part_name}
+                        fit="cover"
+                        compact
+                        showBrandBadge={false}
+                        className="w-14 h-14 rounded-xl shrink-0"
+                      />
+
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="ios-pill bg-[#F3E8FF] font-mono-tech text-[10px] text-[#6D28D9]">
+                            SOLICITUD #{req.id}
+                          </span>
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 font-mono-tech text-[10px] font-semibold ${
+                              req.status === 'cotizada'
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : req.status === 'cerrada'
+                                ? 'bg-[#F5F5F7] text-[#52525B]'
+                                : 'bg-amber-50 text-amber-800'
+                            }`}
+                          >
+                            {req.status}
+                          </span>
+                          {req.requested_oem_code && (
+                            <span className="font-mono-tech text-[11px] font-semibold text-[#18181B]">
+                              OEM: {req.requested_oem_code}
+                            </span>
+                          )}
+                        </div>
+
+                        <h3 className="truncate text-base font-bold text-[#09090B]">{req.part_name}</h3>
+                        <p className="text-[11px] text-[#52525B]">
+                          {req.motorcycle?.brand} {req.motorcycle?.model} ({req.motorcycle?.year}) · Urgencia:{' '}
+                          {req.urgency}
+                        </p>
+                        {req.description && (
+                          <p className="line-clamp-2 text-[11px] text-[#18181B]">{req.description}</p>
+                        )}
+                      </div>
                     </div>
 
-                    <h3 className="truncate text-base font-bold text-[#09090B]">{req.part_name}</h3>
-                    <p className="text-[11px] text-[#52525B]">
-                      {req.motorcycle?.brand} {req.motorcycle?.model} ({req.motorcycle?.year}) · Urgencia:{' '}
-                      {req.urgency}
-                    </p>
-                    {req.description && (
-                      <p className="line-clamp-2 text-[11px] text-[#18181B]">{req.description}</p>
-                    )}
-                  </div>
+                    {/* Cotizaciones recibidas sin altura máxima ni scroll interno recortado */}
+                    <div className="flex flex-col gap-3 border-t border-[#E5E7EB] pt-3">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-[#52525B]">
+                        Cotizaciones de Talleres ({quotes.length})
+                      </p>
 
-                  {/* Cotizaciones recibidas */}
-                  <div className="flex flex-1 min-h-0 flex-col gap-2 border-t border-[#E5E7EB] pt-2.5 overflow-hidden">
-                    <p className="shrink-0 text-[10px] font-semibold uppercase tracking-wider text-[#52525B]">
-                      Cotizaciones de Talleres ({quotes.length})
-                    </p>
+                      {quotes.length === 0 ? (
+                        <div className="flex items-center justify-center rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] p-4 text-center text-xs text-[#52525B]">
+                          Esperando respuesta de talleres autorizados en Costa Rica.
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-start">
+                          {quotes.map((quote) => {
+                            const mode = acceptState[quote.id]?.mode || 'contacto_directo';
+                            const isPendingAccept = quote.status === 'enviada' && req.status !== 'cerrada';
 
-                    {quotes.length === 0 ? (
-                      <div className="flex flex-1 items-center justify-center rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] p-3 text-center text-xs text-[#52525B]">
-                        Esperando respuesta de talleres autorizados en Costa Rica.
-                      </div>
-                    ) : (
-                      <div className="flex-1 min-h-0 space-y-2 overflow-y-auto pr-1">
-                        {quotes.map((quote) => {
-                          const mode = acceptState[quote.id]?.mode || 'contacto_directo';
-                          const isPendingAccept = quote.status === 'enviada' && req.status !== 'cerrada';
-
-                          return (
-                            <div
-                              key={quote.id}
-                              className="rounded-xl border border-[#E5E7EB] bg-[#F5F5F7]/70 p-3 text-xs space-y-2"
-                            >
-                              <div className="flex items-start justify-between gap-2">
-                                <div>
-                                  <div className="font-bold text-[#09090B]">
-                                    {quote.workshop?.business_name || `Taller #${quote.workshop_id}`}
-                                  </div>
-                                  <div className="text-[10px] text-[#52525B]">
-                                    {quote.workshop?.canton}, {quote.workshop?.province}
-                                  </div>
-                                </div>
-
-                                <span
-                                  className={`rounded-full px-2 py-0.5 font-mono-tech text-[10px] font-bold ${
-                                    quote.status === 'aceptada'
-                                      ? 'bg-emerald-50 text-emerald-700'
-                                      : quote.status === 'rechazada'
-                                      ? 'bg-red-50 text-red-700'
-                                      : 'bg-[#F3E8FF] text-[#6D28D9]'
-                                  }`}
-                                >
-                                  {quote.status}
-                                </span>
-                              </div>
-
-                              <div className="grid grid-cols-3 gap-2 rounded-lg border border-[#E5E7EB] bg-white p-2 font-mono-tech text-[11px]">
-                                <div>
-                                  <span className="text-[10px] text-[#52525B]">Precio</span>
-                                  <div className="font-bold text-[#09090B]">
-                                    {formatUsd(quote.price_usd)}
-                                  </div>
-                                  <div className="text-[10px] text-[#52525B]">
-                                    {formatCrc(quote.price_crc)}
-                                  </div>
-                                </div>
-                                <div>
-                                  <span className="text-[10px] text-[#52525B]">Entrega</span>
-                                  <div className="font-bold text-[#09090B]">
-                                    {quote.delivery_days}d
-                                  </div>
-                                </div>
-                                <div>
-                                  <span className="text-[10px] text-[#52525B]">Garantía</span>
-                                  <div className="font-bold text-[#09090B]">
-                                    {quote.warranty_days}d
-                                  </div>
-                                </div>
-                              </div>
-
-                              {isPendingAccept && (
-                                <div className="space-y-1.5">
-                                  <div className="grid grid-cols-2 gap-1.5">
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setAcceptState((prev) => ({
-                                          ...prev,
-                                          [quote.id]: {
-                                            ...(prev[quote.id] || {}),
-                                            mode: 'contacto_directo',
-                                          },
-                                        }))
-                                      }
-                                      className={`flex items-center justify-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-semibold transition ${
-                                        mode === 'contacto_directo'
-                                          ? 'border-[#6D28D9] bg-[#F3E8FF] text-[#6D28D9]'
-                                          : 'border-[#E5E7EB] bg-white text-[#52525B]'
-                                      }`}
-                                    >
-                                      <Store className="h-3 w-3" />
-                                      Directo
-                                    </button>
-
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setAcceptState((prev) => ({
-                                          ...prev,
-                                          [quote.id]: {
-                                            ...(prev[quote.id] || {}),
-                                            mode: 'logistica_integral',
-                                          },
-                                        }))
-                                      }
-                                      className={`flex items-center justify-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-semibold transition ${
-                                        mode === 'logistica_integral'
-                                          ? 'border-[#6D28D9] bg-[#F3E8FF] text-[#6D28D9]'
-                                          : 'border-[#E5E7EB] bg-white text-[#52525B]'
-                                      }`}
-                                    >
-                                      <Truck className="h-3 w-3" />
-                                      Integral
-                                    </button>
+                            return (
+                              <div
+                                key={quote.id}
+                                className="rounded-xl border border-[#E5E7EB] bg-[#F5F5F7]/70 p-3.5 text-xs space-y-2.5"
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <div className="font-bold text-[#09090B]">
+                                      {quote.workshop?.business_name || `Taller #${quote.workshop_id}`}
+                                    </div>
+                                    <div className="text-[10px] text-[#52525B]">
+                                      {quote.workshop?.canton}, {quote.workshop?.province}
+                                    </div>
                                   </div>
 
-                                  <button
-                                    type="button"
-                                    onClick={() => handleAcceptQuote(quote.id)}
-                                    disabled={acceptState[quote.id]?.loading}
-                                    className="ios-btn-primary w-full py-1.5 text-[11px]"
+                                  <span
+                                    className={`shrink-0 rounded-full px-2 py-0.5 font-mono-tech text-[10px] font-bold ${
+                                      quote.status === 'aceptada'
+                                        ? 'bg-emerald-50 text-emerald-700'
+                                        : quote.status === 'rechazada'
+                                        ? 'bg-red-50 text-red-700'
+                                        : 'bg-[#F3E8FF] text-[#6D28D9]'
+                                    }`}
                                   >
-                                    {acceptState[quote.id]?.loading ? (
-                                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                    ) : (
-                                      <CheckCircle2 className="h-3.5 w-3.5" />
-                                    )}
-                                    Aceptar y Crear Orden
-                                  </button>
+                                    {quote.status}
+                                  </span>
                                 </div>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
+
+                                <div className="grid grid-cols-3 gap-2 rounded-lg border border-[#E5E7EB] bg-white p-2 font-mono-tech text-[11px]">
+                                  <div>
+                                    <span className="text-[10px] text-[#52525B]">Precio</span>
+                                    <div className="font-bold text-[#09090B]">
+                                      {formatUsd(quote.price_usd)}
+                                    </div>
+                                    <div className="text-[10px] text-[#52525B]">
+                                      {formatCrc(quote.price_crc)}
+                                    </div>
+                                  </div>
+                                  <div>
+                                    <span className="text-[10px] text-[#52525B]">Entrega</span>
+                                    <div className="font-bold text-[#09090B]">
+                                      {quote.delivery_days}d
+                                    </div>
+                                  </div>
+                                  <div>
+                                    <span className="text-[10px] text-[#52525B]">Garantía</span>
+                                    <div className="font-bold text-[#09090B]">
+                                      {quote.warranty_days}d
+                                    </div>
+                                  </div>
+                                </div>
+
+                                {isPendingAccept && (
+                                  <div className="space-y-1.5">
+                                    <div className="grid grid-cols-2 gap-1.5">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setAcceptState((prev) => ({
+                                            ...prev,
+                                            [quote.id]: {
+                                              ...(prev[quote.id] || {}),
+                                              mode: 'contacto_directo',
+                                            },
+                                          }))
+                                        }
+                                        className={`flex items-center justify-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-semibold transition ${
+                                          mode === 'contacto_directo'
+                                            ? 'border-[#6D28D9] bg-[#F3E8FF] text-[#6D28D9]'
+                                            : 'border-[#E5E7EB] bg-white text-[#52525B]'
+                                        }`}
+                                      >
+                                        <Store className="h-3 w-3" />
+                                        Directo
+                                      </button>
+
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setAcceptState((prev) => ({
+                                            ...prev,
+                                            [quote.id]: {
+                                              ...(prev[quote.id] || {}),
+                                              mode: 'logistica_integral',
+                                            },
+                                          }))
+                                        }
+                                        className={`flex items-center justify-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-semibold transition ${
+                                          mode === 'logistica_integral'
+                                            ? 'border-[#6D28D9] bg-[#F3E8FF] text-[#6D28D9]'
+                                            : 'border-[#E5E7EB] bg-white text-[#52525B]'
+                                        }`}
+                                      >
+                                        <Truck className="h-3 w-3" />
+                                        Integral
+                                      </button>
+                                    </div>
+
+                                    <button
+                                      type="button"
+                                      onClick={() => handleAcceptQuote(quote.id)}
+                                      disabled={acceptState[quote.id]?.loading}
+                                      className="ios-btn-primary w-full py-1.5 text-[11px]"
+                                    >
+                                      {acceptState[quote.id]?.loading ? (
+                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                      ) : (
+                                        <CheckCircle2 className="h-3.5 w-3.5" />
+                                      )}
+                                      Aceptar y Crear Orden
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
           </div>
         )}
 

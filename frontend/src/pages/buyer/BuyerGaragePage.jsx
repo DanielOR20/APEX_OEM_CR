@@ -608,25 +608,25 @@ export function BuyerGaragePage() {
                 return (
                   <article
                     key={entry.id}
-                    className="ios-card-lg flex h-auto flex-col justify-between overflow-hidden p-3.5"
+                    className="ios-card-lg flex h-auto flex-col justify-between overflow-hidden p-0"
                   >
-                    <div className="space-y-2.5">
-                      {/* Fotografía Real o del Modelo */}
-                      <div className="relative h-32 w-full overflow-hidden rounded-xl border border-[#E5E7EB] bg-[#F5F5F7]">
-                        <img
-                          src={photoSrc}
-                          alt={`${moto.brand || ''} ${moto.model || ''}`}
-                          className="h-full w-full object-contain p-2"
-                        />
-                        <span className="ios-pill absolute left-2.5 top-2.5 bg-white/95 text-[#6D28D9] shadow-sm backdrop-blur-sm">
-                          {moto.category || 'OEM'}
-                        </span>
-                        <span className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-[#09090B]/85 px-2.5 py-1 font-mono-tech text-[11px] font-bold text-white shadow-sm backdrop-blur-sm">
-                          <Gauge className="h-3 w-3 text-[#C4B5FD]" />
-                          {currentHours.toFixed(1)} h
-                        </span>
-                      </div>
+                    {/* Fotografía Full-Bleed de la Motocicleta pegada al borde superior */}
+                    <div className="relative aspect-[16/10] w-full overflow-hidden rounded-t-2xl border-b border-[#E5E7EB] bg-[#F5F5F7]">
+                      <img
+                        src={photoSrc}
+                        alt={`${moto.brand || ''} ${moto.model || ''}`}
+                        className="w-full h-full object-cover object-center block transition-transform duration-300 hover:scale-105"
+                      />
+                      <span className="ios-pill absolute left-2.5 top-2.5 z-10 bg-white/90 text-[#6D28D9] shadow-sm backdrop-blur-md">
+                        {moto.category || 'OEM'}
+                      </span>
+                      <span className="absolute right-2.5 top-2.5 z-10 inline-flex items-center gap-1 rounded-full bg-[#09090B]/85 px-2.5 py-1 font-mono-tech text-[11px] font-bold text-white shadow-sm backdrop-blur-md">
+                        <Gauge className="h-3 w-3 text-[#C4B5FD]" />
+                        {currentHours.toFixed(1)} h
+                      </span>
+                    </div>
 
+                    <div className="p-3.5 space-y-2.5">
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">

@@ -71,6 +71,13 @@ export function DeliveryProfileForm({
     e.preventDefault();
     setErrorMsg('');
     setSavedToast('');
+
+    const phoneDigits = String(phone || '').replace(/\D/g, '');
+    if (phoneDigits.length < 8) {
+      setErrorMsg('Ingresa un número de teléfono válido de Costa Rica (+506 XXXX-XXXX).');
+      return;
+    }
+
     setSaving(true);
 
     try {

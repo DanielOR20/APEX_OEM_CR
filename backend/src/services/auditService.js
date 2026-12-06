@@ -1,6 +1,66 @@
 import { auditRepository } from '../repositories/auditRepository.js';
 
 const CSV_FORMULA_PREFIX_REGEX = /^[=+\-@\t\r]/;
+const EMAIL_REGEX = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
+const CR_PHONE_REGEX = /\+506[\s-]?\d{4}[\s-]?\d{4}/g;
+const SENSITIVE_AUDIT_KEYS = new Set([
+  'email',
+  'phone',
+  'national_id',
+  'exact_address',
+  'password',
+  'password_hash',
+  'ip_address',
+  'card_number',
+  'cvv',
+]);
+
+function maskEmailValue(email = '') {
+  const [local = '', domain = ''] = String(email).split('@');
+  if (!domain) return '[correo-protegido]';
+  return `${local.slice(0, 2)}***@${domain}`;
+}
+
+function redactPiiValue(value, keyHint = '') {
+  if (value === null || value === undefined) return value;
+  const normalizedKey = String(keyHint || '').toLowerCase();
+  if (normalizedKey === 'email' && typeof value === 'string') {
+    return maskEmailValue(value);
+  }
+  if (SENSITIVE_AUDIT_KEYS.has(normalizedKey)) {
+    return '[PII_PROTEGIDO]';
+  }
+  if (typeof value === 'string') {
+    return value
+      .replace(EMAIL_REGEX, (match) => maskEmailValue(match))
+      .replace(CR_PHONE_REGEX, '+506 ****-****');
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => redactPiiValue(item));
+  }
+  if (typeof value === 'object') {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      out[k] = redactPiiValue(v, k);
+    }
+    return out;
+  }
+  return value;
+}
+
+export function redactAuditLogEntry(raw) {
+  const item = typeof raw?.toJSON === 'function' ? raw.toJSON() : { ...(raw || {}) };
+  if (item.actor && typeof item.actor === 'object') {
+    item.actor = {
+      ...item.actor,
+      ...(item.actor.email ? { email: maskEmailValue(item.actor.email) } : {}),
+    };
+  }
+  if (item.details !== undefined && item.details !== null) {
+    item.details = redactPiiValue(item.details);
+  }
+  return item;
+}
 
 /**
  * Escapa valores CSV según RFC 4180 y neutraliza inyección de fórmulas Excel (OWASP).
@@ -21,7 +81,11 @@ export function escapeCsvCell(rawValue) {
 export function createAuditService({ auditRepo = auditRepository } = {}) {
   return {
     async getAuditLogs(filters = {}) {
-      return auditRepo.listAuditLogs(filters);
+      const result = await auditRepo.listAuditLogs(filters);
+      return {
+        ...result,
+        items: Array.isArray(result?.items) ? result.items.map(redactAuditLogEntry) : [],
+      };
     },
 
     async getSystemIntegritySnapshot(filters = {}) {
@@ -43,7 +107,7 @@ export function createAuditService({ auditRepo = auditRepository } = {}) {
 
       const lines = [headers.join(',')];
       for (const raw of rows) {
-        const item = typeof raw.toJSON === 'function' ? raw.toJSON() : { ...raw };
+        const item = redactAuditLogEntry(raw);
         const createdAt = item.created_at
           ? new Date(item.created_at).toISOString()
           : '';

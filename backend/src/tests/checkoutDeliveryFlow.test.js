@@ -13,6 +13,7 @@ import { app } from '../app.js';
 import { models, sequelize } from '../models/index.js';
 import { createPaymentGatewayService } from '../services/paymentGatewayService.js';
 import { createOrderAndLogisticsService } from '../services/orderAndLogisticsService.js';
+import { createOrderService, orderService } from '../services/orderService.js';
 import { createLoyaltyService } from '../services/loyaltyService.js';
 import * as migOrderItemsTracking from '../migrations/202612040004-add-order-items-and-tracking-columns.js';
 import paymentRoutes from '../routes/paymentRoutes.js';
@@ -385,5 +386,43 @@ describe('Flujo Completo Checkout Multi-Método, OrderItem y Confirmación de En
       });
     expect(invalidCard.status).toBe(400);
     expect(invalidCard.body.error.code).toBe('INVALID_CARD_NUMBER');
+  });
+
+  test('orderService facade exposes atomic checkout/delivery actions and syncCustomerTrustStatus increments baseline count on order delivery', async () => {
+    expect(typeof orderService.processPayment).toBe('function');
+    expect(typeof orderService.confirmOrderDelivery).toBe('function');
+    expect(typeof orderService.chargeCardOrder).toBe('function');
+    expect(typeof orderService.createPaypalOrder).toBe('function');
+    expect(typeof orderService.capturePaypalOrder).toBe('function');
+
+    const customSvc = createOrderService();
+    expect(typeof customSvc.getOrderReceipt).toBe('function');
+
+    const buyer = wrapRecord({
+      id: 77,
+      phone: '+506 8800-1122',
+      phone_verified: true,
+      province: 'San José',
+      canton: 'Escazú',
+      district: 'San Rafael',
+      exact_address: 'Del cruce 200m norte',
+      completed_orders_count: 1,
+      is_trusted_customer: false,
+      role: USER_ROLES.COMPRADOR,
+    });
+
+    const singleOrder = [wrapRecord({ id: 500, buyer_id: 77, total_usd: 40, status: ORDER_STATUSES.ENTREGADA })];
+    const loyaltySvc = createLoyaltyService({
+      userModel: { async findByPk() { return buyer; } },
+      orderModel: { async findAll() { return singleOrder; } },
+      paymentModel: { async findAll() { return []; } },
+      auditModel: { async create() {} },
+      runInTransaction: async (cb) => cb({ id: 'tx-sync' }),
+    });
+
+    const trustRes = await loyaltySvc.syncCustomerTrustStatus(77, { orderDeliveredNow: true });
+    expect(trustRes.completed_orders_count).toBe(2);
+    expect(buyer.completed_orders_count).toBe(2);
+    expect(buyer.is_trusted_customer).toBe(false);
   });
 });

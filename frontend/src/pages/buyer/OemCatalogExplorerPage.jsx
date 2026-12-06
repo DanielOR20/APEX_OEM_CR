@@ -698,8 +698,8 @@ export function OemCatalogExplorerPage() {
                         systemName={part.system_name}
                         partName={part.name}
                         alt={part.name}
-                        fit="contain"
-                        className="h-36 w-full shrink-0 bg-[#F5F5F7]"
+                        fit="cover"
+                        className="aspect-[4/3] w-full shrink-0 overflow-hidden rounded-t-2xl"
                       />
 
                       <div className="flex flex-1 flex-col justify-between gap-2 p-3.5">

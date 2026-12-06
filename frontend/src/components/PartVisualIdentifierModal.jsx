@@ -429,13 +429,12 @@ export function PartVisualIdentifierModal({
             <div className="rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7]/70 p-4">
               <div className="grid gap-4 md:grid-cols-12">
                 <div className="md:col-span-4">
-                  <div className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white">
+                  <div className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl border border-[#E5E7EB]">
                     <PartImage
                       part={activePart}
                       alt={activePart.name}
-                      aspectClass="aspect-[4/3]"
-                      fit="contain"
-                      className="h-full w-full"
+                      fit="cover"
+                      className="h-full w-full border-0"
                     />
                   </div>
                 </div>
@@ -579,13 +578,14 @@ export function PartVisualIdentifierModal({
                         }`}
                       >
                         <div className="flex items-start gap-2.5">
-                          <div className="h-14 w-16 shrink-0 overflow-hidden rounded-xl border border-[#E5E7EB] bg-[#F5F5F7]">
+                          <div className="h-14 w-16 shrink-0 overflow-hidden rounded-xl border border-[#E5E7EB]">
                             <PartImage
                               part={alt}
                               alt={alt.name}
-                              aspectClass="aspect-[4/3]"
-                              fit="contain"
-                              className="h-full w-full"
+                              fit="cover"
+                              compact
+                              showBrandBadge={false}
+                              className="h-full w-full border-0"
                             />
                           </div>
                           <div className="min-w-0 flex-1">

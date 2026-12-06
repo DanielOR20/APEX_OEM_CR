@@ -345,32 +345,32 @@ export function Buyer3DStudioPage() {
                     handleSelectBike(bike);
                   }
                 }}
-                className="group h-auto flex flex-col justify-between cursor-pointer overflow-hidden rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-3.5 shadow-sm transition-all hover:border-[#6D28D9]/55 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-[#6D28D9]/30"
+                className="group h-auto flex flex-col justify-between cursor-pointer overflow-hidden rounded-2xl border border-[#E5E7EB] bg-[#FFFFFF] p-0 shadow-sm transition-all hover:border-[#6D28D9]/55 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-[#6D28D9]/30"
               >
-                <div>
-                  <div className="relative h-32 w-full shrink-0 overflow-hidden rounded-xl bg-[#F5F5F7]">
-                    <PartImage
-                      src={bike.photoSrc}
-                      isMotorcycle
-                      brand={bike.brand}
-                      model={bike.model}
-                      alt={`${bike.brand} ${bike.model}`}
-                      fit="contain"
-                      showBrandBadge={false}
-                      className="h-full w-full rounded-xl border-b-0 bg-[#F5F5F7]"
-                    />
-                    <span
-                      className={`pointer-events-none absolute right-2 top-2 rounded-full px-2.5 py-0.5 text-[10px] font-bold shadow-xs backdrop-blur-md ${
-                        bike.hasInteractive3D
-                          ? 'bg-[#6D28D9] text-white'
-                          : 'border border-[#E5E7EB] bg-white/95 text-[#18181B]'
-                      }`}
-                    >
-                      {bike.hasInteractive3D ? 'Estudio 3D Interactivo' : 'Catálogo OEM Visual'}
-                    </span>
-                  </div>
+                <div className="relative aspect-[16/10] w-full shrink-0 overflow-hidden rounded-t-2xl bg-[#F5F5F7]">
+                  <PartImage
+                    src={bike.photoSrc}
+                    isMotorcycle
+                    brand={bike.brand}
+                    model={bike.model}
+                    alt={`${bike.brand} ${bike.model}`}
+                    fit="cover"
+                    showBrandBadge={false}
+                    className="h-full w-full overflow-hidden rounded-t-2xl border-b border-[#E5E7EB]"
+                  />
+                  <span
+                    className={`pointer-events-none absolute right-2.5 top-2.5 z-10 rounded-full px-2.5 py-0.5 text-[10px] font-bold shadow-sm backdrop-blur-md ${
+                      bike.hasInteractive3D
+                        ? 'bg-[#6D28D9] text-white'
+                        : 'border border-[#E5E7EB] bg-white/90 text-[#18181B]'
+                    }`}
+                  >
+                    {bike.hasInteractive3D ? 'Estudio 3D Interactivo' : 'Catálogo OEM Visual'}
+                  </span>
+                </div>
 
-                  <div className="mt-2.5">
+                <div className="flex flex-1 flex-col justify-between p-3.5">
+                  <div>
                     <div className="flex items-center justify-between gap-2">
                       <h2 className="truncate text-sm sm:text-base font-bold text-[#09090B]">
                         {bike.brand} {bike.model}
@@ -638,6 +638,7 @@ export function Buyer3DStudioPage() {
                     brand={activeBike.brand}
                     model={activeBike.model}
                     alt={`${activeBike.brand} ${activeBike.model}`}
+                    fit="cover"
                     className="h-full w-full border-0"
                   />
                 </div>
@@ -687,7 +688,7 @@ export function Buyer3DStudioPage() {
           <div className="flex-1 min-h-0 space-y-3 overflow-y-auto pr-1">
             {activeSelection ? (
               <>
-                <div className="h-28 w-full overflow-hidden rounded-xl border border-[#E5E7EB]">
+                <div className="aspect-[4/3] w-full overflow-hidden rounded-xl border border-[#E5E7EB]">
                   <PartImage
                     src={matchedDbPart?.image_url || activeSelection.imageUrl || ''}
                     brand={activeBike.brand}
@@ -695,6 +696,7 @@ export function Buyer3DStudioPage() {
                     systemName={activeSelection.systemName}
                     partName={activeSelection.name}
                     alt={activeSelection.name}
+                    fit="cover"
                     className="h-full w-full border-0"
                   />
                 </div>

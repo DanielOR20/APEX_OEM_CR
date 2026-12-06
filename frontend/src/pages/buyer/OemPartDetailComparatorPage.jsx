@@ -21,7 +21,9 @@ import {
   Youtube,
   Smartphone,
   ExternalLink,
-  Send,
+  Wrench,
+  ShoppingCart,
+  FileQuestion,
 } from 'lucide-react';
 import {
   DEFAULT_STAR_GLB_CANDIDATES,
@@ -68,11 +70,6 @@ export function OemPartDetailComparatorPage() {
   const [offersPage, setOffersPage] = useState(1);
   const [zoomOpen, setZoomOpen] = useState(false);
   const [tutorialsOpen, setTutorialsOpen] = useState(false);
-  const [waModalOpen, setWaModalOpen] = useState(false);
-  const [waPrompt, setWaPrompt] = useState('');
-  const [waLoading, setWaLoading] = useState(false);
-  const [waResponse, setWaResponse] = useState(null);
-  const [waError, setWaError] = useState('');
 
   // Parámetros dinámicos para POST /integrations/pricing/calculate
   const [weightKg, setWeightKg] = useState(1.5);
@@ -80,10 +77,14 @@ export function OemPartDetailComparatorPage() {
   const [pricingMap, setPricingMap] = useState({});
   const [recalculating, setRecalculating] = useState(false);
 
-  // Agente 04 (Analista Comparador)
+  // Análisis Mejor Opción CR + Compatibilidad y Montaje
   const [agent4Loading, setAgent4Loading] = useState(false);
   const [agent4Error, setAgent4Error] = useState('');
   const [agent4Result, setAgent4Result] = useState(null);
+  const [bestOptionModalOpen, setBestOptionModalOpen] = useState(false);
+  const [compatLoading, setCompatLoading] = useState(false);
+  const [compatModalOpen, setCompatModalOpen] = useState(false);
+  const [compatReport, setCompatReport] = useState(null);
 
   const recalculateOffersPricing = async (partData, offersList, nextWeight, nextZone) => {
     setRecalculating(true);
@@ -169,20 +170,183 @@ export function OemPartDetailComparatorPage() {
     );
   };
 
-  const handleRunAgent4 = async () => {
-    if (!detail?.part?.id) return;
+  const handleAnalyzeBestOption = async () => {
+    if (!detail?.part) return;
     setAgent4Loading(true);
     setAgent4Error('');
+
     try {
-      const advisorData = await catalogController.consultPartPriceAndSpecAdvisor({
-        part_id: detail.part.id,
+      const allOffers = Array.isArray(detail.offers_summary?.all_offers_sorted)
+        ? detail.offers_summary.all_offers_sorted
+        : [];
+
+      const ranked = [...allOffers].sort((a, b) => {
+        const aStock = Number(a.stock_qty || 0) > 0 ? 1 : 0;
+        const bStock = Number(b.stock_qty || 0) > 0 ? 1 : 0;
+        if (aStock !== bStock) return bStock - aStock;
+
+        const aTotalUsd = Number(pricingMap[a.id]?.modality_a?.total_usd ?? a.price_usd ?? 999999);
+        const bTotalUsd = Number(pricingMap[b.id]?.modality_a?.total_usd ?? b.price_usd ?? 999999);
+        if (Math.abs(aTotalUsd - bTotalUsd) > 1) return aTotalUsd - bTotalUsd;
+
+        const aDays = Number(a.delivery_days ?? 99);
+        const bDays = Number(b.delivery_days ?? 99);
+        if (aDays !== bDays) return aDays - bDays;
+
+        return Number(b.warranty_days ?? 0) - Number(a.warranty_days ?? 0);
       });
-      setAgent4Result(advisorData || null);
+
+      const bestOffer = ranked[0] || null;
+      const bestPricing = bestOffer
+        ? pricingMap[bestOffer.id] || bestOffer.pricing_comparison || null
+        : pricingMap.reference || null;
+
+      let externalNote = null;
+      try {
+        const adv = await catalogController.consultPartPriceAndSpecAdvisor({
+          part_id: detail.part.id,
+        });
+        externalNote = adv?.summary || null;
+      } catch {
+        // El análisis real local de ofertas continúa garantizado aunque el endpoint adicional no responda
+      }
+
+      const summary = bestOffer
+        ? `Mejor opción CR: ${bestOffer.workshop?.business_name || 'Taller verificado'} por ${formatUsd(
+            bestOffer.price_usd
+          )} (${formatCrc(bestOffer.price_crc)}) · entrega en ${bestOffer.delivery_days}d · garantía de ${
+            bestOffer.warranty_days
+          }d · ${bestOffer.stock_qty} u. disponibles.`
+        : `No hay inventario local publicado aún para ${detail.part.oem_code}. Importación integral estimada desde ${formatUsd(
+            detail.part.reference_usd
+          )} o puedes solicitar cotización directa a talleres en CR.`;
+
+      setAgent4Result({
+        bestOffer,
+        bestPricing,
+        rankedOffers: ranked,
+        summary,
+        externalNote,
+      });
+      setBestOptionModalOpen(true);
     } catch (err) {
       const apiErr = catalogController.extractError(err);
       setAgent4Error(apiErr.message || 'No se pudo analizar la mejor opción disponible.');
     } finally {
       setAgent4Loading(false);
+    }
+  };
+
+  const resolveMountingSpecs = (targetPart, nodeMeta) => {
+    const sys = `${targetPart?.system_name || ''} ${targetPart?.name || ''}`.toLowerCase();
+    if (nodeMeta?.torqueNm) {
+      return {
+        torque: nodeMeta.torqueNm,
+        material: nodeMeta.material || 'Aleación OEM de fábrica',
+        steps: 'Limpiar roscas, aplicar torque cruzado en 2 pasos con torquímetro calibrado y revisar holgura final.',
+      };
+    }
+    if (/freno|disco|pastilla|c[áa]liper/.test(sys)) {
+      return {
+        torque: 'Pernos disco 12-14 Nm (fijador medio) · Cáliper 28 Nm',
+        material: 'Acero inoxidable templado / Aluminio forjado',
+        steps: 'Desengrasar pista de frenado con limpia-frenos, usar fijador de roscas azul en disco y purgar circuito DOT4.',
+      };
+    }
+    if (/horquilla|suspensi[oó]n|amortiguador|monoshock/.test(sys)) {
+      return {
+        torque: 'Tija superior 22 Nm · Tija inferior 17 Nm · Bieleta 59 Nm',
+        material: 'Aluminio anodizado / Acero cromo-silicio',
+        steps: 'Respetar estrictamente el par de tija inferior para evitar deformar las barras y purgar aire en horquilla.',
+      };
+    }
+    if (/culata|v[áa]lvula|pist[oó]n|cilindro|cigue|cigüe/.test(sys)) {
+      return {
+        torque: 'Tuercas de culata 38-45 Nm + secuencia en X · Bujía 13 Nm',
+        material: 'Aluminio tratado Nikasil / Titanio / Acero forjado',
+        steps: 'Lubricar falda y pernos con aceite limpio de motor, respetar marcas TDC de distribución y medir luz de válvulas.',
+      };
+    }
+    if (/o-?ring|ret[eé]n|empaque|sello|junta/.test(sys)) {
+      return {
+        torque: 'Tapas de cárter M6: 10 Nm · Asiento uniforme sin pellizcar labio',
+        material: 'Elastómero Viton / NBR alta temperatura',
+        steps: 'Limpiar ranura de asiento, lubricar ligeramente el O-ring o retén con aceite limpio/grasa de montaje antes de cerrar.',
+      };
+    }
+    return {
+      torque: 'Especificación estándar OEM M6: 10 Nm · M8: 22-28 Nm',
+      material: 'Componente OEM con tolerancias de fabricante',
+      steps: 'Comparar pieza retirada contra la referencia OEM y verificar empaques y pasadores antes del ajuste definitivo.',
+    };
+  };
+
+  const handleCheckCompatibility = async () => {
+    if (!detail?.part) return;
+    setCompatLoading(true);
+    try {
+      let currentGarage = garage;
+      try {
+        const freshGarage = await catalogController.listGarageVehicles();
+        if (Array.isArray(freshGarage)) {
+          currentGarage = freshGarage;
+          setGarage(freshGarage);
+        }
+      } catch {
+        // Utiliza el garaje ya cargado en memoria si falla actualización
+      }
+
+      const targetPart = detail.part;
+      const targetMoto = targetPart.motorcycle || {};
+
+      const evaluatedGarage = currentGarage.map((entry) => {
+        const m = entry.motorcycle || {};
+        const sameId = Number(entry.motorcycle_id) === Number(targetPart.motorcycle_id);
+        const sameBrandModel =
+          String(m.brand || '').toLowerCase() === String(targetMoto.brand || '').toLowerCase() &&
+          String(m.model || '').toLowerCase() === String(targetMoto.model || '').toLowerCase();
+        const sameYear = Number(m.year) === Number(targetMoto.year);
+        const sameCc = Number(m.engine_cc) === Number(targetMoto.engine_cc);
+        const exactMatch = sameId || (sameBrandModel && sameYear && sameCc);
+        return {
+          ...entry,
+          exactMatch,
+          partialFamilyMatch: !exactMatch && sameBrandModel,
+        };
+      });
+
+      const hasExactMatch = evaluatedGarage.some((e) => e.exactMatch);
+      const userMotoIds = new Set(currentGarage.map((g) => Number(g.motorcycle_id)));
+      const targetSystemLower = String(targetPart.system_name || '').toLowerCase();
+      const firstWord = String(targetPart.name || '').toLowerCase().split(' ')[0];
+
+      const equivalentParts = (allParts || [])
+        .filter((candidate) => {
+          if (Number(candidate.id) === Number(targetPart.id)) return false;
+          const belongsToGarageBike =
+            userMotoIds.size > 0
+              ? userMotoIds.has(Number(candidate.motorcycle_id))
+              : Number(candidate.motorcycle_id) !== Number(targetPart.motorcycle_id);
+          const sameSystem =
+            String(candidate.system_name || '').toLowerCase() === targetSystemLower ||
+            String(candidate.name || '').toLowerCase().includes(firstWord);
+          return belongsToGarageBike && sameSystem;
+        })
+        .slice(0, 4);
+
+      const mounting = resolveMountingSpecs(targetPart, selected3DNode);
+
+      setCompatReport({
+        part: targetPart,
+        targetMoto,
+        evaluatedGarage,
+        hasExactMatch,
+        equivalentParts,
+        mounting,
+      });
+      setCompatModalOpen(true);
+    } finally {
+      setCompatLoading(false);
     }
   };
 
@@ -362,7 +526,8 @@ export function OemPartDetailComparatorPage() {
                   src={part.motorcycle?.image_url}
                   brand={part.motorcycle?.brand}
                   model={part.motorcycle?.model}
-                  className="aspect-[16/10] w-full rounded-2xl border border-[#E5E7EB]"
+                  fit="cover"
+                  className="aspect-[4/3] w-full max-h-72 overflow-hidden rounded-2xl border border-[#E5E7EB]"
                 />
                 <p className="text-xs leading-relaxed text-[#52525B]">
                   El modelo 3D interactivo para{' '}
@@ -402,7 +567,7 @@ export function OemPartDetailComparatorPage() {
 
           {/* Derecha: Galería de Estudio + Ficha Técnica OEM */}
           <div className="ios-card-lg xl:col-span-5 flex h-full min-h-0 flex-col justify-between gap-3 overflow-hidden p-5">
-            <div className="space-y-3 apple-scroll pr-1 flex-1 min-h-0">
+            <div className="space-y-3 apple-scroll pb-6 pr-1 flex-1 min-h-0">
               <div className="relative overflow-hidden rounded-2xl border border-[#E5E7EB]">
                 <PartImage
                   src={part.image_url}
@@ -410,7 +575,8 @@ export function OemPartDetailComparatorPage() {
                   systemName={part.system_name}
                   partName={part.name}
                   alt={part.name}
-                  className="aspect-[4/3] w-full border-b-0"
+                  fit="cover"
+                  className="aspect-[4/3] w-full max-h-72 overflow-hidden rounded-2xl border-b-0"
                 />
                 <button
                   type="button"
@@ -537,7 +703,7 @@ export function OemPartDetailComparatorPage() {
               <div className="grid shrink-0 grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={handleRunAgent4}
+                  onClick={handleAnalyzeBestOption}
                   disabled={agent4Loading}
                   className="ios-btn-secondary py-2 text-xs"
                 >
@@ -558,11 +724,25 @@ export function OemPartDetailComparatorPage() {
                 </button>
               </div>
 
-              <div className="grid shrink-0 grid-cols-3 gap-1.5">
+              <button
+                type="button"
+                onClick={handleCheckCompatibility}
+                disabled={compatLoading}
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#DDD6FE] bg-[#FAF5FF] px-3 py-2 text-xs font-semibold text-[#6D28D9] transition hover:bg-[#F3E8FF]"
+              >
+                {compatLoading ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Wrench className="h-3.5 w-3.5" />
+                )}
+                Consultar compatibilidad y montaje
+              </button>
+
+              <div className="grid shrink-0 grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => setTutorialsOpen(true)}
-                  className="inline-flex items-center justify-center gap-1 rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] px-2 py-1.5 text-[11px] font-semibold text-[#09090B] transition hover:border-[#6D28D9]/45"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] px-2.5 py-1.5 text-[11px] font-semibold text-[#09090B] transition hover:border-[#6D28D9]/45"
                 >
                   <Youtube className="h-3.5 w-3.5 text-red-600 shrink-0" />
                   <span className="truncate">Ver Tutoriales de Montaje</span>
@@ -573,43 +753,12 @@ export function OemPartDetailComparatorPage() {
                   )}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2 py-1.5 text-[11px] font-semibold text-emerald-700 transition hover:bg-emerald-100"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-700 transition hover:bg-emerald-100"
                 >
                   <Smartphone className="h-3.5 w-3.5 shrink-0" />
                   <span className="truncate">Hablar por WhatsApp</span>
                   <ExternalLink className="h-2.5 w-2.5 shrink-0" />
                 </a>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const defaultMsg = `Precio y stock de ${part.oem_code} ${part.name}`;
-                    setWaPrompt(defaultMsg);
-                    setWaModalOpen(true);
-                    setWaLoading(true);
-                    setWaError('');
-                    try {
-                      const waData = await catalogController.sendWhatsAppPartInquiry({
-                        phone: '50688880000',
-                        sender_name: 'Comprador APEX',
-                        oem_code: part.oem_code,
-                        part_id: part.id,
-                        message: defaultMsg,
-                        channel: 'web_chat',
-                      });
-                      setWaResponse(waData || null);
-                    } catch (err) {
-                      setWaError(
-                        catalogController.extractError(err).message || 'No se pudo consultar el bot.'
-                      );
-                    } finally {
-                      setWaLoading(false);
-                    }
-                  }}
-                  className="inline-flex items-center justify-center gap-1 rounded-xl bg-emerald-600 px-2 py-1.5 text-[11px] font-semibold text-white transition hover:bg-emerald-700"
-                >
-                  <Smartphone className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate">Simulador Bot WhatsApp</span>
-                </button>
               </div>
             </div>
           </div>
@@ -668,7 +817,7 @@ export function OemPartDetailComparatorPage() {
             {offers.length === 0 ? (
               <div className="flex flex-1 min-h-0 flex-col justify-between gap-2 overflow-hidden">
                 <div className="shrink-0 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-900">
-                  Sin ofertas locales en este momento. Se muestra la simulación oficial de importación integral sobre el precio base OEM.
+                  Sin ofertas locales en este momento. Se muestra la estimación oficial de importación integral sobre el precio base OEM.
                 </div>
                 {pricingMap.reference && (
                   <div className="flex-1 min-h-0 overflow-y-auto pr-1">
@@ -772,99 +921,276 @@ export function OemPartDetailComparatorPage() {
           systemName={part.system_name}
           partName={part.name}
           alt={part.name}
-          className="h-80 w-full rounded-2xl border border-[#E5E7EB]"
+          fit="cover"
+          className="h-80 w-full overflow-hidden rounded-2xl border border-[#E5E7EB]"
         />
       </IosModal>
 
       <YouTubeTutorialsModal
         open={tutorialsOpen}
         onClose={() => setTutorialsOpen(false)}
-        query={`${part.motorcycle?.brand || ''} ${part.motorcycle?.model || ''} ${part.system_name || ''} ${part.name || ''}`.trim()}
-        subtitle={`${part.motorcycle?.brand || ''} ${part.motorcycle?.model || ''} · ${part.name}`}
+        query={`${part.oem_code || ''} ${part.name || ''} ${part.motorcycle?.brand || ''} ${part.motorcycle?.model || ''}`.trim()}
+        subtitle={`${part.motorcycle?.brand || ''} ${part.motorcycle?.model || ''} · ${part.name} (${part.oem_code})`}
       />
 
+      {/* Modal: Mejor Opción Recomendada en Costa Rica */}
       <IosModal
-        open={waModalOpen}
-        onClose={() => setWaModalOpen(false)}
-        title="Bot Inteligente WhatsApp · APEX OEM CR"
-        subtitle="Consulta en vivo al canal WhatsApp · stock en talleres + TC BCCR"
-        maxWidth="max-w-lg"
+        open={bestOptionModalOpen}
+        onClose={() => setBestOptionModalOpen(false)}
+        title="Análisis de Mejor Opción en Costa Rica"
+        subtitle={`${part.oem_code} · ${part.name}`}
+        maxWidth="max-w-xl"
       >
-        <div className="space-y-3 text-xs">
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (!waPrompt.trim() || waLoading) return;
-              setWaLoading(true);
-              setWaError('');
-              try {
-                const waData = await catalogController.sendWhatsAppPartInquiry({
-                  phone: '50688880000',
-                  sender_name: 'Comprador APEX',
-                  oem_code: part.oem_code,
-                  part_id: part.id,
-                  message: waPrompt.trim(),
-                  channel: 'web_chat',
-                });
-                setWaResponse(waData || null);
-              } catch (err) {
-                setWaError(
-                  catalogController.extractError(err).message || 'No se pudo consultar el bot.'
-                );
-              } finally {
-                setWaLoading(false);
-              }
-            }}
-            className="flex gap-2"
-          >
-            <input
-              type="text"
-              value={waPrompt}
-              onChange={(e) => setWaPrompt(e.target.value)}
-              placeholder="Consulta precio o disponibilidad por WhatsApp..."
-              className="ios-input flex-1 text-xs"
-            />
-            <button
-              type="submit"
-              disabled={waLoading}
-              className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-2 font-semibold text-white hover:bg-emerald-700"
-            >
-              {waLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-              Enviar
-            </button>
-          </form>
-
-          {waError && (
-            <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-red-800">
-              {waError}
-            </div>
-          )}
-
-          {waLoading ? (
-            <div className="flex items-center gap-2 rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-4 text-[#52525B]">
-              <Loader2 className="h-4 w-4 animate-spin text-emerald-600" />
-              <span>Consultando catálogo Sequelize y tasa oficial BCCR...</span>
-            </div>
-          ) : waResponse ? (
-            <div className="space-y-2.5 rounded-2xl border border-emerald-200 bg-emerald-50/50 p-3.5">
-              <div className="whitespace-pre-line leading-relaxed text-[#09090B]">
-                {waResponse.reply_text}
+        {agent4Result && (
+          <div className="space-y-4 text-xs">
+            <div className="rounded-2xl border border-[#DDD6FE] bg-[#FAF5FF] p-4 space-y-2">
+              <div className="flex items-center gap-1.5 font-bold text-[#6D28D9]">
+                <Sparkles className="h-4 w-4" />
+                Resumen Comparativo en Tiempo Real
               </div>
-              <div className="flex items-center justify-between border-t border-emerald-200 pt-2 text-[11px] text-[#52525B]">
-                <span>TC BCCR: ₡{Number(waResponse.exchange_rate_used || 512.8).toFixed(2)}</span>
-                <a
-                  href={waResponse.whatsapp_link || 'https://wa.me/50680002739'}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 font-bold text-emerald-700 hover:underline"
+              <p className="leading-relaxed text-[#09090B]">{agent4Result.summary}</p>
+              {agent4Result.externalNote && (
+                <p className="border-t border-[#DDD6FE] pt-2 text-[11px] text-[#52525B]">
+                  {agent4Result.externalNote}
+                </p>
+              )}
+            </div>
+
+            {agent4Result.bestOffer ? (
+              <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="font-bold text-sm text-[#09090B]">
+                      {agent4Result.bestOffer.workshop?.business_name || 'Taller Verificado CR'}
+                    </div>
+                    <div className="text-[11px] text-[#52525B]">
+                      {agent4Result.bestOffer.workshop?.canton}, {agent4Result.bestOffer.workshop?.province}
+                    </div>
+                  </div>
+                  <div className="text-right font-mono-tech">
+                    <div className="text-base font-bold text-[#6D28D9]">
+                      {formatCrc(agent4Result.bestOffer.price_crc)}
+                    </div>
+                    <div className="text-[11px] text-[#52525B]">
+                      {formatUsd(agent4Result.bestOffer.price_usd)} USD
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] p-2.5 font-mono-tech text-[11px]">
+                  <div>
+                    <span className="text-[10px] text-[#52525B]">Stock</span>
+                    <div className="font-bold text-[#09090B]">{agent4Result.bestOffer.stock_qty} u.</div>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-[#52525B]">Entrega</span>
+                    <div className="font-bold text-[#09090B]">{agent4Result.bestOffer.delivery_days}d</div>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-[#52525B]">Garantía</span>
+                    <div className="font-bold text-[#09090B]">{agent4Result.bestOffer.warranty_days}d</div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBestOptionModalOpen(false);
+                      handleSelectOfferToCheckout({
+                        offer: agent4Result.bestOffer,
+                        selectedModality: 'contacto_directo',
+                        pricingBreakdown: agent4Result.bestPricing,
+                      });
+                    }}
+                    className="ios-btn-primary flex-1 py-2 text-xs"
+                  >
+                    <ShoppingCart className="h-3.5 w-3.5" />
+                    Agregar al Carrito y Comprar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBestOptionModalOpen(false);
+                      navigate(
+                        `/comprador/solicitudes?new_request=1&motorcycle_id=${part.motorcycle_id}&part_name=${encodeURIComponent(
+                          part.name
+                        )}&oem_code=${encodeURIComponent(part.oem_code)}`
+                      );
+                    }}
+                    className="ios-btn-secondary py-2 px-3 text-xs"
+                  >
+                    <FileQuestion className="h-3.5 w-3.5" />
+                    Solicitar Cotización
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBestOptionModalOpen(false);
+                    navigate(
+                      `/comprador/solicitudes?new_request=1&motorcycle_id=${part.motorcycle_id}&part_name=${encodeURIComponent(
+                        part.name
+                      )}&oem_code=${encodeURIComponent(part.oem_code)}`
+                    );
+                  }}
+                  className="ios-btn-primary flex-1 py-2 text-xs"
                 >
-                  Abrir en WhatsApp Web
-                  <ExternalLink className="h-3 w-3" />
-                </a>
+                  <FileQuestion className="h-3.5 w-3.5" />
+                  Solicitar Cotización a Talleres en CR
+                </button>
+                {agent4Result.bestPricing && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBestOptionModalOpen(false);
+                      handleSelectOfferToCheckout({
+                        offer: null,
+                        selectedModality: 'logistica_integral',
+                        pricingBreakdown: agent4Result.bestPricing,
+                      });
+                    }}
+                    className="ios-btn-secondary py-2 px-3 text-xs"
+                  >
+                    <ShoppingCart className="h-3.5 w-3.5" />
+                    Agregar al Carrito (Importación)
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </IosModal>
+
+      {/* Modal: Compatibilidad con Garaje y Montaje / Torque */}
+      <IosModal
+        open={compatModalOpen}
+        onClose={() => setCompatModalOpen(false)}
+        title="Compatibilidad en tu Garaje y Montaje OEM"
+        subtitle={`${part.oem_code} · ${part.name}`}
+        maxWidth="max-w-2xl"
+      >
+        {compatReport && (
+          <div className="space-y-4 text-xs">
+            <div
+              className={`rounded-2xl border p-3.5 ${
+                compatReport.hasExactMatch
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-950'
+                  : 'border-amber-200 bg-amber-50 text-amber-950'
+              }`}
+            >
+              <div className="flex items-center gap-2 font-bold">
+                <CheckCircle2
+                  className={`h-4 w-4 ${
+                    compatReport.hasExactMatch ? 'text-emerald-600' : 'text-amber-600'
+                  }`}
+                />
+                {compatReport.hasExactMatch
+                  ? `Compatibilidad exacta verificada con tu garaje (${compatReport.targetMoto.brand} ${compatReport.targetMoto.model} ${compatReport.targetMoto.year} · ${compatReport.targetMoto.engine_cc}cc).`
+                  : compatReport.evaluatedGarage.length === 0
+                    ? `Pieza original diseñada para ${compatReport.targetMoto.brand || ''} ${compatReport.targetMoto.model || ''} (${compatReport.targetMoto.year || ''} · ${compatReport.targetMoto.engine_cc || ''}cc). Registra tu motocicleta en el Garaje para validación automática.`
+                    : `Esta referencia corresponde a ${compatReport.targetMoto.brand || ''} ${compatReport.targetMoto.model || ''} (${compatReport.targetMoto.year || ''} · ${compatReport.targetMoto.engine_cc || ''}cc). Revisa debajo el estado frente a las motos de tu garaje.`}
               </div>
             </div>
-          ) : null}
-        </div>
+
+            {compatReport.evaluatedGarage.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-[#52525B]">
+                  Motocicletas en tu Garaje ({compatReport.evaluatedGarage.length})
+                </p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {compatReport.evaluatedGarage.map((entry) => (
+                    <div
+                      key={entry.id}
+                      className={`rounded-xl border p-3 ${
+                        entry.exactMatch
+                          ? 'border-emerald-300 bg-emerald-50/40'
+                          : 'border-[#E5E7EB] bg-[#F5F5F7]/70'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-[#09090B]">
+                          {entry.motorcycle?.brand} {entry.motorcycle?.model}
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                            entry.exactMatch
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : entry.partialFamilyMatch
+                                ? 'bg-amber-100 text-amber-800'
+                                : 'bg-white text-[#52525B]'
+                          }`}
+                        >
+                          {entry.exactMatch
+                            ? 'Compatible Exacto'
+                            : entry.partialFamilyMatch
+                              ? 'Verificar Año'
+                              : 'Otro Modelo'}
+                        </span>
+                      </div>
+                      <p className="mt-1 font-mono-tech text-[11px] text-[#52525B]">
+                        Año: {entry.motorcycle?.year} · {entry.motorcycle?.engine_cc}cc
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-3.5 space-y-2">
+              <div className="flex items-center gap-1.5 font-bold text-[#09090B]">
+                <Wrench className="h-4 w-4 text-[#6D28D9]" />
+                Especificaciones de Montaje y Torque
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <div className="rounded-xl border border-[#E5E7EB] bg-white p-2.5">
+                  <span className="text-[10px] text-[#52525B]">Par de Apriete Recomendado</span>
+                  <div className="font-mono-tech font-bold text-[#6D28D9]">
+                    {compatReport.mounting.torque}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[#E5E7EB] bg-white p-2.5">
+                  <span className="text-[10px] text-[#52525B]">Material / Especificación</span>
+                  <div className="font-semibold text-[#09090B]">
+                    {compatReport.mounting.material}
+                  </div>
+                </div>
+              </div>
+              <p className="text-[11px] leading-relaxed text-[#18181B]">
+                <strong>Procedimiento:</strong> {compatReport.mounting.steps}
+              </p>
+            </div>
+
+            {compatReport.equivalentParts.length > 0 && !compatReport.hasExactMatch && (
+              <div className="space-y-2">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-[#6D28D9]">
+                  Equivalentes sugeridos para tu motocicleta
+                </p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {compatReport.equivalentParts.map((eq) => (
+                    <Link
+                      key={eq.id}
+                      to={`/comprador/piezas/${eq.id}`}
+                      onClick={() => setCompatModalOpen(false)}
+                      className="flex items-center justify-between rounded-xl border border-[#E5E7EB] bg-white p-2.5 hover:border-[#6D28D9]/50"
+                    >
+                      <div className="min-w-0 pr-2">
+                        <div className="truncate font-bold text-[#09090B]">{eq.name}</div>
+                        <div className="truncate font-mono-tech text-[10px] text-[#52525B]">
+                          {eq.oem_code} · {eq.motorcycle?.brand} {eq.motorcycle?.model}
+                        </div>
+                      </div>
+                      <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#6D28D9]" />
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </IosModal>
     </div>
   );
@@ -1000,113 +1326,6 @@ function ModalitySideBySideCards({ offer, pricing, part, onSelectModality }) {
           <ArrowRight className="h-3.5 w-3.5" />
         </button>
       </div>
-      <IosModal
-        open={zoomOpen}
-        onClose={() => setZoomOpen(false)}
-        title={part.name}
-        subtitle={`${part.motorcycle?.brand || ''} ${part.motorcycle?.model || ''} · Código OEM ${part.oem_code}`}
-        maxWidth="max-w-2xl"
-      >
-        <PartImage
-          src={part.image_url}
-          brand={part.motorcycle?.brand}
-          systemName={part.system_name}
-          partName={part.name}
-          alt={part.name}
-          className="h-80 w-full rounded-2xl border border-[#E5E7EB]"
-        />
-      </IosModal>
-
-      <YouTubeTutorialsModal
-        open={tutorialsOpen}
-        onClose={() => setTutorialsOpen(false)}
-        query={`${part.motorcycle?.brand || ''} ${part.motorcycle?.model || ''} ${part.system_name || ''} ${part.name || ''}`.trim()}
-        subtitle={`${part.motorcycle?.brand || ''} ${part.motorcycle?.model || ''} · ${part.name}`}
-      />
-
-      <IosModal
-        open={waModalOpen}
-        onClose={() => setWaModalOpen(false)}
-        title="Bot Inteligente WhatsApp · APEX OEM CR"
-        subtitle="Consulta en vivo al canal WhatsApp · stock en talleres + TC BCCR"
-        maxWidth="max-w-lg"
-      >
-        <div className="space-y-3 text-xs">
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (!waPrompt.trim() || waLoading) return;
-              setWaLoading(true);
-              setWaError('');
-              try {
-                const waData = await catalogController.sendWhatsAppPartInquiry({
-                  phone: '50688880000',
-                  sender_name: 'Comprador APEX',
-                  oem_code: part.oem_code,
-                  part_id: part.id,
-                  message: waPrompt.trim(),
-                  channel: 'web_chat',
-                });
-                setWaResponse(waData || null);
-              } catch (err) {
-                setWaError(
-                  catalogController.extractError(err).message || 'No se pudo consultar el bot.'
-                );
-              } finally {
-                setWaLoading(false);
-              }
-            }}
-            className="flex gap-2"
-          >
-            <input
-              type="text"
-              value={waPrompt}
-              onChange={(e) => setWaPrompt(e.target.value)}
-              placeholder="Consulta precio o disponibilidad por WhatsApp..."
-              className="ios-input flex-1 text-xs"
-            />
-            <button
-              type="submit"
-              disabled={waLoading}
-              className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-2 font-semibold text-white hover:bg-emerald-700"
-            >
-              {waLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-              Enviar
-            </button>
-          </form>
-
-          {waError && (
-            <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-red-800">
-              {waError}
-            </div>
-          )}
-
-          {waLoading ? (
-            <div className="flex items-center gap-2 rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-4 text-[#52525B]">
-              <Loader2 className="h-4 w-4 animate-spin text-emerald-600" />
-              <span>Consultando catálogo Sequelize y tasa oficial BCCR...</span>
-            </div>
-          ) : waResponse ? (
-            <div className="space-y-2.5 rounded-2xl border border-emerald-200 bg-emerald-50/50 p-3.5">
-              <div className="whitespace-pre-line leading-relaxed text-[#09090B]">
-                {waResponse.reply_text}
-              </div>
-              <div className="flex items-center justify-between border-t border-emerald-200 pt-2 text-[11px] text-[#52525B]">
-                <span>TC BCCR: ₡{Number(waResponse.exchange_rate_used || 512.8).toFixed(2)}</span>
-                <a
-                  href={waResponse.whatsapp_link || 'https://wa.me/50680002739'}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 font-bold text-emerald-700 hover:underline"
-                >
-                  Abrir en WhatsApp Web
-                  <ExternalLink className="h-3 w-3" />
-                </a>
-              </div>
-            </div>
-          ) : null}
-        </div>
-      </IosModal>
     </div>
   );
 }

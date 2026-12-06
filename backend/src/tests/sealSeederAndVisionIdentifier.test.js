@@ -23,7 +23,7 @@ describe('Seals/O-Rings Catalog Seeder & Visual Part Identifier', () => {
     await sequelize.close();
   });
 
-  test('SEAL_AND_ORING_TEMPLATES defines 80 unique technical seals/O-rings per bike and maps imageManifest to oring-seal.svg', () => {
+  test('SEAL_AND_ORING_TEMPLATES defines 80 unique technical seals/O-rings per bike and maps imageManifest to oring-seal.jpg', () => {
     expect(Array.isArray(SEAL_AND_ORING_TEMPLATES)).toBe(true);
     expect(SEAL_AND_ORING_TEMPLATES.length).toBe(80);
 
@@ -54,7 +54,7 @@ describe('Seals/O-Rings Catalog Seeder & Visual Part Identifier', () => {
         'Sistema de Lubricación y Bomba de Aceite',
         'O-ring Tapa Filtro de Aceite 24x2.5mm NBR'
       )
-    ).toBe('/images/parts/oring-seal.svg');
+    ).toBe('/images/parts/oring-seal.jpg');
   });
 
   test('normalizeSearchText removes diacritics cleanly and createPartVisionIdentifier requires image or description', async () => {

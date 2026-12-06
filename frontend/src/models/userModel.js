@@ -39,10 +39,11 @@ export function getRoleDisplayName(role) {
 
 export function hasCompleteCostaRicaDeliveryProfile(user) {
   if (!user || typeof user !== 'object') return false;
+  const phoneDigits = String(user.phone || '').replace(/\D/g, '');
   return Boolean(
     String(user.full_name || '').trim().length >= 3 &&
       String(user.national_id || '').trim().length >= 9 &&
-      String(user.phone || '').trim().length >= 8 &&
+      phoneDigits.length >= 8 &&
       String(user.province || '').trim() &&
       String(user.canton || '').trim().length >= 2 &&
       String(user.district || '').trim().length >= 2 &&

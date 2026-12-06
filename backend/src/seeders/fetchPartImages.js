@@ -193,143 +193,156 @@ const PART_ASSET_SPECS = [
     shape: 'stator',
     searchQueries: ['motorcycle stator magneto coil', 'iridium spark plug'],
   },
+  {
+    slug: 'oring-seal',
+    title: 'O-Rings, Retenes y Empaques OEM',
+    codeHint: 'VITON / NBR · DIN 3771',
+    shape: 'oring',
+    searchQueries: ['rubber o-ring seals oil seal gasket', 'motorcycle gasket seal kit'],
+  },
 ];
 
-function renderMotoSvg({ title, subtitle, accent }) {
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" width="640" height="400">
+function renderMotoSvg({ accent }) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" preserveAspectRatio="xMidYMid slice">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#F5F5F7"/>
-      <stop offset="100%" stop-color="#FFFFFF"/>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#09090B"/>
+      <stop offset="55%" stop-color="#18181B"/>
+      <stop offset="100%" stop-color="#27272A"/>
     </linearGradient>
-    <linearGradient id="accentGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="${accent}" stop-opacity="0.18"/>
-      <stop offset="100%" stop-color="#6D28D9" stop-opacity="0.06"/>
-    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.55">
+      <stop offset="0%" stop-color="${accent}" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#6D28D9" stop-opacity="0"/>
+    </radialGradient>
   </defs>
   <rect width="640" height="400" fill="url(#bg)"/>
-  <ellipse cx="320" cy="316" rx="220" ry="22" fill="#09090B" fill-opacity="0.08"/>
-  <circle cx="485" cy="245" r="78" fill="none" stroke="#18181B" stroke-width="18"/>
-  <circle cx="485" cy="245" r="56" fill="none" stroke="#D4D4D8" stroke-width="5"/>
-  <circle cx="485" cy="245" r="18" fill="${accent}"/>
-  <circle cx="155" cy="248" r="72" fill="none" stroke="#18181B" stroke-width="20"/>
-  <circle cx="155" cy="248" r="50" fill="none" stroke="#D4D4D8" stroke-width="5"/>
-  <circle cx="155" cy="248" r="20" fill="${accent}"/>
-  <g stroke="#9CA3AF" stroke-width="2.5">
-    <line x1="485" y1="189" x2="485" y2="301"/>
-    <line x1="429" y1="245" x2="541" y2="245"/>
-    <line x1="445" y1="205" x2="525" y2="285"/>
-    <line x1="525" y1="205" x2="445" y2="285"/>
-    <line x1="155" y1="198" x2="155" y2="298"/>
-    <line x1="105" y1="248" x2="205" y2="248"/>
-    <line x1="120" y1="213" x2="190" y2="283"/>
-    <line x1="190" y1="213" x2="120" y2="283"/>
+  <rect width="640" height="400" fill="url(#glow)"/>
+  <ellipse cx="320" cy="356" rx="280" ry="26" fill="#000000" fill-opacity="0.45"/>
+  <circle cx="515" cy="260" r="98" fill="none" stroke="#3F3F46" stroke-width="24"/>
+  <circle cx="515" cy="260" r="70" fill="none" stroke="#E4E4E7" stroke-width="6"/>
+  <circle cx="515" cy="260" r="24" fill="${accent}"/>
+  <circle cx="125" cy="264" r="92" fill="none" stroke="#3F3F46" stroke-width="26"/>
+  <circle cx="125" cy="264" r="64" fill="none" stroke="#E4E4E7" stroke-width="6"/>
+  <circle cx="125" cy="264" r="26" fill="${accent}"/>
+  <g stroke="#71717A" stroke-width="3">
+    <line x1="515" y1="190" x2="515" y2="330"/>
+    <line x1="445" y1="260" x2="585" y2="260"/>
+    <line x1="466" y1="211" x2="564" y2="309"/>
+    <line x1="564" y1="211" x2="466" y2="309"/>
+    <line x1="125" y1="200" x2="125" y2="328"/>
+    <line x1="61" y1="264" x2="189" y2="264"/>
+    <line x1="80" y1="219" x2="170" y2="309"/>
+    <line x1="170" y1="219" x2="80" y2="309"/>
   </g>
-  <path d="M155 248 L295 232 L345 162 L238 148 Z" fill="none" stroke="#52525B" stroke-width="11" stroke-linejoin="round"/>
-  <path d="M295 232 L392 128" stroke="#18181B" stroke-width="14" stroke-linecap="round"/>
-  <path d="M392 128 L485 245" stroke="#D4D4D8" stroke-width="16" stroke-linecap="round"/>
-  <path d="M402 128 L475 215" stroke="#18181B" stroke-width="10" stroke-linecap="round"/>
-  <rect x="268" y="170" width="84" height="68" rx="12" fill="#27272A"/>
-  <rect x="282" y="182" width="38" height="36" rx="6" fill="#71717A"/>
-  <path d="M210 132 L338 134 L388 106 L230 108 Z" fill="${accent}"/>
-  <path d="M98 146 L212 126 L236 142 L134 156 Z" fill="${accent}" fill-opacity="0.9"/>
-  <path d="M430 144 Q492 132 544 154 L490 162 Z" fill="${accent}"/>
-  <path d="M126 164 L224 148 L264 170 L172 184 Z" fill="#18181B"/>
-  <rect x="24" y="22" width="142" height="28" rx="14" fill="url(#accentGrad)" stroke="${accent}" stroke-opacity="0.35"/>
-  <text x="95" y="40" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="11" font-weight="700" fill="${accent}">OEM STUDIO SERIES</text>
-  <text x="320" y="362" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="20" font-weight="800" fill="#09090B">${title}</text>
-  <text x="320" y="384" text-anchor="middle" font-family="JetBrains Mono,Consolas,monospace" font-size="11" font-weight="600" fill="#52525B">${subtitle}</text>
+  <path d="M125 264 L290 242 L352 150 L226 132 Z" fill="none" stroke="#A1A1AA" stroke-width="14" stroke-linejoin="round"/>
+  <path d="M290 242 L408 108" stroke="#E4E4E7" stroke-width="18" stroke-linecap="round"/>
+  <path d="M408 108 L515 260" stroke="#71717A" stroke-width="20" stroke-linecap="round"/>
+  <path d="M420 108 L504 226" stroke="${accent}" stroke-width="12" stroke-linecap="round"/>
+  <rect x="256" y="162" width="104" height="84" rx="16" fill="#27272A" stroke="#71717A" stroke-width="4"/>
+  <rect x="274" y="176" width="46" height="44" rx="8" fill="#52525B"/>
+  <path d="M188 112 L344 114 L404 78 L210 82 Z" fill="${accent}"/>
+  <path d="M52 130 L192 104 L220 124 L94 142 Z" fill="${accent}" fill-opacity="0.95"/>
+  <path d="M452 132 Q528 116 592 146 L522 154 Z" fill="${accent}"/>
+  <path d="M90 152 L208 134 L256 160 L146 178 Z" fill="#27272A"/>
 </svg>`;
 }
 
 function renderPartVectorShape(shape) {
   switch (shape) {
     case 'piston':
-      return `<rect x="235" y="102" width="170" height="145" rx="20" fill="#E4E4E7" stroke="#18181B" stroke-width="7"/>
-        <line x1="235" y1="128" x2="405" y2="128" stroke="#6D28D9" stroke-width="5"/>
-        <line x1="235" y1="148" x2="405" y2="148" stroke="#18181B" stroke-width="4"/>
-        <circle cx="320" cy="196" r="28" fill="#FFFFFF" stroke="#18181B" stroke-width="6"/>
-        <circle cx="320" cy="196" r="14" fill="#6D28D9" fill-opacity="0.25" stroke="#6D28D9" stroke-width="3"/>`;
+      return `<rect x="175" y="48" width="290" height="304" rx="34" fill="#27272A" stroke="#E4E4E7" stroke-width="10"/>
+        <line x1="175" y1="98" x2="465" y2="98" stroke="#9D00FF" stroke-width="9"/>
+        <line x1="175" y1="132" x2="465" y2="132" stroke="#A1A1AA" stroke-width="7"/>
+        <circle cx="320" cy="236" r="54" fill="#09090B" stroke="#E4E4E7" stroke-width="10"/>
+        <circle cx="320" cy="236" r="28" fill="#6D28D9" fill-opacity="0.35" stroke="#9D00FF" stroke-width="5"/>`;
     case 'brake':
-      return `<circle cx="320" cy="176" r="92" fill="none" stroke="#18181B" stroke-width="18"/>
-        <circle cx="320" cy="176" r="64" fill="none" stroke="#71717A" stroke-width="8" stroke-dasharray="14 10"/>
-        <circle cx="320" cy="176" r="36" fill="#F3E8FF" stroke="#6D28D9" stroke-width="5"/>
-        <path d="M368 96 L422 126 L414 198 L368 182 Z" fill="#18181B"/>`;
+      return `<circle cx="320" cy="200" r="158" fill="none" stroke="#E4E4E7" stroke-width="26"/>
+        <circle cx="320" cy="200" r="110" fill="none" stroke="#71717A" stroke-width="12" stroke-dasharray="22 14"/>
+        <circle cx="320" cy="200" r="64" fill="#18181B" stroke="#9D00FF" stroke-width="8"/>
+        <path d="M402 64 L504 114 L490 236 L402 208 Z" fill="#6D28D9"/>`;
     case 'fork':
-      return `<rect x="255" y="76" width="28" height="196" rx="8" fill="#71717A" stroke="#18181B" stroke-width="5"/>
-        <rect x="357" y="76" width="28" height="196" rx="8" fill="#71717A" stroke="#18181B" stroke-width="5"/>
-        <rect x="260" y="168" width="18" height="106" rx="4" fill="#E4E4E7" stroke="#52525B" stroke-width="3"/>
-        <rect x="362" y="168" width="18" height="106" rx="4" fill="#E4E4E7" stroke="#52525B" stroke-width="3"/>
-        <rect x="242" y="96" width="156" height="22" rx="8" fill="#6D28D9"/>`;
+      return `<rect x="206" y="18" width="52" height="364" rx="12" fill="#D4D4D8" stroke="#18181B" stroke-width="6"/>
+        <rect x="382" y="18" width="52" height="364" rx="12" fill="#D4D4D8" stroke="#18181B" stroke-width="6"/>
+        <rect x="216" y="188" width="32" height="194" rx="6" fill="#71717A" stroke="#E4E4E7" stroke-width="4"/>
+        <rect x="392" y="188" width="32" height="194" rx="6" fill="#71717A" stroke="#E4E4E7" stroke-width="4"/>
+        <rect x="176" y="64" width="288" height="38" rx="12" fill="#6D28D9"/>`;
     case 'shock':
-      return `<rect x="298" y="74" width="44" height="198" rx="14" fill="#E4E4E7" stroke="#18181B" stroke-width="5"/>
-        <path d="M286 122 L354 134 M286 146 L354 158 M286 170 L354 182 M286 194 L354 206 M286 218 L354 230" stroke="#6D28D9" stroke-width="9" stroke-linecap="round"/>
-        <rect x="352" y="88" width="26" height="72" rx="10" fill="#18181B"/>`;
+      return `<rect x="278" y="20" width="84" height="360" rx="20" fill="#27272A" stroke="#E4E4E7" stroke-width="8"/>
+        <path d="M248 94 L392 118 M248 142 L392 166 M248 190 L392 214 M248 238 L392 262 M248 286 L392 310" stroke="#9D00FF" stroke-width="16" stroke-linecap="round"/>
+        <rect x="384" y="42" width="48" height="128" rx="16" fill="#52525B" stroke="#E4E4E7" stroke-width="5"/>`;
     case 'exhaust':
-      return `<path d="M168 232 Q226 112 318 168 T456 138" fill="none" stroke="#71717A" stroke-width="22" stroke-linecap="round"/>
-        <rect x="356" y="114" width="138" height="52" rx="18" fill="#E4E4E7" stroke="#18181B" stroke-width="6"/>
-        <rect x="470" y="116" width="26" height="48" rx="8" fill="#6D28D9"/>`;
+      return `<path d="M48 310 Q154 94 316 196 T572 142" fill="none" stroke="#A1A1AA" stroke-width="34" stroke-linecap="round"/>
+        <rect x="348" y="106" width="246" height="92" rx="28" fill="#27272A" stroke="#E4E4E7" stroke-width="9"/>
+        <rect x="550" y="110" width="44" height="84" rx="12" fill="#6D28D9"/>`;
     case 'wheel':
-      return `<circle cx="320" cy="176" r="94" fill="none" stroke="#18181B" stroke-width="18"/>
-        <circle cx="320" cy="176" r="76" fill="none" stroke="#D4D4D8" stroke-width="5"/>
-        <circle cx="320" cy="176" r="24" fill="#6D28D9"/>
-        <g stroke="#71717A" stroke-width="2.5">
-          <line x1="320" y1="100" x2="320" y2="252"/>
-          <line x1="244" y1="176" x2="396" y2="176"/>
-          <line x1="266" y1="122" x2="374" y2="230"/>
-          <line x1="374" y1="122" x2="266" y2="230"/>
+      return `<circle cx="320" cy="200" r="164" fill="none" stroke="#E4E4E7" stroke-width="26"/>
+        <circle cx="320" cy="200" r="134" fill="none" stroke="#71717A" stroke-width="8"/>
+        <circle cx="320" cy="200" r="44" fill="#6D28D9" stroke="#FFFFFF" stroke-width="5"/>
+        <g stroke="#A1A1AA" stroke-width="4">
+          <line x1="320" y1="66" x2="320" y2="334"/>
+          <line x1="186" y1="200" x2="454" y2="200"/>
+          <line x1="226" y1="106" x2="414" y2="294"/>
+          <line x1="414" y1="106" x2="226" y2="294"/>
         </g>`;
     case 'clutch':
-      return `<circle cx="320" cy="176" r="88" fill="#E4E4E7" stroke="#18181B" stroke-width="8"/>
-        <circle cx="320" cy="176" r="62" fill="#FFFFFF" stroke="#6D28D9" stroke-width="6" stroke-dasharray="22 8"/>
-        <circle cx="320" cy="176" r="22" fill="#18181B"/>`;
+      return `<circle cx="320" cy="200" r="158" fill="#27272A" stroke="#E4E4E7" stroke-width="12"/>
+        <circle cx="320" cy="200" r="112" fill="#18181B" stroke="#9D00FF" stroke-width="10" stroke-dasharray="34 12"/>
+        <circle cx="320" cy="200" r="42" fill="#E4E4E7"/>`;
     case 'radiator':
-      return `<rect x="220" y="92" width="200" height="168" rx="14" fill="#E4E4E7" stroke="#18181B" stroke-width="6"/>
-        <g stroke="#52525B" stroke-width="3">
-          <line x1="240" y1="114" x2="400" y2="114"/>
-          <line x1="240" y1="138" x2="400" y2="138"/>
-          <line x1="240" y1="162" x2="400" y2="162"/>
-          <line x1="240" y1="186" x2="400" y2="186"/>
-          <line x1="240" y1="210" x2="400" y2="210"/>
-          <line x1="240" y1="234" x2="400" y2="234"/>
+      return `<rect x="140" y="48" width="360" height="304" rx="22" fill="#27272A" stroke="#E4E4E7" stroke-width="10"/>
+        <g stroke="#71717A" stroke-width="5">
+          <line x1="172" y1="88" x2="468" y2="88"/>
+          <line x1="172" y1="132" x2="468" y2="132"/>
+          <line x1="172" y1="176" x2="468" y2="176"/>
+          <line x1="172" y1="220" x2="468" y2="220"/>
+          <line x1="172" y1="264" x2="468" y2="264"/>
+          <line x1="172" y1="308" x2="468" y2="308"/>
         </g>
-        <rect x="298" y="72" width="44" height="20" rx="6" fill="#6D28D9"/>`;
+        <rect x="282" y="18" width="76" height="32" rx="8" fill="#6D28D9"/>`;
     case 'stator':
-      return `<circle cx="320" cy="176" r="82" fill="#FFFFFF" stroke="#18181B" stroke-width="7"/>
-        <circle cx="320" cy="176" r="56" fill="none" stroke="#6D28D9" stroke-width="24" stroke-dasharray="18 10"/>
-        <circle cx="320" cy="176" r="28" fill="#E4E4E7" stroke="#18181B" stroke-width="5"/>`;
+      return `<circle cx="320" cy="200" r="148" fill="#18181B" stroke="#E4E4E7" stroke-width="10"/>
+        <circle cx="320" cy="200" r="102" fill="none" stroke="#9D00FF" stroke-width="40" stroke-dasharray="28 14"/>
+        <circle cx="320" cy="200" r="52" fill="#27272A" stroke="#E4E4E7" stroke-width="8"/>`;
+    case 'oring':
+      return `<circle cx="230" cy="200" r="126" fill="none" stroke="#09090B" stroke-width="42"/>
+        <circle cx="230" cy="200" r="126" fill="none" stroke="#52525B" stroke-width="6" stroke-dasharray="32 280"/>
+        <circle cx="430" cy="148" r="88" fill="#18181B" stroke="#9D00FF" stroke-width="16"/>
+        <circle cx="438" cy="284" r="54" fill="none" stroke="#D97706" stroke-width="18"/>`;
     default:
-      return `<rect x="220" y="96" width="200" height="160" rx="22" fill="#E4E4E7" stroke="#18181B" stroke-width="6"/>
-        <circle cx="320" cy="176" r="46" fill="#FFFFFF" stroke="#6D28D9" stroke-width="6"/>
-        <circle cx="255" cy="128" r="8" fill="#18181B"/>
-        <circle cx="385" cy="128" r="8" fill="#18181B"/>
-        <circle cx="255" cy="224" r="8" fill="#18181B"/>
-        <circle cx="385" cy="224" r="8" fill="#18181B"/>`;
+      return `<rect x="136" y="54" width="368" height="292" rx="34" fill="#27272A" stroke="#E4E4E7" stroke-width="10"/>
+        <circle cx="320" cy="200" r="82" fill="#09090B" stroke="#9D00FF" stroke-width="10"/>
+        <circle cx="196" cy="112" r="14" fill="#E4E4E7"/>
+        <circle cx="444" cy="112" r="14" fill="#E4E4E7"/>
+        <circle cx="196" cy="288" r="14" fill="#E4E4E7"/>
+        <circle cx="444" cy="288" r="14" fill="#E4E4E7"/>`;
   }
 }
 
-function renderPartSvg({ title, codeHint, shape }) {
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" width="640" height="400">
+function renderPartSvg({ shape }) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" preserveAspectRatio="xMidYMid slice">
   <defs>
-    <linearGradient id="partBg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#F5F5F7"/>
-      <stop offset="100%" stop-color="#FFFFFF"/>
+    <linearGradient id="partBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#09090B"/>
+      <stop offset="60%" stop-color="#18181B"/>
+      <stop offset="100%" stop-color="#27272A"/>
     </linearGradient>
+    <radialGradient id="partGlow" cx="0.5" cy="0.5" r="0.6">
+      <stop offset="0%" stop-color="#6D28D9" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#09090B" stop-opacity="0"/>
+    </radialGradient>
   </defs>
   <rect width="640" height="400" fill="url(#partBg)"/>
-  <g stroke="#E5E7EB" stroke-width="1">
+  <rect width="640" height="400" fill="url(#partGlow)"/>
+  <g stroke="#27272A" stroke-width="1.5">
     <line x1="0" y1="80" x2="640" y2="80"/>
     <line x1="0" y1="160" x2="640" y2="160"/>
     <line x1="0" y1="240" x2="640" y2="240"/>
+    <line x1="0" y1="320" x2="640" y2="320"/>
     <line x1="160" y1="0" x2="160" y2="400"/>
     <line x1="320" y1="0" x2="320" y2="400"/>
     <line x1="480" y1="0" x2="480" y2="400"/>
   </g>
   ${renderPartVectorShape(shape)}
-  <rect x="24" y="22" width="166" height="26" rx="13" fill="#F3E8FF"/>
-  <text x="107" y="39" text-anchor="middle" font-family="JetBrains Mono,Consolas,monospace" font-size="10.5" font-weight="700" fill="#6D28D9">PRECISION OEM PART</text>
-  <text x="320" y="326" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="19" font-weight="800" fill="#09090B">${title}</text>
-  <text x="320" y="352" text-anchor="middle" font-family="JetBrains Mono,Consolas,monospace" font-size="11.5" font-weight="600" fill="#52525B">${codeHint}</text>
 </svg>`;
 }
 

@@ -110,29 +110,52 @@ export function resolveFallbackPartSlug(systemName = '', partName = '') {
   return 'cylinder-head';
 }
 
-// Solo fotografías reales verificadas de repuestos (descarta fotos genéricas de motos/autos completos)
-const VERIFIED_REAL_PART_URLS = new Set([
-  '/images/parts/brake-disc-pads.jpg',
-  '/images/parts/oil-filter-pump.jpg',
-  '/images/parts/piston-kit.jpg',
+// Catálogo completo de fotografías reales verificadas en /images/parts/*.jpg
+const PART_IMAGE_SLUGS = new Set([
+  'piston-kit',
+  'cylinder-head',
+  'valves-camshaft',
+  'crankshaft-rod',
+  'clutch-transmission',
+  'intake-injector',
+  'oil-filter-pump',
+  'radiator-cooling',
+  'exhaust-titanium',
+  'front-fork',
+  'rear-shock',
+  'brake-disc-pads',
+  'wheel-hub-spokes',
+  'plastics-seat',
+  'stator-spark',
+  'oring-seal',
 ]);
 
-function sanitizePartImageUrl(rawUrl, isMotorcycle, fallbackUrl) {
+function sanitizePartImageUrl(rawUrl, isMotorcycle, fallbackJpgUrl) {
   const clean = resolveUploadOrAssetUrl(rawUrl);
-  if (!clean) return fallbackUrl;
-  if (isMotorcycle) return clean;
+  if (!clean) return fallbackJpgUrl;
+  if (isMotorcycle) {
+    if (clean.startsWith('/images/motos/') && clean.endsWith('.svg')) {
+      return clean.replace(/\.svg$/i, '.jpg');
+    }
+    return clean;
+  }
 
   if (clean.startsWith('/images/motos/')) {
-    return fallbackUrl;
+    return fallbackJpgUrl;
   }
 
   if (clean.startsWith('/images/parts/')) {
-    if (clean.endsWith('.svg')) return clean;
-    return VERIFIED_REAL_PART_URLS.has(clean) ? clean : fallbackUrl;
+    const match = clean.match(/^\/images\/parts\/([a-z0-9-]+)\.(svg|jpg|jpeg|png|webp)$/i);
+    if (match && PART_IMAGE_SLUGS.has(match[1].toLowerCase())) {
+      return match[2].toLowerCase() === 'svg'
+        ? `/images/parts/${match[1].toLowerCase()}.jpg`
+        : clean;
+    }
+    return fallbackJpgUrl;
   }
 
   if (clean.includes('/uploads/garage/')) {
-    return fallbackUrl;
+    return fallbackJpgUrl;
   }
 
   return clean;
@@ -145,13 +168,15 @@ export function resolveFallbackImageUrl({
   systemName = '',
   category = '',
   partName = '',
+  preferSvg = false,
 }) {
+  const ext = preferSvg ? 'svg' : 'jpg';
   if (isMotorcycle) {
     const slug = resolveFallbackMotoSlug(brand, model);
-    return `/images/motos/${slug}.svg`;
+    return `/images/motos/${slug}.${ext}`;
   }
   const slug = resolveFallbackPartSlug(systemName || category, partName);
-  return `/images/parts/${slug}.svg`;
+  return `/images/parts/${slug}.${ext}`;
 }
 
 export function PartImage({
@@ -166,7 +191,7 @@ export function PartImage({
   alt = '',
   className = '',
   imgClassName = '',
-  fit = 'contain',
+  fit = 'cover',
   showBrandBadge = true,
   compact = false,
 }) {
@@ -176,46 +201,58 @@ export function PartImage({
   const effectiveSystemName = systemName || part?.system_name || '';
   const effectivePartName = partName || part?.name || '';
 
-  const fallbackUrl = resolveFallbackImageUrl({
+  const fallbackJpgUrl = resolveFallbackImageUrl({
     isMotorcycle,
     brand: effectiveBrand,
     model: effectiveModel,
     systemName: effectiveSystemName,
     category,
     partName: effectivePartName,
+    preferSvg: false,
   });
 
-  const resolvedSrc = sanitizePartImageUrl(effectiveSrc, isMotorcycle, fallbackUrl);
-  const initialSrc = resolvedSrc || fallbackUrl;
+  const fallbackSvgUrl = resolveFallbackImageUrl({
+    isMotorcycle,
+    brand: effectiveBrand,
+    model: effectiveModel,
+    systemName: effectiveSystemName,
+    category,
+    partName: effectivePartName,
+    preferSvg: true,
+  });
+
+  const initialSrc = sanitizePartImageUrl(effectiveSrc, isMotorcycle, fallbackJpgUrl);
   const [currentSrc, setCurrentSrc] = useState(initialSrc);
-  const [stage, setStage] = useState(initialSrc === fallbackUrl ? 1 : 0);
+  const [stage, setStage] = useState(0);
 
   useEffect(() => {
-    const nextSrc = resolvedSrc || fallbackUrl;
-    setCurrentSrc(nextSrc);
-    setStage(nextSrc === fallbackUrl ? 1 : 0);
-  }, [resolvedSrc, fallbackUrl]);
+    setCurrentSrc(sanitizePartImageUrl(effectiveSrc, isMotorcycle, fallbackJpgUrl));
+    setStage(0);
+  }, [effectiveSrc, isMotorcycle, fallbackJpgUrl]);
 
   const handleError = () => {
-    if (stage === 0 && currentSrc !== fallbackUrl) {
-      setCurrentSrc(fallbackUrl);
+    if (stage === 0 && currentSrc !== fallbackJpgUrl) {
+      setCurrentSrc(fallbackJpgUrl);
       setStage(1);
-    } else {
+    } else if (stage < 2 && currentSrc !== fallbackSvgUrl) {
+      setCurrentSrc(fallbackSvgUrl);
       setStage(2);
+    } else {
+      setStage(3);
     }
   };
 
   const badgeText = resolveBrandBadgeLabel(effectiveBrand);
   const resolvedFitClass =
-    fit === 'cover' ? 'object-cover object-center' : 'object-contain p-2';
+    fit === 'contain' ? 'object-contain object-center' : 'object-cover object-center';
 
   return (
     <div
-      className={`group relative overflow-hidden bg-[#F5F5F7] ${
+      className={`group relative overflow-hidden p-0 bg-[#18181B]/5 ${
         compact ? 'border border-[#E5E7EB]' : 'border-b border-[#E5E7EB]'
       } ${className}`}
     >
-      {stage < 2 ? (
+      {stage < 3 ? (
         <img
           src={currentSrc}
           alt={
@@ -226,10 +263,10 @@ export function PartImage({
           }
           loading="lazy"
           onError={handleError}
-          className={`h-full w-full transition-transform duration-300 ease-out group-hover:scale-105 ${resolvedFitClass} ${imgClassName}`}
+          className={`w-full h-full block transition-transform duration-300 ease-out group-hover:scale-105 ${resolvedFitClass} ${imgClassName}`}
         />
       ) : (
-        <div className="flex h-full w-full items-center justify-center text-[#6D28D9]/70">
+        <div className="flex h-full w-full items-center justify-center bg-[#F5F5F7] text-[#6D28D9]/70">
           {isMotorcycle ? (
             <Bike className={compact ? 'h-5 w-5' : 'h-8 w-8'} />
           ) : (
@@ -239,7 +276,7 @@ export function PartImage({
       )}
 
       {showBrandBadge && !compact && (
-        <span className="pointer-events-none absolute left-2.5 top-2.5 rounded-full border border-[#E5E7EB]/90 bg-white/90 px-2 py-0.5 font-mono-tech text-[9px] font-bold tracking-wide text-[#09090B] shadow-xs backdrop-blur-md">
+        <span className="pointer-events-none absolute top-2.5 left-2.5 z-10 rounded-full border border-[#E5E7EB]/85 bg-white/90 px-2 py-0.5 font-mono-tech text-[9px] font-bold tracking-wide text-[#09090B] shadow-sm backdrop-blur-md">
           {badgeText}
         </span>
       )}

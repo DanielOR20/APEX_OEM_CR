@@ -457,7 +457,8 @@ export function LandingPage() {
                         systemName={part.system_name}
                         partName={part.name}
                         alt={part.name}
-                        className="aspect-[4/3] w-full shrink-0"
+                        fit="cover"
+                        className="aspect-[4/3] w-full shrink-0 overflow-hidden rounded-t-2xl"
                       />
 
                       <div className="flex flex-1 flex-col justify-between p-3.5 space-y-2">
@@ -559,8 +560,9 @@ export function LandingPage() {
                     isMotorcycle
                     brand={brand.name}
                     model={brand.segment}
+                    fit="cover"
                     showBrandBadge={false}
-                    className="aspect-[16/10] w-full shrink-0"
+                    className="aspect-[16/10] w-full shrink-0 overflow-hidden rounded-t-2xl"
                   />
                   <div className="p-3.5 space-y-1">
                     <div className="flex items-center justify-between">

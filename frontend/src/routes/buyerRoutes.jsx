@@ -24,7 +24,6 @@ export const BUYER_ROUTE_DEFINITIONS = [
   {
     path: ROUTE_PATHS.BUYER_CHECKOUT,
     element: <BuyerCheckoutPage />,
-    requiresDeliveryProfile: true,
   },
   { path: ROUTE_PATHS.BUYER_ORDERS, element: <BuyerOrdersTrackingPage /> },
 ];

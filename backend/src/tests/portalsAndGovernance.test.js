@@ -355,5 +355,57 @@ describe('Portales Taller, Administración y Auditoría Solo Lectura', () => {
     expect(snap.telemetry_anomalies[0].status).toBe('flagged_anomaly');
     expect(snap.loyalty_redemptions[0].voucher_code).toBe('APEX-MANT-01');
     expect(snap.sanitized_ai_logs[0].sanitized_input).toBeUndefined();
+
+    const piiAuditSvc = createAuditService({
+      auditRepo: {
+        async listAuditLogs() {
+          return {
+            items: [
+              {
+                id: 99,
+                action: 'USER_REGISTERED_GOOGLE',
+                actor_role: 'comprador',
+                entity_type: 'User',
+                entity_id: '5',
+                created_at: new Date(),
+                actor: { id: 5, full_name: 'Ana', email: 'ana.rider@gmail.com', role: 'comprador' },
+                details: {
+                  email: 'ana.rider@gmail.com',
+                  phone: '+506 8899-1122',
+                  exact_address: 'Casa #4 frente al parque',
+                },
+              },
+            ],
+            total: 1,
+            page: 1,
+            limit: 50,
+          };
+        },
+        async exportAuditLogs() {
+          return [
+            {
+              id: 99,
+              created_at: new Date(),
+              actor_id: 5,
+              actor_role: 'comprador',
+              action: 'USER_REGISTERED_GOOGLE',
+              entity_type: 'User',
+              entity_id: '5',
+              details: { email: 'ana.rider@gmail.com', phone: '+506 8899-1122' },
+            },
+          ];
+        },
+      },
+    });
+
+    const redactedLogs = await piiAuditSvc.getAuditLogs();
+    expect(redactedLogs.items[0].actor.email).toBe('an***@gmail.com');
+    expect(redactedLogs.items[0].details.email).toBe('an***@gmail.com');
+    expect(redactedLogs.items[0].details.phone).toBe('[PII_PROTEGIDO]');
+    expect(redactedLogs.items[0].details.exact_address).toBe('[PII_PROTEGIDO]');
+
+    const exported = await piiAuditSvc.exportAuditLogsCsv();
+    expect(exported.csvContent).not.toContain('ana.rider@gmail.com');
+    expect(exported.csvContent).not.toContain('8899-1122');
   });
 });

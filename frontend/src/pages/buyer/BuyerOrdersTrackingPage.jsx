@@ -261,7 +261,7 @@ export function BuyerOrdersTrackingPage() {
         extras.push(
           isTrusted
             ? 'Nivel Cliente de Confianza activo'
-            : `Progreso de confianza: ${Math.min(trustCount, 3)}/3 órdenes`
+            : `Progreso de confianza: ${Math.min(trustCount, 3)} / 3 compras completadas`
         );
       }
       if (Number.isFinite(stamps)) {
@@ -602,10 +602,10 @@ export function BuyerOrdersTrackingPage() {
                         <PartImage
                           part={displayPart}
                           alt={primaryOrderItem?.part_name || displayPart?.name || 'Repuesto OEM'}
-                          fit="contain"
+                          fit="cover"
                           compact
                           showBrandBadge={false}
-                          className="h-full w-full border-b-0 bg-white"
+                          className="h-full w-full border-0"
                         />
                       </div>
                       <div className="min-w-0">

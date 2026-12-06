@@ -139,20 +139,18 @@ export function BuyerWishlistPage() {
                 return (
                   <article
                     key={item.id}
-                    className="ios-card flex h-auto flex-col justify-between overflow-hidden p-3.5"
+                    className="ios-card flex h-auto flex-col justify-between overflow-hidden p-0"
                   >
-                    <div className="space-y-2">
-                      <div className="relative h-32 w-full overflow-hidden rounded-xl border border-[#E5E7EB] bg-[#F5F5F7]">
-                        <PartImage
-                          src={part.image_url}
-                          brand={part.motorcycle?.brand}
-                          systemName={part.system_name}
-                          partName={part.name}
-                          fit="contain"
-                          className="h-full w-full border-b-0 bg-[#F5F5F7]"
-                        />
-                      </div>
+                    <PartImage
+                      src={part.image_url}
+                      brand={part.motorcycle?.brand}
+                      systemName={part.system_name}
+                      partName={part.name}
+                      fit="cover"
+                      className="aspect-[4/3] w-full shrink-0 overflow-hidden rounded-t-2xl"
+                    />
 
+                    <div className="flex flex-1 flex-col justify-between p-3.5 space-y-2.5">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <span className="ios-pill bg-[#F3E8FF] font-mono-tech text-[10px] text-[#6D28D9]">

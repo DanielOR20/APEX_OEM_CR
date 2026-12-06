@@ -562,7 +562,10 @@ export function createOrderAndLogisticsService({
 
         let trustProgress = null;
         if (loyaltySvc && typeof loyaltySvc.syncCustomerTrustStatus === 'function') {
-          trustProgress = await loyaltySvc.syncCustomerTrustStatus(buyerId, { transaction });
+          trustProgress = await loyaltySvc.syncCustomerTrustStatus(buyerId, {
+            transaction,
+            orderDeliveredNow: true,
+          });
         } else if (typeof operationsRepo.incrementBuyerCompletedOrderCount === 'function') {
           trustProgress = await operationsRepo.incrementBuyerCompletedOrderCount(buyerId, {
             transaction,

@@ -245,9 +245,10 @@ export function BuyerCheckoutPage() {
   const codMethodInfo = methodsInfo?.methods?.find((m) => m.id === 'cash_on_delivery');
   const codMaxLimitUsd = Number(codMethodInfo?.max_limit_usd || trustProgress.cod_max_limit_usd || 500);
   const currentTotalUsd = Number(activeModalityObj?.total_usd || 0);
-  const codUnlocked = Boolean(
-    (codMethodInfo?.enabled ?? trustProgress.is_trusted_customer) && deliveryComplete
+  const serverTrustActive = Boolean(
+    trustProgress.is_trusted_customer && (codMethodInfo ? codMethodInfo.enabled : true)
   );
+  const codUnlocked = Boolean(serverTrustActive && deliveryComplete);
   const codWithinLimit = currentTotalUsd <= codMaxLimitUsd;
   const trustOrdersDone = Math.min(Number(trustProgress.completed_orders_count || 0), 3);
   const trustOrdersMissing = Math.max(0, 3 - Number(trustProgress.completed_orders_count || 0));
@@ -283,9 +284,8 @@ export function BuyerCheckoutPage() {
 
     if (!isDeliveryProfileComplete(user)) {
       setErrorMsg(
-        'Completa primero tu cédula, teléfono (+506) y dirección exacta de entrega antes de procesar el pago.'
+        'Completa primero tu teléfono (+506), provincia, cantón, distrito y señas exactas antes de habilitar el pago.'
       );
-      setDeliveryModalOpen(true);
       return;
     }
 
@@ -621,10 +621,10 @@ export function BuyerCheckoutPage() {
                 <PartImage
                   part={selectedPart}
                   alt={selectedPart.name}
-                  fit="contain"
+                  fit="cover"
                   compact
                   showBrandBadge={false}
-                  className="h-full w-full border-b-0 bg-white"
+                  className="h-full w-full border-0"
                 />
               </div>
               <div className="min-w-0 flex-1">
@@ -717,7 +717,10 @@ export function BuyerCheckoutPage() {
             <div className="sm:col-span-7 grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() => setAcquisitionMode('contacto_directo')}
+                onClick={() => {
+                  setAcquisitionMode('contacto_directo');
+                  refreshIdempotencyKey();
+                }}
                 className={`rounded-xl border p-2 text-left transition ${
                   acquisitionMode === 'contacto_directo'
                     ? 'border-[#6D28D9] bg-[#F3E8FF]/55 ring-1 ring-[#6D28D9]'
@@ -735,7 +738,10 @@ export function BuyerCheckoutPage() {
 
               <button
                 type="button"
-                onClick={() => setAcquisitionMode('logistica_integral')}
+                onClick={() => {
+                  setAcquisitionMode('logistica_integral');
+                  refreshIdempotencyKey();
+                }}
                 className={`rounded-xl border p-2 text-left transition ${
                   acquisitionMode === 'logistica_integral'
                     ? 'border-[#6D28D9] bg-[#F3E8FF]/55 ring-1 ring-[#6D28D9]'
@@ -762,7 +768,10 @@ export function BuyerCheckoutPage() {
                   min={1}
                   max={selectedOffer?.stock_qty || 20}
                   value={quantity}
-                  onChange={(e) => setQuantity(e.target.value)}
+                  onChange={(e) => {
+                    setQuantity(e.target.value);
+                    refreshIdempotencyKey();
+                  }}
                   className="ios-input py-1.5 font-mono-tech text-xs"
                 />
               </div>
@@ -772,7 +781,10 @@ export function BuyerCheckoutPage() {
                 </label>
                 <select
                   value={deliveryZone}
-                  onChange={(e) => setDeliveryZone(e.target.value)}
+                  onChange={(e) => {
+                    setDeliveryZone(e.target.value);
+                    refreshIdempotencyKey();
+                  }}
                   className="ios-input py-1.5 text-xs"
                 >
                   <option value="gam">GAM ($8)</option>
@@ -868,6 +880,7 @@ export function BuyerCheckoutPage() {
                 onClick={() => {
                   setPaymentMethod('card');
                   setErrorMsg('');
+                  refreshIdempotencyKey();
                 }}
                 className={`flex flex-col justify-between rounded-2xl border p-2.5 text-left transition ${
                   paymentMethod === 'card'
@@ -892,6 +905,7 @@ export function BuyerCheckoutPage() {
                 onClick={() => {
                   setPaymentMethod('paypal');
                   setErrorMsg('');
+                  refreshIdempotencyKey();
                 }}
                 className={`flex flex-col justify-between rounded-2xl border p-2.5 text-left transition ${
                   paymentMethod === 'paypal'
@@ -917,6 +931,7 @@ export function BuyerCheckoutPage() {
                 onClick={() => {
                   setPaymentMethod('cash_on_delivery');
                   setErrorMsg('');
+                  refreshIdempotencyKey();
                 }}
                 className={`flex flex-col justify-between rounded-2xl border p-2.5 text-left transition ${
                   paymentMethod === 'cash_on_delivery'
@@ -960,8 +975,8 @@ export function BuyerCheckoutPage() {
                       </div>
                       <div className="text-[9px] leading-tight text-[#52525B]">
                         {trustOrdersMissing > 0
-                          ? `${trustOrdersDone} / 3 órdenes completadas`
-                          : 'Verifica tu dirección'}
+                          ? `${trustOrdersDone} / 3 compras completadas`
+                          : 'Completa tu dirección CR'}
                       </div>
                     </div>
                   )}
@@ -1206,7 +1221,12 @@ export function BuyerCheckoutPage() {
 
       <IosModal
         open={paypalModalOpen}
-        onClose={() => !capturingPaypal && setPaypalModalOpen(false)}
+        onClose={() => {
+          if (!capturingPaypal) {
+            setPaypalModalOpen(false);
+            refreshIdempotencyKey();
+          }
+        }}
         title="Autorización PayPal Express"
         subtitle="Confirma la captura segura en dólares para emitir tu orden oficial APEX OEM CR"
         maxWidth="max-w-md"
@@ -1249,7 +1269,10 @@ export function BuyerCheckoutPage() {
               <button
                 type="button"
                 disabled={capturingPaypal}
-                onClick={() => setPaypalModalOpen(false)}
+                onClick={() => {
+                  setPaypalModalOpen(false);
+                  refreshIdempotencyKey();
+                }}
                 className="ios-btn-secondary flex-1 py-2 text-xs"
               >
                 Cancelar

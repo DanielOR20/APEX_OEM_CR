@@ -79,7 +79,10 @@ export function createLoyaltyService({
   emailClient = gmailClient,
   runInTransaction = (cb) => sequelize.transaction(cb),
 } = {}) {
-  async function syncCustomerTrustStatus(buyerId, { transaction } = {}) {
+  async function syncCustomerTrustStatus(
+    buyerId,
+    { transaction, orderDeliveredNow = false } = {}
+  ) {
     if (!userModel || typeof userModel.findByPk !== 'function') {
       return null;
     }
@@ -87,7 +90,8 @@ export function createLoyaltyService({
     const user = await userModel.findByPk(buyerId, { transaction });
     if (!user) return null;
 
-    let deliveredOrdersCount = Number(user.completed_orders_count || 0);
+    const prevCompletedCount = Number(user.completed_orders_count || 0);
+    let deliveredOrdersCount = orderDeliveredNow ? prevCompletedCount + 1 : prevCompletedCount;
     let verifiedSpendUsd = 0;
 
     if (orderModel && typeof orderModel.findAll === 'function') {
