@@ -30,6 +30,7 @@ import { HourMeterDevice } from './HourMeterDevice.js';
 import { MotorHourReading } from './MotorHourReading.js';
 import { MotorcycleMaintenancePlan } from './MotorcycleMaintenancePlan.js';
 import { CompatibleHardwareItem } from './CompatibleHardwareItem.js';
+import { ExternalSupplierSource } from './ExternalSupplierSource.js';
 
 // --- Privacidad, Consentimientos, Sesiones y Derechos ARCO ---
 User.hasMany(UserConsent, { foreignKey: 'user_id', as: 'consents', onDelete: 'CASCADE' });
@@ -201,6 +202,7 @@ export const models = {
   MotorHourReading,
   MotorcycleMaintenancePlan,
   CompatibleHardwareItem,
+  ExternalSupplierSource,
 };
 
 export {
@@ -236,6 +238,7 @@ export {
   MotorHourReading,
   MotorcycleMaintenancePlan,
   CompatibleHardwareItem,
+  ExternalSupplierSource,
 };
 
 export default models;

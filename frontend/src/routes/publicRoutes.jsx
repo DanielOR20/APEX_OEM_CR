@@ -5,8 +5,9 @@ import { LoginPage } from '../pages/LoginPage.jsx';
 import { RegisterBuyerPage } from '../pages/RegisterBuyerPage.jsx';
 import { RegisterWorkshopPage } from '../pages/RegisterWorkshopPage.jsx';
 import { ForgotPasswordPage } from '../pages/ForgotPasswordPage.jsx';
-import { LegalPoliciesPage } from '../pages/LegalPoliciesPage.jsx';
+import { LegalPrivacyPage } from '../pages/LegalPrivacyPage.jsx';
 import { ProfilePrivacyPage } from '../pages/ProfilePrivacyPage.jsx';
+import { HttpStatusPage } from '../pages/HttpStatusPage.jsx';
 import { ROUTE_PATHS } from './routePaths.js';
 
 export const PUBLIC_ROUTE_DEFINITIONS = [
@@ -17,8 +18,9 @@ export const PUBLIC_ROUTE_DEFINITIONS = [
   { path: ROUTE_PATHS.REGISTER_WORKSHOP, element: <RegisterWorkshopPage />, requiresAuth: false },
   { path: ROUTE_PATHS.RECOVER, element: <ForgotPasswordPage />, requiresAuth: false },
   { path: ROUTE_PATHS.RECOVER_PASSWORD, element: <ForgotPasswordPage />, requiresAuth: false },
-  { path: ROUTE_PATHS.LEGAL, element: <LegalPoliciesPage />, requiresAuth: false },
-  { path: ROUTE_PATHS.POLICIES, element: <LegalPoliciesPage />, requiresAuth: false },
+  { path: ROUTE_PATHS.LEGAL, element: <LegalPrivacyPage />, requiresAuth: false },
+  { path: ROUTE_PATHS.POLICIES, element: <LegalPrivacyPage />, requiresAuth: false },
+  { path: ROUTE_PATHS.HTTP_STATUS, element: <HttpStatusPage />, requiresAuth: false },
   { path: ROUTE_PATHS.PROFILE_PRIVACY, element: <ProfilePrivacyPage />, requiresAuth: true },
   { path: ROUTE_PATHS.PRIVACY, element: <ProfilePrivacyPage />, requiresAuth: true },
 ];

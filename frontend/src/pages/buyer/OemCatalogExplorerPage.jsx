@@ -15,6 +15,8 @@ import {
   ShoppingBag,
   Smartphone,
   Camera,
+  Globe,
+  ExternalLink,
 } from 'lucide-react';
 import { catalogController, ITEMS_PER_PAGE } from '../../controllers/catalogController.js';
 import {
@@ -72,7 +74,14 @@ export function OemCatalogExplorerPage() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const tabParam = searchParams.get('tab');
-  const initialTab = tabParam === 'kits' ? 'kits' : tabParam === 'hardware' ? 'hardware' : 'parts';
+  const initialTab =
+    tabParam === 'kits'
+      ? 'kits'
+      : tabParam === 'hardware'
+        ? 'hardware'
+        : tabParam === 'federated'
+          ? 'federated'
+          : 'parts';
   const initialMotoId = searchParams.get('motorcycle_id') || '';
   const initialQuery = searchParams.get('q') || '';
   const initialCategory = searchParams.get('category') || '';
@@ -106,7 +115,28 @@ export function OemCatalogExplorerPage() {
   const [partsPage, setPartsPage] = useState(1);
   const [kitsPage, setKitsPage] = useState(1);
   const [hardwarePage, setHardwarePage] = useState(1);
+  const [federatedPage, setFederatedPage] = useState(1);
+  const [federatedResult, setFederatedResult] = useState(null);
+  const [savedExternalIds, setSavedExternalIds] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('apex_external_wishlist') || '[]');
+      return new Set(Array.isArray(saved) ? saved.map((e) => e.federated_id) : []);
+    } catch {
+      return new Set();
+    }
+  });
   const [visualIdentifierOpen, setVisualIdentifierOpen] = useState(false);
+
+  const resolveBikeLabel = (motoId) => {
+    if (!motoId) return '';
+    const fromCatalog = catalogVehicles.find((v) => String(v.id) === String(motoId));
+    if (fromCatalog) return `${fromCatalog.brand} ${fromCatalog.model} ${fromCatalog.year}`.trim();
+    const fromGarage = garage.find((g) => String(g.motorcycle_id) === String(motoId));
+    if (fromGarage?.motorcycle) {
+      return `${fromGarage.motorcycle.brand} ${fromGarage.motorcycle.model} ${fromGarage.motorcycle.year}`.trim();
+    }
+    return '';
+  };
 
   const fetchGarageVehiclesAndWishlist = async () => {
     const [garageRes, vehiclesRes, wishRes, hardwareRes] = await Promise.allSettled([
@@ -151,6 +181,17 @@ export function OemCatalogExplorerPage() {
       } else if (tab === 'hardware') {
         const hwList = await catalogController.listCompatibleHardware();
         setHardwareItems(Array.isArray(hwList) ? hwList : []);
+      } else if (tab === 'federated') {
+        const bikeLabel = resolveBikeLabel(motoId);
+        const fedPayload = await catalogController.searchFederatedCatalog({
+          q: q.trim(),
+          bike: bikeLabel,
+          only_mx_enduro: true,
+        });
+        setFederatedResult(fedPayload);
+        if (fedPayload?.exchange_rate) {
+          setExchangeRate(fedPayload.exchange_rate);
+        }
       } else {
         const params = { limit: ITEMS_PER_PAGE, page };
 
@@ -186,6 +227,7 @@ export function OemCatalogExplorerPage() {
   const handleSearchSubmit = (e) => {
     e.preventDefault();
     setPartsPage(1);
+    setFederatedPage(1);
     fetchCatalog({ page: 1 });
   };
 
@@ -194,10 +236,14 @@ export function OemCatalogExplorerPage() {
     setPartsPage(1);
     setKitsPage(1);
     setHardwarePage(1);
+    setFederatedPage(1);
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
-      if (nextTab === 'kits' || nextTab === 'hardware') next.set('tab', nextTab);
-      else next.delete('tab');
+      if (nextTab === 'kits' || nextTab === 'hardware' || nextTab === 'federated') {
+        next.set('tab', nextTab);
+      } else {
+        next.delete('tab');
+      }
       return next;
     });
     fetchCatalog({ tab: nextTab, page: 1 });
@@ -235,7 +281,39 @@ export function OemCatalogExplorerPage() {
     setSelectedMotoId(motoId);
     setPartsPage(1);
     setKitsPage(1);
+    setFederatedPage(1);
     fetchCatalog({ motoId, page: 1 });
+  };
+
+  const handleSaveFederatedWishlist = async (item) => {
+    if (item.local_part_id) {
+      await handleAddWishlist({
+        id: item.local_part_id,
+        name: item.title,
+        oem_code: item.oem_code,
+      });
+      return;
+    }
+    try {
+      const existing = JSON.parse(localStorage.getItem('apex_external_wishlist') || '[]');
+      const list = Array.isArray(existing) ? existing : [];
+      const filtered = list.filter((entry) => entry.federated_id !== item.federated_id);
+      filtered.push({
+        federated_id: item.federated_id,
+        title: item.title,
+        oem_code: item.oem_code,
+        source_label: item.source_label,
+        price_usd: item.price_usd,
+        price_crc: item.price_crc,
+        external_url: item.external_url || null,
+        saved_at: new Date().toISOString(),
+      });
+      localStorage.setItem('apex_external_wishlist', JSON.stringify(filtered));
+      setSavedExternalIds((prev) => new Set(prev).add(item.federated_id));
+      setToastMsg(`"${item.title}" guardada en Deseos MX/Enduro (${item.source_label}).`);
+    } catch {
+      setErrorMsg('No se pudo guardar temporalmente en la Lista de Deseos.');
+    }
   };
 
   const handlePartsPageChange = (nextPage) => {
@@ -288,6 +366,14 @@ export function OemCatalogExplorerPage() {
     totalItems: totalHardwareItems,
   } = paginateItems(filteredHardware, hardwarePage, 3);
 
+  const federatedItems = Array.isArray(federatedResult?.items) ? federatedResult.items : [];
+  const {
+    pageItems: pagedFederatedItems,
+    currentPage: safeFederatedPage,
+    totalPages: totalFederatedPages,
+    totalItems: totalFederatedItems,
+  } = paginateItems(federatedItems, federatedPage, ITEMS_PER_PAGE);
+
   return (
     <div className="flex h-full flex-col gap-3 overflow-hidden">
       {/* Header + Buscador + Filtros Compactos */}
@@ -322,6 +408,7 @@ export function OemCatalogExplorerPage() {
                 { id: 'parts', label: `Repuestos OEM (${totalPartsCount.toLocaleString('es-CR')})` },
                 { id: 'kits', label: `Kits Mantenimiento (${kits.length})` },
                 { id: 'hardware', label: `Hardware y Horómetros (${hardwareItems.length})` },
+                { id: 'federated', label: 'Búsqueda en Bases Externas MX/Enduro' },
               ]}
             />
           </div>
@@ -374,7 +461,7 @@ export function OemCatalogExplorerPage() {
               value={selectedSystem}
               onChange={(e) => handleSystemSelect(e.target.value)}
               aria-label="Filtrar por sistema mecánico"
-              disabled={activeTab === 'kits'}
+              disabled={activeTab === 'kits' || activeTab === 'federated'}
               className="ios-input py-2 text-xs disabled:opacity-50"
             >
               {ALL_SYSTEM_OPTIONS.map((opt) => (
@@ -422,6 +509,39 @@ export function OemCatalogExplorerPage() {
                 BCCR Venta: ₡{Number(exchangeRate.sell_rate).toFixed(2)}
               </span>
             )}
+          </div>
+        )}
+
+        {activeTab === 'federated' && (
+          <div className="flex flex-wrap items-center gap-2 border-t border-[#E5E7EB] pt-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#6D28D9] px-3 py-1 text-[11px] font-bold text-white shadow-sm">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              Filtro Estricto: Solo Motocross y Enduro
+            </span>
+
+            {federatedResult?.filter_stats && (
+              <span className="rounded-full border border-[#E5E7EB] bg-[#F5F5F7] px-2.5 py-1 text-[11px] font-medium text-[#52525B]">
+                {federatedResult.filter_stats.total_accepted ?? federatedItems.length} compatibles ·{' '}
+                {federatedResult.filter_stats.rejected_off_domain ?? 0} bloqueados (calle / scooter / auto)
+              </span>
+            )}
+
+            <div className="flex flex-wrap items-center gap-1.5 lg:ml-auto">
+              {(federatedResult?.sources_status || []).map((src) => (
+                <span
+                  key={src.source_key}
+                  title={src.reason || `${src.latency_ms ?? 0} ms`}
+                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                    src.ok
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                      : 'border-amber-200 bg-amber-50 text-amber-800'
+                  }`}
+                >
+                  <Globe className="h-2.5 w-2.5" />
+                  {src.source_label}
+                </span>
+              ))}
+            </div>
           </div>
         )}
 
@@ -669,6 +789,142 @@ export function OemCatalogExplorerPage() {
                 totalItems={totalHardwareItems}
                 itemLabel="equipos compatibles"
                 onPageChange={setHardwarePage}
+              />
+            </>
+          )
+        ) : activeTab === 'federated' ? (
+          federatedItems.length === 0 ? (
+            <div className="ios-card flex flex-1 flex-col items-center justify-center p-8 text-center">
+              <p className="text-base font-bold text-[#09090B]">
+                Sin coincidencias Off-Road en fuentes federadas
+              </p>
+              <p className="mt-1 max-w-lg text-sm text-[#52525B]">
+                Todos los resultados de bases locales y APIs externas pasan por nuestro Filtro Estricto de Motocross y Enduro (YZ, YZF, CRF, EXC, SX-F, KX, FE, RR, SEF).
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="flex-1 min-h-0 apple-scroll pb-6 pr-1">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 items-start content-start gap-3.5">
+                  {pagedFederatedItems.map((item) => {
+                    const isLocalSaved =
+                      item.local_part_id && wishlistPartIds.has(Number(item.local_part_id));
+                    const isExtSaved = savedExternalIds.has(item.federated_id);
+                    const inWishlist = Boolean(isLocalSaved || isExtSaved);
+                    const quoteUrl = `/comprador/solicitudes?new_request=1&partName=${encodeURIComponent(
+                      item.title || ''
+                    )}&oemCode=${encodeURIComponent(item.oem_code || '')}`;
+
+                    return (
+                      <article
+                        key={item.federated_id}
+                        className="ios-card flex h-auto flex-col justify-between overflow-hidden p-0"
+                      >
+                        <PartImage
+                          src={item.image_url}
+                          brand={item.brand || 'Motocross'}
+                          systemName={item.category}
+                          partName={item.title}
+                          alt={item.title}
+                          fit="cover"
+                          className="aspect-[4/3] w-full shrink-0 overflow-hidden rounded-t-2xl"
+                        />
+
+                        <div className="flex flex-1 flex-col justify-between gap-2 p-3.5">
+                          <div className="space-y-1.5">
+                            <div className="flex flex-wrap items-center justify-between gap-1.5">
+                              <span className="inline-flex items-center gap-1 rounded-full bg-[#F3E8FF] px-2 py-0.5 text-[10px] font-bold text-[#6D28D9]">
+                                <Globe className="h-2.5 w-2.5" />
+                                {item.source_label}
+                              </span>
+                              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                                {item.mx_enduro_badge || 'MX / Enduro'}
+                              </span>
+                            </div>
+
+                            <h2 className="line-clamp-2 min-h-[2.25rem] text-sm font-bold leading-snug text-[#09090B]">
+                              {item.title}
+                            </h2>
+
+                            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#52525B]">
+                              {item.oem_code && (
+                                <span className="font-mono-tech font-semibold text-[#18181B]">
+                                  {item.oem_code}
+                                </span>
+                              )}
+                              <span>· {item.compatible_models || 'Motocross / Enduro'}</span>
+                              {item.nhtsa_verified && (
+                                <span className="rounded-full bg-[#EDE9FE] px-1.5 py-0.5 text-[10px] font-semibold text-[#6D28D9]">
+                                  NHTSA Verificado
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="space-y-2 border-t border-[#E5E7EB] pt-2">
+                            <div className="flex items-baseline justify-between gap-2">
+                              <div className="flex items-baseline gap-1.5">
+                                <span className="font-mono-tech text-sm font-bold text-[#09090B]">
+                                  {item.price_usd > 0 ? formatUsd(item.price_usd) : 'Bajo cotización'}
+                                </span>
+                                {item.price_crc > 0 && (
+                                  <span className="font-mono-tech text-[10px] text-[#52525B]">
+                                    ({formatCrc(item.price_crc)})
+                                  </span>
+                                )}
+                              </div>
+
+                              {item.external_url && (
+                                <a
+                                  href={item.external_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#6D28D9] hover:underline"
+                                >
+                                  Ver fuente
+                                  <ExternalLink className="h-2.5 w-2.5" />
+                                </a>
+                              )}
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => handleSaveFederatedWishlist(item)}
+                                disabled={inWishlist || savingWishId === item.local_part_id}
+                                className={`inline-flex shrink-0 items-center justify-center gap-1 rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold transition ${
+                                  inWishlist
+                                    ? 'border-[#6D28D9]/30 bg-[#F3E8FF] text-[#6D28D9]'
+                                    : 'border-[#E5E7EB] bg-white text-[#18181B] hover:border-[#6D28D9]/40'
+                                }`}
+                              >
+                                <Heart className={`h-3 w-3 ${inWishlist ? 'fill-[#6D28D9]' : ''}`} />
+                                {inWishlist ? 'Guardada' : 'Guardar en Deseos'}
+                              </button>
+
+                              <Link
+                                to={quoteUrl}
+                                className="ios-btn-primary flex-1 whitespace-nowrap py-1.5 text-[11px]"
+                              >
+                                <Wrench className="h-3.5 w-3.5" />
+                                Solicitar Cotización
+                                <ArrowRight className="h-3 w-3" />
+                              </Link>
+                            </div>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <IosPagination
+                currentPage={safeFederatedPage}
+                totalPages={totalFederatedPages}
+                totalItems={totalFederatedItems}
+                itemLabel="resultados MX/Enduro"
+                onPageChange={setFederatedPage}
               />
             </>
           )

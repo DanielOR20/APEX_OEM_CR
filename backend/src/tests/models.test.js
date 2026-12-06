@@ -11,7 +11,7 @@ describe('Sequelize Models and Associations', () => {
     await sequelize.close();
   });
 
-  test('registers all 31 domain models in Sequelize', () => {
+  test('registers all 32 domain models in Sequelize', () => {
     const expectedModels = [
       'User',
       'LegalPolicy',
@@ -44,9 +44,10 @@ describe('Sequelize Models and Associations', () => {
       'MotorHourReading',
       'MotorcycleMaintenancePlan',
       'CompatibleHardwareItem',
+      'ExternalSupplierSource',
     ];
 
-    expect(Object.keys(models)).toHaveLength(31);
+    expect(Object.keys(models)).toHaveLength(32);
     for (const modelName of expectedModels) {
       expect(models[modelName]).toBeDefined();
       expect(sequelize.models[modelName]).toBeDefined();

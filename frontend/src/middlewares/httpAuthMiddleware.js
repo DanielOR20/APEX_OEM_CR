@@ -7,6 +7,79 @@ export const CANONICAL_USER_KEY = 'apex_user';
 
 const SENSITIVE_FIELD_KEYS = new Set(['password', 'confirmPassword', 'currentPassword', 'cvv', 'pin']);
 
+const CLIENT_STATUS_FALLBACKS = {
+  301: {
+    category: '3xx',
+    title: 'Recurso Movido Permanentemente',
+    suggestion: 'Redirigiendo al recurso canónico actualizado.',
+  },
+  302: {
+    category: '3xx',
+    title: 'Redirección Temporal Encontrada',
+    suggestion: 'Sigue el destino actualizado para consultar esta pieza.',
+  },
+  308: {
+    category: '3xx',
+    title: 'Redirección Permanente de Operación',
+    suggestion: 'Operación redirigida conservando los datos de envío.',
+  },
+  400: {
+    category: '4xx',
+    title: 'Solicitud Inválida',
+    suggestion: 'Revisa los campos obligatorios antes de continuar.',
+  },
+  401: {
+    category: '4xx',
+    title: 'Sesión Expirada o No Autenticada',
+    suggestion: 'Inicia sesión nuevamente para continuar.',
+  },
+  403: {
+    category: '4xx',
+    title: 'Acceso Restringido',
+    suggestion: 'No cuentas con permisos para esta operación.',
+  },
+  404: {
+    category: '4xx',
+    title: 'Recurso No Encontrado',
+    suggestion: 'Verifica la ruta o busca nuevamente en el catálogo.',
+  },
+  409: {
+    category: '4xx',
+    title: 'Conflicto de Estado o Stock',
+    suggestion: 'Actualiza los datos de stock o estado de la orden.',
+  },
+  422: {
+    category: '4xx',
+    title: 'Validación de Regla de Negocio',
+    suggestion: 'Ajusta el valor según las reglas técnicas mostradas.',
+  },
+  429: {
+    category: '4xx',
+    title: 'Límite Temporal Alcanzado',
+    suggestion: 'Espera unos segundos antes de volver a intentar.',
+  },
+  500: {
+    category: '5xx',
+    title: 'Error Interno del Servidor',
+    suggestion: 'Intenta de nuevo en unos instantes.',
+  },
+  502: {
+    category: '5xx',
+    title: 'Servicio Externo No Disponible',
+    suggestion: 'La pasarela o API externa presentó un fallo temporal.',
+  },
+  503: {
+    category: '5xx',
+    title: 'Servicio en Mantenimiento',
+    suggestion: 'Reintenta en unos segundos.',
+  },
+  504: {
+    category: '5xx',
+    title: 'Tiempo de Espera Excedido',
+    suggestion: 'El conector externo superó el límite de respuesta.',
+  },
+};
+
 export function sanitizeOutboundPayload(value, keyName = '') {
   if (value === null || value === undefined) return value;
   if (typeof FormData !== 'undefined' && value instanceof FormData) return value;
@@ -35,19 +108,35 @@ export function sanitizeOutboundPayload(value, keyName = '') {
 }
 
 export function extractApiError(error) {
-  const responseData = error?.response?.data;
-  const apiErr = responseData?.error;
+  const response = error?.response;
+  const responseData = response?.data || {};
+  const apiErr = responseData?.error || {};
+  const status = Number(response?.status || responseData?.status || apiErr?.status || 0);
+  const fallback = CLIENT_STATUS_FALLBACKS[status] || {
+    category: status >= 500 ? '5xx' : status >= 400 ? '4xx' : status >= 300 ? '3xx' : 'network',
+    title: 'Error de Comunicación',
+    suggestion: 'Verifica tu conexión e intenta nuevamente.',
+  };
+
+  const resolvedDetail =
+    apiErr?.message ||
+    responseData?.detail ||
+    apiErr?.detail ||
+    responseData?.message ||
+    (error?.code === 'ECONNABORTED'
+      ? 'Tiempo de espera agotado al conectar con el servidor.'
+      : 'No se pudo completar la comunicación con el servidor APEX OEM CR.');
 
   return {
-    status: error?.response?.status || 0,
-    code: apiErr?.code || 'NETWORK_ERROR',
-    message:
-      apiErr?.message ||
-      responseData?.message ||
-      (error?.code === 'ECONNABORTED'
-        ? 'Tiempo de espera agotado al conectar con el servidor.'
-        : 'No se pudo completar la comunicación con el servidor APEX OEM CR.'),
-    details: apiErr?.details || null,
+    status,
+    category: responseData?.category || apiErr?.category || fallback.category,
+    code: responseData?.code || apiErr?.code || 'NETWORK_ERROR',
+    title: responseData?.title || apiErr?.title || fallback.title,
+    detail: resolvedDetail,
+    message: resolvedDetail,
+    suggestion: responseData?.suggestion || apiErr?.suggestion || fallback.suggestion,
+    details: apiErr?.details || responseData?.details || null,
+    location: response?.headers?.location || responseData?.location || null,
   };
 }
 
@@ -88,12 +177,35 @@ export function attachHttpAuthMiddleware(axiosInstance) {
   );
 
   axiosInstance.interceptors.response.use(
-    (response) => response,
+    (response) => {
+      if (
+        response?.status >= 300 &&
+        response?.status < 400 &&
+        typeof window !== 'undefined'
+      ) {
+        window.dispatchEvent(
+          new CustomEvent('apex:http-status', {
+            detail: {
+              status: response.status,
+              category: '3xx',
+              code: response.data?.code || 'HTTP_REDIRECT',
+              title: response.data?.title || 'Redirección Canónica',
+              detail: response.data?.detail || 'Recurso reubicado hacia ruta canónica.',
+              suggestion: response.data?.suggestion || '',
+              location: response.headers?.location || response.data?.location || '',
+              url: String(response?.config?.url || ''),
+            },
+          })
+        );
+      }
+      return response;
+    },
     (error) => {
-      const status = error?.response?.status;
+      const status = error?.response?.status || 0;
       const requestUrl = String(error?.config?.url || '');
       const isLoginAttempt = requestUrl.includes('/auth/login');
       const isLogoutAttempt = requestUrl.includes('/auth/logout');
+      const parsedError = extractApiError(error);
 
       if (status === 401 && !isLoginAttempt && !isLogoutAttempt) {
         const hadToken = Boolean(readStoredAuthToken());
@@ -107,12 +219,23 @@ export function attachHttpAuthMiddleware(axiosInstance) {
       } else if (status === 403 && typeof window !== 'undefined') {
         window.dispatchEvent(
           new CustomEvent('apex:access-forbidden', {
-            detail: { url: requestUrl, error: extractApiError(error) },
+            detail: { url: requestUrl, error: parsedError },
           })
         );
       }
 
-      error.apiError = extractApiError(error);
+      if (typeof window !== 'undefined' && (status >= 300 || status === 0)) {
+        window.dispatchEvent(
+          new CustomEvent('apex:http-status', {
+            detail: {
+              ...parsedError,
+              url: requestUrl,
+            },
+          })
+        );
+      }
+
+      error.apiError = parsedError;
       return Promise.reject(error);
     }
   );

@@ -10,6 +10,7 @@ export const ROUTE_PATHS = Object.freeze({
   POLICIES: '/politicas',
   PROFILE_PRIVACY: '/perfil-privacidad',
   PRIVACY: '/privacidad',
+  HTTP_STATUS: '/estado/:code',
 
   BUYER_HOME: '/comprador',
   BUYER_GARAGE: '/comprador/garaje',

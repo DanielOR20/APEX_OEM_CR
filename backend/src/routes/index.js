@@ -18,6 +18,8 @@ import hardwareRoutes from './hardwareRoutes.js';
 import loyaltyRoutes from './loyaltyRoutes.js';
 import workshopLoyaltyRoutes from './workshopLoyaltyRoutes.js';
 import paymentRoutes from './paymentRoutes.js';
+import governanceRoutes from './governanceRoutes.js';
+import redirectRoutes from './redirectRoutes.js';
 
 const router = Router();
 
@@ -40,5 +42,7 @@ router.use('/hardware', hardwareRoutes);
 router.use('/loyalty', loyaltyRoutes);
 router.use('/workshop', workshopLoyaltyRoutes);
 router.use('/payments', paymentRoutes);
+router.use('/governance', governanceRoutes);
+router.use('/', redirectRoutes);
 
 export default router;

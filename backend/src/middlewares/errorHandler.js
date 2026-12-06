@@ -1,4 +1,5 @@
 import { env } from '../config/env.js';
+import { buildRfc7807Payload } from './httpStatusMiddleware.js';
 
 export class AppError extends Error {
   constructor(message, statusCode = 500, code = 'INTERNAL_ERROR', details = null) {
@@ -39,7 +40,7 @@ function normalizeSequelizeError(err) {
     }));
     return new AppError(
       'Error de validación de datos en el modelo.',
-      400,
+      422,
       'MODEL_VALIDATION_ERROR',
       details
     );
@@ -64,7 +65,7 @@ function normalizeSequelizeError(err) {
   return null;
 }
 
-export function errorHandler(err, _req, res, _next) {
+export function errorHandler(err, req, res, _next) {
   let normalized = err;
 
   if (err?.name === 'ZodError') {
@@ -79,6 +80,18 @@ export function errorHandler(err, _req, res, _next) {
         ? 'El archivo excede el tamaño máximo permitido.'
         : `Error al procesar archivo adjunto: ${err.message}`;
     normalized = new AppError(message, 400, 'UPLOAD_ERROR');
+  } else if (err?.name === 'AbortError' || err?.name === 'TimeoutError' || err?.code === 'ETIMEDOUT') {
+    normalized = new AppError(
+      'Tiempo de espera agotado comunicándose con servicio externo.',
+      504,
+      'GATEWAY_TIMEOUT'
+    );
+  } else if (err?.code === 'ECONNREFUSED' || err?.code === 'ENOTFOUND' || err?.code === 'BAD_GATEWAY') {
+    normalized = new AppError(
+      err?.message || 'Error de comunicación con servicio externo.',
+      502,
+      'BAD_GATEWAY'
+    );
   } else if (!(err instanceof AppError)) {
     const seqErr = normalizeSequelizeError(err);
     if (seqErr) {
@@ -87,26 +100,29 @@ export function errorHandler(err, _req, res, _next) {
       normalized = new AppError('JSON malformado en el cuerpo de la solicitud.', 400, 'INVALID_JSON');
     } else {
       normalized = new AppError(
-        env.nodeEnv === 'production' ? 'Error interno del servidor.' : err?.message || 'Error interno del servidor.',
+        env.nodeEnv === 'production'
+          ? 'Error interno del servidor.'
+          : err?.message || 'Error interno del servidor.',
         err?.statusCode || err?.status || 500,
         err?.code || 'INTERNAL_ERROR'
       );
     }
   }
 
-  const payload = {
-    success: false,
-    error: {
-      code: normalized.code,
-      message: normalized.message,
-      ...(normalized.details ? { details: normalized.details } : {}),
-      ...(env.nodeEnv === 'development' && err?.stack ? { stack: err.stack } : {}),
-    },
-  };
+  const payload = buildRfc7807Payload({
+    statusCode: normalized.statusCode,
+    code: normalized.code,
+    message: normalized.message,
+    details: normalized.details,
+    path: req?.originalUrl || '',
+    stack: env.nodeEnv === 'development' && err?.stack ? err.stack : null,
+  });
 
   if (normalized.statusCode >= 500 && env.nodeEnv !== 'test') {
-    console.error(`[ErrorHandler] ${normalized.code}: ${err?.message || normalized.message}`);
+    console.error(`[ErrorHandler] ${normalized.statusCode} ${normalized.code}: ${err?.message || normalized.message}`);
   }
 
   res.status(normalized.statusCode).json(payload);
 }
+
+export default errorHandler;

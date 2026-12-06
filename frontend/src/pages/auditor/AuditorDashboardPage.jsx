@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   FileSearch,
   Download,
   RefreshCw,
   ShieldCheck,
+  Scale,
   Cpu,
   TrendingUp,
   Trash2,
@@ -153,6 +155,14 @@ export function AuditorDashboardPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <Link
+              to="/legal"
+              className="ios-btn-secondary px-3 py-1.5 text-xs"
+            >
+              <Scale className="h-3.5 w-3.5" />
+              Marco Legal y Seguridad
+            </Link>
+
             <button
               type="button"
               onClick={() => loadAll(filterRole, filterAction)}

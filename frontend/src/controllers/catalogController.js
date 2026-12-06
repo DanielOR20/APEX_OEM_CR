@@ -144,6 +144,10 @@ export const catalogController = {
   async identifyPartByPhoto(payload) {
     return catalogService.identifyPartByImage(payload);
   },
+
+  async searchFederatedCatalog(params = {}) {
+    return catalogService.federatedSearch(params);
+  },
 };
 
 export function useCatalogController() {
@@ -166,6 +170,7 @@ export function useCatalogController() {
   const sendWhatsAppPartInquiry = useCallback(catalogController.sendWhatsAppPartInquiry, []);
   const buildWhatsAppDirectLink = useCallback(catalogController.buildWhatsAppDirectLink, []);
   const identifyPartByPhoto = useCallback(catalogController.identifyPartByPhoto, []);
+  const searchFederatedCatalog = useCallback(catalogController.searchFederatedCatalog, []);
 
   const loadPublicAgreements = useCallback(catalogController.loadPublicAgreements, []);
   const loadCurrentBccrRate = useCallback(catalogController.loadCurrentBccrRate, []);
@@ -193,6 +198,7 @@ export function useCatalogController() {
     sendWhatsAppPartInquiry,
     buildWhatsAppDirectLink,
     identifyPartByPhoto,
+    searchFederatedCatalog,
   };
 }
 

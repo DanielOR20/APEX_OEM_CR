@@ -161,6 +161,28 @@ export const catalogService = {
         : [],
     };
   },
+
+  async federatedSearch({ q = '', bike = '', only_mx_enduro = true } = {}) {
+    const { data } = await apiClient.get('/catalog/federated-search', {
+      params: { q, bike, only_mx_enduro },
+    });
+    const payload = data?.data || {};
+    return {
+      query: payload.query || q,
+      bike: payload.bike || bike,
+      only_mx_enduro: payload.only_mx_enduro !== false,
+      strict_domain_label:
+        payload.strict_domain_label || 'Filtro Estricto: Solo Motocross y Enduro',
+      items: Array.isArray(payload.items) ? payload.items : [],
+      sources_status: Array.isArray(payload.sources_status) ? payload.sources_status : [],
+      filter_stats: payload.filter_stats || {
+        total_raw: 0,
+        accepted_mx_enduro: 0,
+        rejected_off_domain: 0,
+      },
+      generated_at: payload.generated_at || null,
+    };
+  },
 };
 
 export default catalogService;
