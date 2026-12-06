@@ -135,7 +135,7 @@ export function WorkshopDashboardPage() {
   );
 
   return (
-    <div className="flex h-full flex-col gap-3 overflow-hidden">
+    <div className="flex h-full flex-1 min-h-0 flex-col gap-3 overflow-hidden">
       {/* Cabecera Operativa + Métricas Comerciales */}
       <section className="ios-card-lg shrink-0 p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">

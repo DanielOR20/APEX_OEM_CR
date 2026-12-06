@@ -158,7 +158,7 @@ export function BuyerAssistantWidget() {
   )}`;
 
   return (
-    <div className="fixed bottom-11 right-5 z-40 flex flex-col items-end gap-2.5">
+    <div className="fixed bottom-14 right-5 z-40 flex flex-col items-end gap-2.5">
       {open && (
         <section
           aria-label="Asistente APEX"

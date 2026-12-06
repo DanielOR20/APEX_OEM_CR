@@ -528,7 +528,7 @@ export function BuyerGaragePage() {
   const activeVerdict = activeAgentState.result?.data?.verdict;
 
   return (
-    <div className="flex h-full flex-col gap-3 overflow-hidden">
+    <div className="flex h-full flex-1 min-h-0 flex-col gap-3 overflow-hidden">
       {/* Encabezado Compacto con Acción en Modal */}
       <section className="ios-card-lg shrink-0 p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">

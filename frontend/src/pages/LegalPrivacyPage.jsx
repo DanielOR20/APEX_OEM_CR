@@ -101,7 +101,7 @@ export function LegalPrivacyPage() {
   };
 
   return (
-    <div className="flex h-full flex-col gap-3 overflow-hidden">
+    <div className="flex h-full flex-1 min-h-0 flex-col gap-3 overflow-hidden">
       <div className="ios-card-lg flex flex-1 min-h-0 flex-col gap-3 overflow-hidden p-5">
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
           <div>

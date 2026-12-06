@@ -38,7 +38,7 @@ export class AppErrorBoundary extends Component {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="flex h-screen w-screen items-center justify-center bg-[#F5F5F7] p-6 text-[#18181B]">
+        <div className="flex h-dvh w-full items-center justify-center bg-[#F5F5F7] p-6 text-[#18181B]">
           <div className="ios-card-lg w-full max-w-lg border border-[#E5E7EB] bg-[#FFFFFF] p-8 text-center shadow-sm">
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-red-50 text-red-600">
               <ShieldAlert className="h-7 w-7" />

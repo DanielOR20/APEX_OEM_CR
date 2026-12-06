@@ -21,8 +21,10 @@ export function BuyerCheckoutPlaceholderPage() {
       : draft?.pricingBreakdown?.modality_a;
 
   return (
-    <div className="mx-auto max-w-3xl py-6">
-      <div className="ios-card-lg p-7 sm:p-10 space-y-6">
+    <div className="flex h-full flex-1 min-h-0 flex-col overflow-hidden">
+      <div className="flex-1 min-h-0 apple-scroll py-4 pr-1">
+        <div className="mx-auto max-w-3xl">
+          <div className="ios-card-lg p-7 sm:p-10 space-y-6">
         <div className="flex items-center justify-between">
           <Link
             to={draft?.part?.id ? `/comprador/piezas/${draft.part.id}` : '/comprador/catalogo'}
@@ -103,6 +105,8 @@ export function BuyerCheckoutPlaceholderPage() {
           <Link to="/comprador/catalogo" className="ios-btn-primary text-xs">
             Seguir explorando catálogo
           </Link>
+        </div>
+          </div>
         </div>
       </div>
     </div>

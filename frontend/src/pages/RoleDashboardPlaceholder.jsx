@@ -58,8 +58,10 @@ export function RoleDashboardPlaceholder({ role }) {
   const meta = ROLE_MODULES[role] || ROLE_MODULES.comprador;
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:px-8">
-      <div className="ios-card-lg p-8 sm:p-10">
+    <div className="flex h-full flex-1 min-h-0 flex-col overflow-hidden">
+      <div className="flex-1 min-h-0 apple-scroll py-4 pr-1">
+        <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
+          <div className="ios-card-lg p-8 sm:p-10">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="ios-pill bg-[#F3E8FF] text-[#6D28D9]">
             <Sparkles className="h-3.5 w-3.5" />
@@ -114,6 +116,8 @@ export function RoleDashboardPlaceholder({ role }) {
           <Link to="/" className="ios-btn-secondary text-xs">
             Explorar Catálogo Público
           </Link>
+        </div>
+          </div>
         </div>
       </div>
     </div>

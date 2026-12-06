@@ -81,8 +81,10 @@ export function ForgotPasswordPage() {
   };
 
   return (
-    <div className="flex h-full items-center justify-center overflow-hidden">
-      <div className="ios-card-lg w-full max-w-lg p-6 sm:p-7">
+    <div className="flex h-full flex-1 min-h-0 flex-col overflow-hidden">
+      <div className="flex-1 min-h-0 apple-scroll py-2 pr-1">
+        <div className="mx-auto flex min-h-full w-full max-w-lg items-center justify-center">
+          <div className="ios-card-lg w-full p-6 sm:p-7">
         <Link
           to="/login"
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#52525B] hover:text-[#6D28D9]"
@@ -225,6 +227,8 @@ export function ForgotPasswordPage() {
             </Link>
           </div>
         )}
+          </div>
+        </div>
       </div>
     </div>
   );

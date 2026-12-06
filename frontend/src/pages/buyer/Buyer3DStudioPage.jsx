@@ -316,7 +316,7 @@ export function Buyer3DStudioPage() {
   // =========================================================================
   if (!activeBike) {
     return (
-      <div className="flex h-full min-h-0 flex-col gap-3 overflow-hidden py-1">
+      <div className="flex h-full flex-1 min-h-0 flex-col gap-3 overflow-hidden py-1">
         <div className="ios-card flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 py-2.5">
           <div>
             <h1 className="text-base sm:text-lg font-bold tracking-tight text-[#09090B]">
@@ -435,7 +435,7 @@ export function Buyer3DStudioPage() {
       : '';
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-2.5 overflow-hidden py-1">
+    <div className="flex h-full flex-1 min-h-0 flex-col gap-2.5 overflow-hidden py-1">
       {/* Barra superior compacta (h-12): Botón regresar + Moto activa + 4 Modos + Reset */}
       <div className="ios-card flex h-12 shrink-0 items-center justify-between gap-2 px-3">
         <div className="flex min-w-0 items-center gap-2.5">

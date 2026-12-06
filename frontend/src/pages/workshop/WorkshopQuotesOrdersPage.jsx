@@ -217,7 +217,7 @@ export function WorkshopQuotesOrdersPage({ defaultTab = 'solicitudes' }) {
   } = paginateItems(orders, ordersPage, 6);
 
   return (
-    <div className="flex h-full flex-col gap-3 overflow-hidden">
+    <div className="flex h-full flex-1 min-h-0 flex-col gap-3 overflow-hidden">
       <section className="ios-card-lg shrink-0 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>

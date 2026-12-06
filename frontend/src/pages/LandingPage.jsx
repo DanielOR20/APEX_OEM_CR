@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Search,
@@ -17,22 +17,21 @@ import {
   Award,
   MapPin,
 } from 'lucide-react';
-import { catalogController } from '../controllers/catalogController.js';
+import { catalogController, ITEMS_PER_PAGE } from '../controllers/catalogController.js';
 import { useAuth, getDashboardPathForRole } from '../context/AuthContext';
-import {
-  IosPagination,
-  IosSegmentedTabs,
-  paginateItems,
-} from '../components/ui/IosUiControls';
+import { IosPagination, IosSegmentedTabs } from '../components/ui/IosUiControls';
 import { PartImage } from '../components/PartImage';
 
 const SUPPORTED_BRANDS = [
-  { name: 'KTM', segment: 'Ready to Race · Enduro / MX', sampleQuery: 'KTM' },
-  { name: 'Yamaha', segment: 'YZ / WR / MT Series', sampleQuery: 'Yamaha' },
-  { name: 'Husqvarna', segment: 'FE / TE / Svartpilen', sampleQuery: 'Husqvarna' },
-  { name: 'Honda', segment: 'CRF / CBR / Africa Twin', sampleQuery: 'Honda' },
-  { name: 'Kawasaki', segment: 'KX / KLX / Ninja', sampleQuery: 'Kawasaki' },
-  { name: 'GasGas', segment: 'EC / MC / Trial', sampleQuery: 'GasGas' },
+  { name: 'KTM', segment: '300 EXC · Ready to Race MX/Enduro', sampleQuery: 'KTM' },
+  { name: 'Yamaha', segment: 'YZ450F · WR450F Series', sampleQuery: 'Yamaha' },
+  { name: 'Husqvarna', segment: 'FE 350 · TE / FC Series', sampleQuery: 'Husqvarna' },
+  { name: 'Honda', segment: 'CRF450R · Racing MX', sampleQuery: 'Honda' },
+  { name: 'Kawasaki', segment: 'KX250 · KXF / KLX Series', sampleQuery: 'Kawasaki' },
+  { name: 'GasGas', segment: 'EC 300 · MC Factory', sampleQuery: 'GasGas' },
+  { name: 'Suzuki', segment: 'RM-Z 450 · Motocross', sampleQuery: 'Suzuki' },
+  { name: 'Beta', segment: 'RR 300 · Xtrainer Enduro', sampleQuery: 'Beta' },
+  { name: 'Sherco', segment: '300 SEF · Racing Enduro', sampleQuery: 'Sherco' },
 ];
 
 const QUICK_SEARCHES = ['KTM', 'Filtro', 'Freno', 'Yamaha', 'Kit'];
@@ -67,18 +66,24 @@ export function LandingPage() {
   const [usdInput, setUsdInput] = useState('100');
   const [crcInput, setCrcInput] = useState('51280');
   const [partnerAgreements, setPartnerAgreements] = useState([]);
+  const partsScrollRef = useRef(null);
 
-  const fetchParts = async (query = '') => {
+  const fetchParts = async (query = '', page = 1) => {
     setLoading(true);
     setErrorMsg('');
     try {
-      const params = { limit: 12, page: 1 };
-      if (query.trim()) {
-        params.q = query.trim();
+      const cleanQuery = String(query || '').trim();
+      const targetPage = Math.max(1, Number(page) || 1);
+      const params = { limit: ITEMS_PER_PAGE, page: targetPage };
+      if (cleanQuery) {
+        params.search = cleanQuery;
+        params.q = cleanQuery;
       }
       const payload = await catalogController.searchCatalogParts(params);
-      setParts(Array.isArray(payload.items) ? payload.items : []);
-      setTotalParts(Number(payload.total ?? payload.items?.length ?? 0));
+      const fetchedItems = Array.isArray(payload.items) ? payload.items : [];
+      setParts(fetchedItems);
+      setTotalParts(Number(payload.total ?? fetchedItems.length));
+      setCurrentPage(targetPage);
       setExchangeRate((prev) => payload.exchange_rate || prev);
       if (payload.exchange_rate?.sell_rate) {
         const rateNum = Number(payload.exchange_rate.sell_rate);
@@ -86,7 +91,9 @@ export function LandingPage() {
           setCrcInput(String(Math.round(Number(usdInput || 0) * rateNum)));
         }
       }
-      setCurrentPage(1);
+      if (partsScrollRef.current) {
+        partsScrollRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+      }
     } catch (err) {
       const apiErr = catalogController.extractError(err);
       setErrorMsg(apiErr.message || 'No fue posible consultar el catálogo OEM en este momento.');
@@ -96,7 +103,7 @@ export function LandingPage() {
   };
 
   useEffect(() => {
-    fetchParts('');
+    fetchParts('', 1);
     catalogController
       .loadPublicAgreements()
       .then((agreements) => {
@@ -156,25 +163,29 @@ export function LandingPage() {
     e.preventDefault();
     setActiveQuery(searchInput.trim());
     setActiveTab('explorar');
-    fetchParts(searchInput);
+    fetchParts(searchInput, 1);
   };
 
   const handleQuickFilter = (term) => {
     setSearchInput(term);
     setActiveQuery(term);
     setActiveTab('explorar');
-    fetchParts(term);
+    fetchParts(term, 1);
+  };
+
+  const handlePageChange = (nextPage) => {
+    const safeNext = Math.max(1, Number(nextPage) || 1);
+    fetchParts(activeQuery, safeNext);
   };
 
   const dashboardPath = user ? getDashboardPathForRole(user.role) : '/login';
-  const { pageItems, totalPages, totalItems, currentPage: safePage } = paginateItems(
-    parts,
-    currentPage,
-    3
-  );
+  const totalItems = Number(totalParts || parts.length);
+  const totalPages = Math.max(1, Math.ceil(totalItems / ITEMS_PER_PAGE));
+  const safePage = Math.min(Math.max(currentPage, 1), totalPages);
+  const pageItems = parts;
 
   return (
-    <div className="flex h-full flex-col gap-3 overflow-hidden">
+    <div className="flex h-full flex-1 min-h-0 flex-col gap-3 overflow-hidden">
       {/* Compact Hero + Search Header */}
       <section className="ios-card-lg shrink-0 relative p-4 sm:p-5">
         <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]">
@@ -377,7 +388,7 @@ export function LandingPage() {
           onChange={setActiveTab}
           tabs={[
             { id: 'explorar', label: `Explorar OEM (${totalParts || parts.length})` },
-            { id: 'marcas', label: 'Marcas (6)' },
+            { id: 'marcas', label: `Marcas (${SUPPORTED_BRANDS.length})` },
             { id: 'modalidades', label: 'Directo vs Integral' },
             { id: 'talleres', label: `Talleres en Convenio (${partnerAgreements.length})` },
           ]}
@@ -392,7 +403,7 @@ export function LandingPage() {
             )}
             <button
               type="button"
-              onClick={() => fetchParts(activeQuery)}
+              onClick={() => fetchParts(activeQuery, safePage)}
               disabled={loading}
               className="ios-btn-secondary py-1.5 px-3 text-xs"
             >
@@ -418,14 +429,16 @@ export function LandingPage() {
             )}
 
             {loading ? (
-              <div className="grid flex-1 min-h-0 gap-3 sm:grid-cols-3">
-                {[1, 2, 3].map((item) => (
-                  <div key={item} className="ios-card animate-pulse p-5">
-                    <div className="h-4 w-24 rounded bg-[#F5F5F7]" />
-                    <div className="mt-4 h-5 w-3/4 rounded bg-[#F5F5F7]" />
-                    <div className="mt-2 h-4 w-1/2 rounded bg-[#F5F5F7]" />
-                  </div>
-                ))}
+              <div className="flex-1 min-h-0 apple-scroll pb-6 pr-1">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 items-start content-start gap-3.5">
+                  {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((item) => (
+                    <div key={item} className="ios-card h-72 animate-pulse p-5">
+                      <div className="h-4 w-24 rounded bg-[#F5F5F7]" />
+                      <div className="mt-4 h-5 w-3/4 rounded bg-[#F5F5F7]" />
+                      <div className="mt-2 h-4 w-1/2 rounded bg-[#F5F5F7]" />
+                    </div>
+                  ))}
+                </div>
               </div>
             ) : parts.length === 0 && !errorMsg ? (
               <div className="ios-card flex flex-1 flex-col items-center justify-center p-8 text-center">
@@ -445,88 +458,90 @@ export function LandingPage() {
               </div>
             ) : (
               <>
-                <div className="grid flex-1 min-h-0 items-start content-start gap-3 md:grid-cols-3 apple-scroll pb-6 pr-1">
-                  {pageItems.map((part) => (
-                    <article
-                      key={part.id}
-                      className="ios-card flex h-auto flex-col justify-between p-0 overflow-hidden"
-                    >
-                      <PartImage
-                        src={part.image_url}
-                        brand={part.motorcycle?.brand}
-                        systemName={part.system_name}
-                        partName={part.name}
-                        alt={part.name}
-                        fit="cover"
-                        className="aspect-[4/3] w-full shrink-0 overflow-hidden rounded-t-2xl"
-                      />
+                <div ref={partsScrollRef} className="flex-1 min-h-0 apple-scroll pb-6 pr-1">
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 items-start content-start gap-3.5">
+                    {pageItems.map((part) => (
+                      <article
+                        key={part.id}
+                        className="ios-card flex h-auto flex-col justify-between p-0 overflow-hidden"
+                      >
+                        <PartImage
+                          src={part.image_url}
+                          brand={part.motorcycle?.brand}
+                          systemName={part.system_name}
+                          partName={part.name}
+                          alt={part.name}
+                          fit="cover"
+                          className="aspect-[4/3] w-full shrink-0 overflow-hidden rounded-t-2xl"
+                        />
 
-                      <div className="flex flex-1 flex-col justify-between p-3.5 space-y-2">
-                        <div className="space-y-1">
-                          <div className="flex items-start justify-between gap-2">
-                            <span className="ios-pill bg-[#F3E8FF] font-mono-tech text-[10px] text-[#6D28D9]">
-                              {part.oem_code}
-                            </span>
-                            <span className="truncate rounded-full border border-[#E5E7EB] bg-[#F5F5F7] px-2 py-0.5 text-[10px] font-medium text-[#52525B]">
-                              {part.system_name || 'Sistema OEM'}
-                            </span>
-                          </div>
-
-                          <h3 className="line-clamp-1 text-sm font-bold text-[#09090B]">{part.name}</h3>
-
-                          {part.motorcycle && (
-                            <p className="text-[11px] font-medium text-[#52525B]">
-                              {part.motorcycle.brand} {part.motorcycle.model} ·{' '}
-                              <span className="font-mono-tech">{part.motorcycle.year}</span>
-                            </p>
-                          )}
-
-                          <p className="line-clamp-1 text-[11px] text-[#52525B]">
-                            {part.description || 'Componente original con especificación de fábrica.'}
-                          </p>
-                        </div>
-
-                        <div className="border-t border-[#E5E7EB] pt-2">
-                          <div className="flex items-baseline justify-between gap-2">
-                            <div className="flex items-baseline gap-1.5">
-                              <span className="font-mono-tech text-sm font-bold text-[#09090B]">
-                                {formatUsd(part.reference_usd)}
+                        <div className="flex flex-1 flex-col justify-between p-3.5 space-y-2">
+                          <div className="space-y-1">
+                            <div className="flex items-start justify-between gap-2">
+                              <span className="ios-pill bg-[#F3E8FF] font-mono-tech text-[10px] text-[#6D28D9]">
+                                {part.oem_code}
                               </span>
-                              <span className="font-mono-tech text-[10px] text-[#52525B]">
-                                ({formatCrc(part.reference_crc)})
+                              <span className="truncate rounded-full border border-[#E5E7EB] bg-[#F5F5F7] px-2 py-0.5 text-[10px] font-medium text-[#52525B]">
+                                {part.system_name || 'Sistema OEM'}
                               </span>
                             </div>
 
-                            <span
-                              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                                part.approved_offers_count > 0
-                                  ? 'bg-emerald-50 text-emerald-700'
-                                  : 'bg-[#F5F5F7] text-[#52525B]'
-                              }`}
-                            >
-                              {part.approved_offers_count > 0
-                                ? `${part.approved_offers_count} taller CR`
-                                : 'Importación'}
-                            </span>
+                            <h3 className="line-clamp-1 text-sm font-bold text-[#09090B]">{part.name}</h3>
+
+                            {part.motorcycle && (
+                              <p className="text-[11px] font-medium text-[#52525B]">
+                                {part.motorcycle.brand} {part.motorcycle.model} ·{' '}
+                                <span className="font-mono-tech">{part.motorcycle.year}</span>
+                              </p>
+                            )}
+
+                            <p className="line-clamp-1 text-[11px] text-[#52525B]">
+                              {part.description || 'Componente original con especificación de fábrica.'}
+                            </p>
                           </div>
 
-                          <div className="mt-1.5 flex items-center justify-between text-[11px]">
-                            <span className="inline-flex items-center gap-1 text-[#52525B]">
-                              <CheckCircle2 className="h-3 w-3 text-[#6D28D9]" />
-                              {part.verification_level || 'verificado'}
-                            </span>
-                            <Link
-                              to={isAuthenticated ? dashboardPath : '/login'}
-                              className="inline-flex items-center gap-1 font-semibold text-[#6D28D9] hover:text-[#9D00FF]"
-                            >
-                              Ver en catálogo
-                              <ArrowRight className="h-3 w-3" />
-                            </Link>
+                          <div className="border-t border-[#E5E7EB] pt-2">
+                            <div className="flex items-baseline justify-between gap-2">
+                              <div className="flex items-baseline gap-1.5">
+                                <span className="font-mono-tech text-sm font-bold text-[#09090B]">
+                                  {formatUsd(part.reference_usd)}
+                                </span>
+                                <span className="font-mono-tech text-[10px] text-[#52525B]">
+                                  ({formatCrc(part.reference_crc)})
+                                </span>
+                              </div>
+
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                  part.approved_offers_count > 0
+                                    ? 'bg-emerald-50 text-emerald-700'
+                                    : 'bg-[#F5F5F7] text-[#52525B]'
+                                }`}
+                              >
+                                {part.approved_offers_count > 0
+                                  ? `${part.approved_offers_count} taller CR`
+                                  : 'Importación'}
+                              </span>
+                            </div>
+
+                            <div className="mt-1.5 flex items-center justify-between text-[11px]">
+                              <span className="inline-flex items-center gap-1 text-[#52525B]">
+                                <CheckCircle2 className="h-3 w-3 text-[#6D28D9]" />
+                                {part.verification_level || 'verificado'}
+                              </span>
+                              <Link
+                                to={isAuthenticated ? dashboardPath : '/login'}
+                                className="inline-flex items-center gap-1 font-semibold text-[#6D28D9] hover:text-[#9D00FF]"
+                              >
+                                Ver en catálogo
+                                <ArrowRight className="h-3 w-3" />
+                              </Link>
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    </article>
-                  ))}
+                      </article>
+                    ))}
+                  </div>
                 </div>
 
                 <IosPagination
@@ -534,7 +549,7 @@ export function LandingPage() {
                   totalPages={totalPages}
                   totalItems={totalItems}
                   itemLabel="piezas OEM"
-                  onPageChange={setCurrentPage}
+                  onPageChange={handlePageChange}
                 />
               </>
             )}
@@ -542,47 +557,50 @@ export function LandingPage() {
         )}
 
         {activeTab === 'marcas' && (
-          <div className="grid flex-1 min-h-0 items-start content-start grid-cols-2 gap-3 sm:grid-cols-3 apple-scroll pb-6 pr-1">
-            {SUPPORTED_BRANDS.map((brand) => {
-              const isSelected = activeQuery.toLowerCase() === brand.sampleQuery.toLowerCase();
-              return (
-                <button
-                  key={brand.name}
-                  type="button"
-                  onClick={() => handleQuickFilter(brand.sampleQuery)}
-                  className={`ios-card flex h-auto flex-col justify-between p-0 overflow-hidden text-left transition ${
-                    isSelected
-                      ? 'border-[#6D28D9] ring-2 ring-[#9D00FF]/20'
-                      : 'hover:border-[#6D28D9]/40'
-                  }`}
-                >
-                  <PartImage
-                    isMotorcycle
-                    brand={brand.name}
-                    model={brand.segment}
-                    fit="cover"
-                    showBrandBadge={false}
-                    className="aspect-[16/10] w-full shrink-0 overflow-hidden rounded-t-2xl"
-                  />
-                  <div className="p-3.5 space-y-1">
-                    <div className="flex items-center justify-between">
-                      <span className="text-base font-bold text-[#09090B]">{brand.name}</span>
-                      <span className="h-2 w-2 rounded-full bg-[#9D00FF]" />
+          <div className="flex-1 min-h-0 apple-scroll pb-6 pr-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 items-start content-start gap-3.5">
+              {SUPPORTED_BRANDS.map((brand) => {
+                const isSelected = activeQuery.toLowerCase() === brand.sampleQuery.toLowerCase();
+                return (
+                  <button
+                    key={brand.name}
+                    type="button"
+                    onClick={() => handleQuickFilter(brand.sampleQuery)}
+                    className={`ios-card flex h-auto flex-col justify-between p-0 overflow-hidden text-left transition ${
+                      isSelected
+                        ? 'border-[#6D28D9] ring-2 ring-[#9D00FF]/20'
+                        : 'hover:border-[#6D28D9]/40'
+                    }`}
+                  >
+                    <PartImage
+                      isMotorcycle
+                      brand={brand.name}
+                      model={brand.segment}
+                      fit="cover"
+                      showBrandBadge={false}
+                      className="aspect-[16/10] w-full shrink-0 overflow-hidden rounded-t-2xl"
+                    />
+                    <div className="p-3.5 space-y-1">
+                      <div className="flex items-center justify-between">
+                        <span className="text-base font-bold text-[#09090B]">{brand.name}</span>
+                        <span className="h-2 w-2 rounded-full bg-[#9D00FF]" />
+                      </div>
+                      <p className="truncate text-[11px] text-[#52525B]">{brand.segment}</p>
+                      <span className="inline-flex items-center gap-1 pt-0.5 text-xs font-semibold text-[#6D28D9]">
+                        Filtrar piezas OEM
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </span>
                     </div>
-                    <p className="truncate text-[11px] text-[#52525B]">{brand.segment}</p>
-                    <span className="inline-flex items-center gap-1 pt-0.5 text-xs font-semibold text-[#6D28D9]">
-                      Filtrar piezas OEM
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
 
         {activeTab === 'modalidades' && (
-          <div className="grid flex-1 min-h-0 gap-4 lg:grid-cols-2">
+          <div className="flex-1 min-h-0 apple-scroll pb-6 pr-1">
+            <div className="grid items-start content-start gap-4 lg:grid-cols-2">
             <div className="ios-card-lg flex flex-col justify-between p-5">
               <div>
                 <div className="flex items-center justify-between">
@@ -644,6 +662,7 @@ export function LandingPage() {
                 </li>
               </ul>
             </div>
+            </div>
           </div>
         )}
 
@@ -669,8 +688,9 @@ export function LandingPage() {
                 Cargando red de talleres en convenio en Costa Rica...
               </div>
             ) : (
-              <div className="grid flex-1 min-h-0 gap-3 md:grid-cols-2 lg:grid-cols-3 auto-rows-min overflow-y-auto pr-1">
-                {partnerAgreements.map((ws) => (
+              <div className="flex-1 min-h-0 apple-scroll pb-6 pr-1">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 items-start content-start gap-3.5">
+                  {partnerAgreements.map((ws) => (
                   <article
                     key={ws.id}
                     className="ios-card-lg flex flex-col justify-between p-4 space-y-2.5"
@@ -716,7 +736,8 @@ export function LandingPage() {
                       </Link>
                     </div>
                   </article>
-                ))}
+                  ))}
+                </div>
               </div>
             )}
           </div>

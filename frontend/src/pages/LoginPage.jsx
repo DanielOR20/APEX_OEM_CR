@@ -94,8 +94,10 @@ export function LoginPage() {
   };
 
   return (
-    <div className="flex h-full items-center justify-center overflow-hidden">
-      <div className="grid w-full max-w-6xl gap-5 lg:grid-cols-12 items-stretch">
+    <div className="flex h-full flex-1 min-h-0 flex-col overflow-hidden">
+      <div className="flex-1 min-h-0 apple-scroll py-2 pr-1">
+        <div className="mx-auto flex min-h-full w-full max-w-6xl items-center justify-center">
+          <div className="grid w-full gap-5 lg:grid-cols-12 items-stretch">
         {/* Login Card */}
         <div className="lg:col-span-5 flex flex-col">
           <div className="ios-card-lg flex flex-1 flex-col justify-between p-6">
@@ -287,6 +289,8 @@ export function LoginPage() {
                 );
               })}
             </div>
+          </div>
+        </div>
           </div>
         </div>
       </div>

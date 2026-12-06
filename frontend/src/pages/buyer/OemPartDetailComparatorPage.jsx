@@ -385,23 +385,29 @@ export function OemPartDetailComparatorPage() {
 
   if (loading) {
     return (
-      <div className="space-y-6">
-        <div className="ios-card-lg h-[480px] animate-pulse p-8" />
-        <div className="ios-card-lg h-72 animate-pulse p-8" />
+      <div className="flex h-full flex-1 min-h-0 flex-col overflow-hidden">
+        <div className="flex-1 min-h-0 apple-scroll space-y-6 pr-1">
+          <div className="ios-card-lg h-[480px] animate-pulse p-8" />
+          <div className="ios-card-lg h-72 animate-pulse p-8" />
+        </div>
       </div>
     );
   }
 
   if (errorMsg || !detail?.part) {
     return (
-      <div className="mx-auto max-w-xl py-12">
-        <div className="ios-card-lg p-8 text-center">
-          <AlertCircle className="mx-auto h-8 w-8 text-red-600" />
-          <h1 className="mt-4 text-xl font-bold text-[#09090B]">Pieza OEM no disponible</h1>
-          <p className="mt-2 text-sm text-[#52525B]">{errorMsg || 'Pieza no encontrada.'}</p>
-          <Link to="/comprador/catalogo" className="ios-btn-primary mt-6">
-            Volver al Catálogo OEM
-          </Link>
+      <div className="flex h-full flex-1 min-h-0 flex-col overflow-hidden">
+        <div className="flex-1 min-h-0 apple-scroll pr-1">
+          <div className="mx-auto flex min-h-full max-w-xl items-center justify-center py-6">
+            <div className="ios-card-lg w-full p-8 text-center">
+              <AlertCircle className="mx-auto h-8 w-8 text-red-600" />
+              <h1 className="mt-4 text-xl font-bold text-[#09090B]">Pieza OEM no disponible</h1>
+              <p className="mt-2 text-sm text-[#52525B]">{errorMsg || 'Pieza no encontrada.'}</p>
+              <Link to="/comprador/catalogo" className="ios-btn-primary mt-6">
+                Volver al Catálogo OEM
+              </Link>
+            </div>
+          </div>
         </div>
       </div>
     );
@@ -434,7 +440,7 @@ export function OemPartDetailComparatorPage() {
   } = paginateItems(offers, offersPage, 1);
 
   return (
-    <div className="flex h-full flex-col gap-3 overflow-hidden">
+    <div className="flex h-full flex-1 min-h-0 flex-col gap-3 overflow-hidden">
       {/* Navegación + Pestañas Segmentadas Compactas */}
       <div className="ios-card flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 py-2.5">
         <div className="flex min-w-0 items-center gap-2.5">

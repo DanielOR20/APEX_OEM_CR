@@ -130,7 +130,7 @@ export function BuyerDashboardPage() {
   } = paginateItems(orders, ordersPage, 3);
 
   return (
-    <div className="flex h-full flex-col gap-3 overflow-hidden">
+    <div className="flex h-full flex-1 min-h-0 flex-col gap-3 overflow-hidden">
       {/* Saludo Ejecutivo + KPIs + Accesos Directos Compactos */}
       <section className="ios-card-lg shrink-0 relative overflow-hidden p-4 space-y-3">
         <div className="pointer-events-none absolute -right-16 -top-16 h-40 w-40 rounded-full bg-[#F3E8FF] opacity-75 blur-3xl" />

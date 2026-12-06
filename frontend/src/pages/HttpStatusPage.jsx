@@ -136,8 +136,10 @@ export function HttpStatusPage({ defaultCode = 404 }) {
           : AlertCircle;
 
   return (
-    <div className="mx-auto flex h-full w-full max-w-2xl items-center justify-center p-4 overflow-hidden">
-      <div className="ios-card-lg w-full border border-[#E5E7EB] bg-[#FFFFFF] p-7 sm:p-9 text-center">
+    <div className="flex h-full flex-1 min-h-0 flex-col overflow-hidden">
+      <div className="flex-1 min-h-0 apple-scroll py-2 pr-1">
+        <div className="mx-auto flex min-h-full w-full max-w-2xl items-center justify-center p-2">
+          <div className="ios-card-lg w-full border border-[#E5E7EB] bg-[#FFFFFF] p-7 sm:p-9 text-center">
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F5F5F7] text-[#6D28D9]">
           <IconComponent className="h-7 w-7" />
         </div>
@@ -193,6 +195,8 @@ export function HttpStatusPage({ defaultCode = 404 }) {
             <Home className="h-3.5 w-3.5 text-[#6D28D9]" />
             Volver al Inicio
           </Link>
+        </div>
+          </div>
         </div>
       </div>
     </div>

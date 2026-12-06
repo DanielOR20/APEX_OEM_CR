@@ -198,7 +198,7 @@ export function AiAgentsCenterPage() {
   } = paginateItems(aiLogs, logsPage, 3);
 
   return (
-    <div className="flex h-full flex-col gap-3 overflow-hidden">
+    <div className="flex h-full flex-1 min-h-0 flex-col gap-3 overflow-hidden">
       {/* Encabezado Compacto Centro Automatización */}
       <section className="ios-card-lg shrink-0 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">

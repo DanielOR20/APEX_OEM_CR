@@ -403,7 +403,7 @@ export function BuyerCheckoutPage() {
       PAYMENT_LABELS[officialReceipt.payment_method || tx.method] || 'Pago Confirmado';
 
     return (
-      <div className="mx-auto flex h-full w-full max-w-4xl flex-col gap-3 overflow-hidden">
+      <div className="mx-auto flex h-full flex-1 min-h-0 w-full max-w-4xl flex-col gap-3 overflow-hidden">
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 print:hidden">
           <div className="ios-pill bg-emerald-50 text-emerald-700">
             <CheckCircle2 className="h-3.5 w-3.5" />
@@ -575,7 +575,7 @@ export function BuyerCheckoutPage() {
     (selectedOffer ? [selectedOffer] : []);
 
   return (
-    <div className="flex h-full flex-col gap-2.5 overflow-hidden">
+    <div className="flex h-full flex-1 min-h-0 flex-col gap-2.5 overflow-hidden">
       <div className="flex shrink-0 items-center justify-between">
         <Link
           to={selectedPart?.id ? `/comprador/piezas/${selectedPart.id}` : '/comprador/catalogo'}

@@ -126,8 +126,10 @@ export function RegisterBuyerPage() {
   };
 
   return (
-    <div className="flex h-full items-center justify-center overflow-hidden">
-      <div className="ios-card-lg w-full max-w-3xl p-5 sm:p-6">
+    <div className="flex h-full flex-1 min-h-0 flex-col overflow-hidden">
+      <div className="flex-1 min-h-0 apple-scroll py-2 pr-1">
+        <div className="mx-auto flex min-h-full w-full max-w-3xl items-center justify-center">
+          <div className="ios-card-lg w-full p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <div className="ios-pill bg-[#F3E8FF] text-[#6D28D9]">
@@ -372,6 +374,8 @@ export function RegisterBuyerPage() {
             {submitting ? 'Registrando cuenta...' : 'Crear cuenta de Comprador'}
           </button>
         </form>
+        </div>
+        </div>
       </div>
     </div>
   );
