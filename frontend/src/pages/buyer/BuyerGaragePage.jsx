@@ -29,8 +29,13 @@ import { garageAndHoursController } from '../../controllers/garageAndHoursContro
 import {
   IosModal,
   IosPagination,
+  SmartMotorcycleSelect,
   paginateItems,
 } from '../../components/ui/IosUiControls';
+import {
+  MOTO_YEAR_OPTIONS,
+  MX_ENDURO_BRAND_ORDER,
+} from '../../models/motorcycleModel.js';
 import MotorHoursSyncModal from '../../components/MotorHoursSyncModal';
 import { PartVisualIdentifierModal } from '../../components/PartVisualIdentifierModal';
 
@@ -54,21 +59,13 @@ function resolveGaragePhotoUrl(entry) {
 }
 
 const POPULAR_BRANDS = [
-  'Yamaha',
-  'KTM',
-  'Honda',
-  'Kawasaki',
-  'Husqvarna',
-  'GasGas',
-  'Suzuki',
-  'Beta',
-  'Sherco',
+  ...MX_ENDURO_BRAND_ORDER,
   'BMW',
   'Triumph',
   'Ducati',
 ];
 
-const YEAR_OPTIONS = Array.from({ length: 32 }, (_, idx) => 2026 - idx);
+const YEAR_OPTIONS = MOTO_YEAR_OPTIONS;
 
 export function BuyerGaragePage() {
   const [garage, setGarage] = useState([]);
@@ -83,6 +80,7 @@ export function BuyerGaragePage() {
   const [vinSearching, setVinSearching] = useState(false);
   const [vinFeedback, setVinFeedback] = useState(null);
 
+  const [selectedCatalogMotoId, setSelectedCatalogMotoId] = useState('');
   const [selectedBrand, setSelectedBrand] = useState('Yamaha');
   const [customBrand, setCustomBrand] = useState('');
   const [selectedYear, setSelectedYear] = useState(2023);
@@ -440,6 +438,7 @@ export function BuyerGaragePage() {
         setVinSearchInput('');
         setVinFeedback(null);
         setCustomModelText('');
+        setSelectedCatalogMotoId('');
         setDetectedDisplacementCc(null);
         clearNewMotoPhoto();
         setPage(1);
@@ -776,6 +775,51 @@ export function BuyerGaragePage() {
             <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-2.5 text-xs text-red-800">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
               <span>{modalErrorMsg}</span>
+            </div>
+          )}
+
+          {/* Selección rápida desde Catálogo Oficial agrupado por Marca (1988–2027) */}
+          {vehicles.length > 0 && (
+            <div className="rounded-2xl border border-[#6D28D9]/20 bg-[#F5F3FF]/60 p-3.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[#09090B]">
+                  Catálogo Oficial MX / Enduro (1988–2027)
+                </span>
+                <span className="rounded-full bg-[#F3E8FF] px-2 py-0.5 font-mono-tech text-[10px] font-semibold text-[#6D28D9]">
+                  {vehicles.length} modelos
+                </span>
+              </div>
+              <SmartMotorcycleSelect
+                vehicles={vehicles}
+                value={selectedCatalogMotoId}
+                onChange={(nextId, pickedVehicle) => {
+                  setSelectedCatalogMotoId(nextId);
+                  if (!pickedVehicle) return;
+                  pendingVinModelRef.current = pickedVehicle.model;
+                  const knownBrand = brandSelectOptions.find(
+                    (b) => b.toLowerCase() === String(pickedVehicle.brand || '').toLowerCase()
+                  );
+                  if (knownBrand) {
+                    setSelectedBrand(knownBrand);
+                    setCustomBrand('');
+                  } else {
+                    setSelectedBrand('__other__');
+                    setCustomBrand(pickedVehicle.brand || '');
+                  }
+                  if (pickedVehicle.year) {
+                    setSelectedYear(Number(pickedVehicle.year));
+                  }
+                  if (pickedVehicle.model) {
+                    setManualModelMode(false);
+                    setSelectedModel(pickedVehicle.model);
+                    setCustomModelText('');
+                  }
+                  setDetectedDisplacementCc(pickedVehicle.engine_cc ?? null);
+                }}
+                placeholderLabel="Elegir rápidamente por Marca y Año..."
+                ariaLabel="Selección rápida desde catálogo oficial"
+                compact
+              />
             </div>
           )}
 
