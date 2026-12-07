@@ -36,8 +36,9 @@ export const catalogService = {
     return Array.isArray(data?.data) ? data.data : [];
   },
 
-  async listVehicles(params = { limit: 100 }) {
-    const { data } = await apiClient.get('/catalog/vehicles', { params });
+  async listVehicles(params = { limit: 500 }) {
+    const queryParams = { limit: 500, ...params };
+    const { data } = await apiClient.get('/catalog/vehicles', { params: queryParams });
     const payload = data?.data || {};
     const items = Array.isArray(payload.items)
       ? payload.items.map(normalizeMotorcycle).filter(Boolean)
