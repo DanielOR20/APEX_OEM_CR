@@ -33,7 +33,7 @@ export const User = sequelize.define(
       allowNull: true,
     },
     avatar_url: {
-      type: DataTypes.STRING(500),
+      type: DataTypes.STRING(512),
       allowNull: true,
     },
     national_id: {
