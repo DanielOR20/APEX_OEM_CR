@@ -36,7 +36,7 @@ function formatCrc(amount) {
   return `₡${Math.round(num).toLocaleString('es-CR')}`;
 }
 
-export function BuyerDashboardPage() {
+export function BuyerDashboardPage({ embedded = false } = {}) {
   const { user } = useAuth();
 
   const [garage, setGarage] = useState([]);
@@ -107,12 +107,44 @@ export function BuyerDashboardPage() {
 
     try {
       const answerData = await checkoutAndLoyaltyController.askNormativeComplianceAssistant(
-        aiQuestion.trim()
+        aiQuestion.trim(),
+        {
+          motorcycle_id: garage[0]?.motorcycle_id || undefined,
+          garage_vehicles: garage.map((g) => ({
+            motorcycle_id: g.motorcycle_id,
+            brand: g.motorcycle?.brand || '',
+            model: g.motorcycle?.model || '',
+            year: g.motorcycle?.year || null,
+          })),
+          active_orders: activeOrders.map((o) => ({
+            id: o.id,
+            order_code: o.order_code,
+            status: o.status,
+          })),
+        }
       );
       setAiAnswer(answerData || null);
     } catch (err) {
       const apiErr = checkoutAndLoyaltyController.extractError(err);
-      setAiError(apiErr.message || 'No se pudo consultar al asistente normativo.');
+      setAiError(apiErr.message || 'No se pudo consultar al asistente técnico.');
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  const handleRunSpecializedAgent = async (agentKey) => {
+    setAiLoading(true);
+    setAiError('');
+    try {
+      const result = await checkoutAndLoyaltyController.executeSpecializedAgent({
+        agent_key: agentKey,
+        motorcycle_id: garage[0]?.motorcycle_id || undefined,
+        query: aiQuestion.trim() || undefined,
+      });
+      setAiAnswer(result || null);
+    } catch (err) {
+      const apiErr = checkoutAndLoyaltyController.extractError(err);
+      setAiError(apiErr.message || 'No se pudo ejecutar el agente especializado.');
     } finally {
       setAiLoading(false);
     }
@@ -130,7 +162,13 @@ export function BuyerDashboardPage() {
   } = paginateItems(orders, ordersPage, 3);
 
   return (
-    <div className="flex h-full flex-1 min-h-0 flex-col gap-3 overflow-hidden">
+    <div
+      className={
+        embedded
+          ? 'flex flex-col gap-3'
+          : 'flex h-full flex-1 min-h-0 flex-col gap-3 overflow-hidden'
+      }
+    >
       {/* Saludo Ejecutivo + KPIs + Accesos Directos Compactos */}
       <section className="ios-card-lg shrink-0 relative overflow-hidden p-4 space-y-3">
         <div className="pointer-events-none absolute -right-16 -top-16 h-40 w-40 rounded-full bg-[#F3E8FF] opacity-75 blur-3xl" />
@@ -326,9 +364,21 @@ export function BuyerDashboardPage() {
       </div>
 
       {/* Área Principal Sin Scroll */}
-      <div className="flex flex-1 min-h-0 flex-col overflow-hidden">
+      <div
+        className={
+          embedded
+            ? 'flex flex-col gap-3'
+            : 'flex flex-1 min-h-0 flex-col overflow-hidden'
+        }
+      >
         {activeTab === 'seguimiento' ? (
-          <div className="grid flex-1 min-h-0 gap-3 lg:grid-cols-12 overflow-hidden">
+          <div
+            className={
+              embedded
+                ? 'grid gap-3 lg:grid-cols-12'
+                : 'grid flex-1 min-h-0 gap-3 lg:grid-cols-12 overflow-hidden'
+            }
+          >
             {/* Órdenes Recientes Paginadas */}
             <div className="ios-card-lg flex flex-col justify-between gap-2 overflow-hidden p-4 lg:col-span-7">
               <div className="flex shrink-0 items-center justify-between">
@@ -368,8 +418,17 @@ export function BuyerDashboardPage() {
                           {order.latest_milestone?.description || 'Registrada en plataforma'}
                         </p>
                       </div>
-                      <div className="shrink-0 font-mono-tech text-right font-bold text-[#09090B]">
-                        {formatCrc(order.total_crc)}
+                      <div className="shrink-0 text-right space-y-1">
+                        <div className="font-mono-tech font-bold text-[#09090B]">
+                          {formatCrc(order.total_crc)}
+                        </div>
+                        <Link
+                          to="/comprador/ordenes"
+                          className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#6D28D9] hover:text-[#9D00FF]"
+                        >
+                          Tracking
+                          <ArrowRight className="h-3 w-3" />
+                        </Link>
                       </div>
                     </div>
                   ))}
@@ -474,16 +533,18 @@ export function BuyerDashboardPage() {
 
               <div className="flex flex-wrap gap-1.5">
                 {[
-                  '¿Qué cubre el 13% IVA en importación?',
-                  '¿Qué garantiza un taller aprobado?',
-                ].map((prompt) => (
+                  { key: 'compatibility', label: '1. Compatibilidad Garaje OEM' },
+                  { key: 'customs_quote', label: '2. Cotizador BCCR e IVA 13%' },
+                  { key: 'motor_hours_diagnosis', label: '3. Diagnóstico Horómetro' },
+                ].map((agentBtn) => (
                   <button
-                    key={prompt}
+                    key={agentBtn.key}
                     type="button"
-                    onClick={() => setAiQuestion(prompt)}
-                    className="rounded-full border border-[#E5E7EB] bg-[#F5F5F7] px-2.5 py-1 text-[11px] text-[#52525B] hover:border-[#6D28D9]/40 hover:text-[#6D28D9]"
+                    disabled={aiLoading}
+                    onClick={() => handleRunSpecializedAgent(agentBtn.key)}
+                    className="rounded-full border border-[#6D28D9]/30 bg-[#F3E8FF]/70 px-2.5 py-1 text-[11px] font-semibold text-[#6D28D9] hover:bg-[#F3E8FF] disabled:opacity-50"
                   >
-                    {prompt}
+                    {agentBtn.label}
                   </button>
                 ))}
               </div>
@@ -494,7 +555,7 @@ export function BuyerDashboardPage() {
                 type="text"
                 value={aiQuestion}
                 onChange={(e) => setAiQuestion(e.target.value)}
-                placeholder="Ej. ¿Cómo se calculan el IVA e impuestos aduanales en logística integral o mis derechos Ley 8968?"
+                placeholder="Consulta código OEM, cálculo IVA 13% BCCR o diagnóstico por horas de tu moto..."
                 className="ios-input py-2 text-xs"
               />
               <button type="submit" disabled={aiLoading} className="ios-btn-primary shrink-0 px-5 py-2 text-xs">
@@ -514,20 +575,26 @@ export function BuyerDashboardPage() {
               </div>
             )}
 
-            <div className="flex-1 min-h-0 overflow-y-auto rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7]/70 p-4 text-xs">
+            <div className="flex-1 min-h-0 apple-scroll pb-6 pr-1 rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7]/70 p-4 text-xs">
               {aiAnswer ? (
-                <div className="space-y-2">
-                  <p className="leading-relaxed text-[#18181B]">{aiAnswer.summary}</p>
+                <div className="space-y-2.5">
+                  {aiAnswer.agent_name && (
+                    <div className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-0.5 text-[10px] font-bold text-[#6D28D9] border border-[#E5E7EB]">
+                      <Cpu className="h-3 w-3" />
+                      {aiAnswer.agent_name}
+                    </div>
+                  )}
+                  <p className="leading-relaxed text-[#18181B]">{aiAnswer.reply || aiAnswer.summary}</p>
                   {Array.isArray(aiAnswer.sources_cited) && aiAnswer.sources_cited.length > 0 && (
                     <div className="flex items-start gap-1.5 text-[11px] text-[#6D28D9]">
                       <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                      <span>Fuentes: {aiAnswer.sources_cited.join(' · ')}</span>
+                      <span>Fuentes reales: {aiAnswer.sources_cited.join(' · ')}</span>
                     </div>
                   )}
                 </div>
               ) : (
                 <p className="text-[#52525B]">
-                  Escribe tu pregunta arriba o selecciona una consulta rápida para obtener una respuesta verificada con citas normativas de Costa Rica.
+                  Ejecuta uno de los 3 agentes conectados a Sequelize ORM o escribe tu pregunta para obtener compatibilidad real, desglose aduanal BCCR o diagnóstico de horómetro.
                 </p>
               )}
             </div>
