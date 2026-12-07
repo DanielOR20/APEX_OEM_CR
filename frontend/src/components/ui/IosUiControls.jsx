@@ -1,4 +1,6 @@
+import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { groupVehiclesByBrand } from '../../models/motorcycleModel.js';
 
 export function paginateItems(items = [], page = 1, pageSize = 6) {
   const safeList = Array.isArray(items) ? items : [];
@@ -128,6 +130,166 @@ export function IosModal({
 
         <div className="flex-1 min-h-0 overflow-y-auto p-6">{children}</div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Selector inteligente de motocicletas agrupadas por Marca con rango de años (1988–2027)
+ * y filtros rápidos por marca o año.
+ */
+export function SmartMotorcycleSelect({
+  vehicles = [],
+  garage = [],
+  value = '',
+  onChange,
+  placeholderLabel = '',
+  ariaLabel = 'Seleccionar motocicleta por marca y año',
+  brandFilter: controlledBrand,
+  onBrandFilterChange,
+  yearFilter: controlledYear,
+  onYearFilterChange,
+  showQuickFilters = true,
+  compact = false,
+  className = '',
+}) {
+  const [internalBrand, setInternalBrand] = useState('');
+  const [internalYear, setInternalYear] = useState('');
+
+  const brandFilter = controlledBrand !== undefined ? controlledBrand : internalBrand;
+  const yearFilter = controlledYear !== undefined ? controlledYear : internalYear;
+
+  const setBrand = (nextVal) => {
+    if (typeof onBrandFilterChange === 'function') {
+      onBrandFilterChange(nextVal);
+    } else {
+      setInternalBrand(nextVal);
+    }
+  };
+
+  const setYear = (nextVal) => {
+    if (typeof onYearFilterChange === 'function') {
+      onYearFilterChange(nextVal);
+    } else {
+      setInternalYear(nextVal);
+    }
+  };
+
+  const { brandGroups, allBrands, allYears } = useMemo(
+    () => groupVehiclesByBrand(vehicles, { brandFilter, yearFilter }),
+    [vehicles, brandFilter, yearFilter]
+  );
+
+  const vehiclesById = useMemo(() => {
+    const map = new Map();
+    for (const v of Array.isArray(vehicles) ? vehicles : []) {
+      if (v?.id !== undefined && v?.id !== null) map.set(String(v.id), v);
+    }
+    for (const g of Array.isArray(garage) ? garage : []) {
+      const mId = g?.motorcycle_id || g?.motorcycle?.id;
+      if (mId && g?.motorcycle && !map.has(String(mId))) {
+        map.set(String(mId), { ...g.motorcycle, id: mId });
+      }
+    }
+    return map;
+  }, [vehicles, garage]);
+
+  const garageEntries = useMemo(() => {
+    const unique = new Map();
+    for (const entry of Array.isArray(garage) ? garage : []) {
+      const moto = entry?.motorcycle;
+      const mId = entry?.motorcycle_id || moto?.id;
+      if (!mId || !moto) continue;
+      if (brandFilter && String(moto.brand || '').toLowerCase() !== brandFilter.toLowerCase()) {
+        continue;
+      }
+      if (yearFilter && Number(moto.year) !== Number(yearFilter)) {
+        continue;
+      }
+      if (!unique.has(String(mId))) {
+        unique.set(String(mId), {
+          id: String(mId),
+          label: `${moto.brand} ${moto.model} (${moto.year})${
+            entry.nickname ? ` · ${entry.nickname}` : ''
+          }`,
+        });
+      }
+    }
+    return Array.from(unique.values());
+  }, [garage, brandFilter, yearFilter]);
+
+  const filteredCount = useMemo(
+    () => brandGroups.reduce((sum, g) => sum + g.items.length, 0),
+    [brandGroups]
+  );
+
+  const defaultPlaceholder =
+    placeholderLabel ||
+    `Todas las motocicletas (${filteredCount} · 1988–2027)`;
+
+  return (
+    <div className={`flex flex-col gap-1.5 ${className}`}>
+      {showQuickFilters && (
+        <div className="grid grid-cols-2 gap-1.5">
+          <select
+            aria-label="Filtro rápido por marca"
+            value={brandFilter}
+            onChange={(e) => setBrand(e.target.value)}
+            className={`ios-input font-medium text-[#18181B] ${compact ? 'py-1 text-[11px]' : 'py-1.5 text-xs'}`}
+          >
+            <option value="">Todas las marcas ({allBrands.length})</option>
+            {allBrands.map((b) => (
+              <option key={b} value={b}>
+                {b}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filtro rápido por año"
+            value={yearFilter}
+            onChange={(e) => setYear(e.target.value)}
+            className={`ios-input font-mono-tech text-[#18181B] ${compact ? 'py-1 text-[11px]' : 'py-1.5 text-xs'}`}
+          >
+            <option value="">Todos los años (1988–2027)</option>
+            {allYears.map((yr) => (
+              <option key={yr} value={yr}>
+                {yr}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      <select
+        value={value}
+        onChange={(e) => {
+          const nextId = e.target.value;
+          onChange?.(nextId, nextId ? vehiclesById.get(String(nextId)) || null : null);
+        }}
+        aria-label={ariaLabel}
+        className={`ios-input ${compact ? 'py-1.5 text-xs' : 'py-2 text-xs'}`}
+      >
+        <option value="">{defaultPlaceholder}</option>
+        {garageEntries.length > 0 && (
+          <optgroup label="Mi Garaje Personal">
+            {garageEntries.map((entry) => (
+              <option key={`g-${entry.id}`} value={entry.id}>
+                Mi Garaje: {entry.label}
+              </option>
+            ))}
+          </optgroup>
+        )}
+        {brandGroups.map((group) => (
+          <optgroup key={group.brand} label={group.label}>
+            {group.items.map((v) => (
+              <option key={`v-${v.id}`} value={v.id}>
+                {v.model} ({v.year}){v.engine_cc ? ` · ${v.engine_cc}cc` : ''}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
     </div>
   );
 }
