@@ -267,6 +267,29 @@ export const OEM_ANATOMICAL_CATALOG = [
 
 const CATALOG_BY_KEY = new Map(OEM_ANATOMICAL_CATALOG.map((item) => [item.key, item]));
 
+/**
+ * Mapeo anatómico permanente por defecto calibrado visualmente sobre Yamaha YZ450F.glb.
+ * Conserva correspondencia exacta 1-a-1 por nombre técnico de malla y permite sobrescrituras en localStorage.
+ */
+export const DEFAULT_YZ450F_MESH_CATEGORY_MAP = Object.freeze({
+  Part1: 'engine_cylinder',
+  Part1_1: 'tank_seat',
+  Part2: 'handlebar_controls',
+  Part3: 'handlebar_controls',
+  Part4: 'handlebar_controls',
+  Part5: 'handlebar_controls',
+  Part6: 'front_fork',
+  Part7: 'exhaust_system',
+  Part8: 'swingarm_chain',
+  Part9: 'swingarm_chain',
+  Part10: 'rear_brake',
+  Part11: 'front_caliper_disc',
+  Part12: 'front_wheel',
+  Part12_1: 'rear_wheel',
+  Part13: 'front_wheel',
+  Part13_1: 'rear_wheel',
+});
+
 export function getOemAnatomicalSpec(categoryKey) {
   return CATALOG_BY_KEY.get(categoryKey) || CATALOG_BY_KEY.get('engine_cylinder');
 }
@@ -555,32 +578,13 @@ function matchCategoryBySpatialPoint({
   return 'engine_cylinder';
 }
 
-function buildDisplayLabel(spec, { nodeName = '', sizeLat = 0, meshSize = {}, normLong = 0.5 }) {
-  const baseLabel = spec.label;
-  const maxHL = Math.max(meshSize.y || 0, meshSize.z || 0, meshSize.x || 0, 0.001);
-
-  if (spec.key === 'front_wheel' && maxHL > 0.45 && maxHL < 0.65) {
-    return `${baseLabel} (Rin y Radios 21")`;
-  }
-  if (spec.key === 'rear_wheel' && maxHL > 0.40 && maxHL < 0.60) {
-    return `${baseLabel} (Rin y Radios 19")`;
-  }
-  if (spec.key === 'handlebar_controls') {
-    if (sizeLat > 0.12 && sizeLat < 0.35) return `${baseLabel} (Tija Superior)`;
-    if (sizeLat >= 0.35 && sizeLat < 0.86) return `${baseLabel} (Controles y Puños)`;
-  }
-  if (spec.key === 'swingarm_chain' && /part8/i.test(nodeName)) {
-    return `${baseLabel} (Guía y Corona)`;
-  }
-  if (spec.key === 'front_fork' && normLong > 0.68 && maxHL < 0.36) {
-    return baseLabel;
-  }
-  return baseLabel;
+function buildDisplayLabel(spec) {
+  return spec.label;
 }
 
 /**
- * Clasifica una malla 3D combinando calibración guardada, nombre técnico de malla
- * y coordenadas espaciales relativas en los ejes longitudinal (nf), vertical (ny) y lateral (nLat).
+ * Clasifica una malla 3D combinando calibración guardada, mapeo permanente validado,
+ * nombre técnico de malla y coordenadas espaciales relativas en los ejes (nf, ny, nLat).
  */
 export function classifyMeshAnatomicalPart({
   nodeName = '',
@@ -606,6 +610,11 @@ export function classifyMeshAnatomicalPart({
   const isDiscShape = isCircularYZ && sizeLat < 0.045 && maxYL >= 0.14 && maxYL <= 0.36;
   const isWheelShape = isCircularYZ && !isDiscShape && maxYL >= 0.36 && maxYL <= 0.85;
   const isCompositeMesh = !isWheelShape && !isDiscShape && relLong > 0.58 && relY > 0.48;
+  const normAxes = {
+    nf: Number(nf.toFixed(3)),
+    ny: Number(ny.toFixed(3)),
+    nLat: Number(nLat.toFixed(3)),
+  };
 
   const manualKey = calibrationMap?.[nodeName];
   if (manualKey && CATALOG_BY_KEY.has(manualKey)) {
@@ -620,8 +629,28 @@ export function classifyMeshAnatomicalPart({
       torqueNm: spec.torqueNm,
       functionDesc: spec.functionDesc,
       isComposite: isCompositeMesh,
+      isFixedDefault: false,
       isCalibrated: true,
-      normAxes: { nf: Number(nf.toFixed(3)), ny: Number(ny.toFixed(3)), nLat: Number(nLat.toFixed(3)) },
+      normAxes,
+    };
+  }
+
+  const fixedDefaultKey = DEFAULT_YZ450F_MESH_CATEGORY_MAP[nodeName];
+  if (fixedDefaultKey && CATALOG_BY_KEY.has(fixedDefaultKey)) {
+    const spec = getOemAnatomicalSpec(fixedDefaultKey);
+    return {
+      categoryKey: spec.key,
+      meshLabel: spec.label,
+      systemName: spec.systemName,
+      category: spec.category,
+      oemCode: spec.oemCode,
+      material: spec.material,
+      torqueNm: spec.torqueNm,
+      functionDesc: spec.functionDesc,
+      isComposite: false,
+      isFixedDefault: true,
+      isCalibrated: false,
+      normAxes,
     };
   }
 
@@ -643,13 +672,10 @@ export function classifyMeshAnatomicalPart({
     });
 
   const spec = getOemAnatomicalSpec(resolvedKey);
-  const displayLabel = byName
-    ? spec.label
-    : buildDisplayLabel(spec, { nodeName, sizeLat, meshSize, normLong: nf });
 
   return {
     categoryKey: spec.key,
-    meshLabel: displayLabel,
+    meshLabel: buildDisplayLabel(spec),
     systemName: spec.systemName,
     category: spec.category,
     oemCode: spec.oemCode,
@@ -657,14 +683,15 @@ export function classifyMeshAnatomicalPart({
     torqueNm: spec.torqueNm,
     functionDesc: spec.functionDesc,
     isComposite: isCompositeMesh,
+    isFixedDefault: false,
     isCalibrated: false,
-    normAxes: { nf: Number(nf.toFixed(3)), ny: Number(ny.toFixed(3)), nLat: Number(nLat.toFixed(3)) },
+    normAxes,
   };
 }
 
 /**
  * Refina la etiqueta anatómica cuando el cursor toca un punto específico (hitNormPoint)
- * dentro de una malla compuesta grande (como chasis+motor+horquilla o carrocería+asiento).
+ * dentro de una malla compuesta genérica sin mapeo fijo ni calibración manual.
  */
 export function classifyCompositeHitZone({
   nodeName = '',
@@ -683,7 +710,24 @@ export function classifyCompositeHitZone({
       material: spec.material,
       torqueNm: spec.torqueNm,
       functionDesc: spec.functionDesc,
+      isFixedDefault: false,
       isCalibrated: true,
+    };
+  }
+
+  if (DEFAULT_YZ450F_MESH_CATEGORY_MAP[nodeName]) {
+    const spec = getOemAnatomicalSpec(DEFAULT_YZ450F_MESH_CATEGORY_MAP[nodeName]);
+    return {
+      categoryKey: spec.key,
+      meshLabel: spec.label,
+      systemName: spec.systemName,
+      category: spec.category,
+      oemCode: spec.oemCode,
+      material: spec.material,
+      torqueNm: spec.torqueNm,
+      functionDesc: spec.functionDesc,
+      isFixedDefault: true,
+      isCalibrated: false,
     };
   }
 
@@ -704,6 +748,7 @@ export function classifyCompositeHitZone({
     material: spec.material,
     torqueNm: spec.torqueNm,
     functionDesc: spec.functionDesc,
+    isFixedDefault: false,
     isCalibrated: false,
     normAxes: { nf: Number(nf.toFixed(3)), ny: Number(ny.toFixed(3)), nLat: Number(nLat.toFixed(3)) },
   };
@@ -716,6 +761,7 @@ export const studio3dController = {
 
   mergeStudioShowcaseBikes,
   OEM_ANATOMICAL_CATALOG,
+  DEFAULT_YZ450F_MESH_CATEGORY_MAP,
   getOemAnatomicalSpec,
   load3DCalibrationMap,
   save3DCalibrationEntry,
