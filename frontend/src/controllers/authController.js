@@ -244,6 +244,19 @@ export function useAuthController() {
     [auth]
   );
 
+  const uploadAvatar = useCallback(
+    async (file) => {
+      const result = await authService.uploadAvatar(file);
+      await auth.refreshProfile?.();
+      return result;
+    },
+    [auth]
+  );
+
+  const changePassword = useCallback(async ({ current_password, new_password }) => {
+    return authService.changePassword({ current_password, new_password });
+  }, []);
+
   const requestPasswordRecovery = useCallback(async (email) => {
     return authService.requestPasswordReset(String(email || '').trim().toLowerCase());
   }, []);
@@ -278,6 +291,8 @@ export function useAuthController() {
     requestPhoneOtp,
     verifyPhoneOtp,
     updateDeliveryProfile,
+    uploadAvatar,
+    changePassword,
     requestPasswordRecovery,
     confirmPasswordRecovery,
     lookupCivilRegistry,
