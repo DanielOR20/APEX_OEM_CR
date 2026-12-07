@@ -13,6 +13,7 @@ export const ROUTE_PATHS = Object.freeze({
   HTTP_STATUS: '/estado/:code',
 
   BUYER_HOME: '/comprador',
+  BUYER_PROFILE: '/comprador/perfil',
   BUYER_GARAGE: '/comprador/garaje',
   BUYER_CATALOG: '/comprador/catalogo',
   BUYER_PART_DETAIL: '/comprador/piezas/:id',
