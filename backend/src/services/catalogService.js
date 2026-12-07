@@ -18,7 +18,7 @@ const vehicleFilterSchema = z.object({
   year: z.coerce.number().int().min(1970).max(2100).optional(),
   category: z.string().trim().optional(),
   page: z.coerce.number().int().min(1).default(1),
-  limit: z.coerce.number().int().min(1).max(100).default(50),
+  limit: z.coerce.number().int().min(1).max(500).default(250),
 });
 
 const partFilterSchema = z.object({
@@ -164,6 +164,9 @@ function resolveDefaultMotoPhoto(brand = '', catalogImageUrl = '') {
   if (b.includes('kawasaki')) return '/images/motos/kawasaki-kx250.jpg';
   if (b.includes('husqvarna')) return '/images/motos/husqvarna-fe350.jpg';
   if (b.includes('gasgas')) return '/images/motos/gasgas-ec300.jpg';
+  if (b.includes('suzuki')) return '/images/motos/suzuki-rmz450.jpg';
+  if (b.includes('beta')) return '/images/motos/beta-rr300.jpg';
+  if (b.includes('sherco')) return '/images/motos/sherco-300se.jpg';
   return '/images/motos/yamaha-yz450f.jpg';
 }
 
@@ -471,39 +474,79 @@ export function createCatalogService({
       });
     },
 
-    async listMaintenanceKits({ motorcycle_id, delivery_zone = 'gam' } = {}) {
-      const kits = await catalogRepo.listMaintenanceKits({
-        motorcycle_id: motorcycle_id ? Number(motorcycle_id) : undefined,
+    async listMaintenanceKits({ motorcycle_id, brand, year, delivery_zone = 'gam' } = {}) {
+      let targetVehicle = null;
+      if (motorcycle_id && typeof catalogRepo.findVehicleById === 'function') {
+        targetVehicle = await catalogRepo.findVehicleById(Number(motorcycle_id));
+      }
+
+      const kitsRaw = await catalogRepo.listMaintenanceKits(
+        targetVehicle ? {} : { motorcycle_id: motorcycle_id ? Number(motorcycle_id) : undefined }
+      );
+
+      const filterBrand = String(brand || targetVehicle?.brand || '').trim().toLowerCase();
+      const filterYear = Number(year || targetVehicle?.year || 0);
+
+      const filteredKits = (Array.isArray(kitsRaw) ? kitsRaw : []).filter((rawKit) => {
+        const plainKit = toPlain(rawKit);
+        if (motorcycle_id && Number(plainKit.motorcycle_id) === Number(motorcycle_id)) {
+          return true;
+        }
+        const compatBrands = Array.isArray(plainKit.compatible_brands)
+          ? plainKit.compatible_brands.map((b) => String(b).toLowerCase())
+          : plainKit.motorcycle?.brand
+            ? [String(plainKit.motorcycle.brand).toLowerCase()]
+            : [];
+        const yFrom = Number(plainKit.year_from || plainKit.motorcycle?.year || 1990);
+        const yTo = Number(plainKit.year_to || 2027);
+
+        if (filterBrand && compatBrands.length > 0 && !compatBrands.some((b) => b.includes(filterBrand) || filterBrand.includes(b))) {
+          return false;
+        }
+        if (filterYear > 0 && (filterYear < yFrom || filterYear > yTo)) {
+          return false;
+        }
+        return true;
       });
 
       const allPartIds = [
         ...new Set(
-          kits.flatMap((kit) =>
-            Array.isArray(kit.oem_part_ids) ? kit.oem_part_ids.map(Number) : []
-          )
+          filteredKits.flatMap((kit) => {
+            const ids = Array.isArray(kit.oem_part_ids) ? kit.oem_part_ids.map(Number) : [];
+            const specIds = Array.isArray(kit.items_spec)
+              ? kit.items_spec.map((item) => Number(item?.oem_part_id)).filter((n) => n > 0)
+              : [];
+            return [...ids, ...specIds];
+          })
         ),
       ];
 
       const rawParts = await catalogRepo.findOemPartsByIds(allPartIds);
       const partMap = new Map(rawParts.map((p) => [Number(p.id), toPlain(p)]));
       const currentRate = await rateService.getCurrentRate();
+      const sellRate = Number(currentRate.sell_rate);
 
       const expanded = [];
-      for (const rawKit of kits) {
+      for (const rawKit of filteredKits) {
         const kit = toPlain(rawKit);
         const kitPartIds = Array.isArray(kit.oem_part_ids) ? kit.oem_part_ids.map(Number) : [];
+        const itemsSpecList = Array.isArray(kit.items_spec) && kit.items_spec.length > 0 ? kit.items_spec : null;
+
         const parts = kitPartIds
           .map((pid) => partMap.get(pid))
           .filter(Boolean)
           .map((part) => {
             const approvedOffers = filterApprovedOffers(part.workshopOffers || []);
-            const lowestOfferUsd = approvedOffers
-              .map((o) => Number(o.price_usd))
-              .filter((p) => Number.isFinite(p) && p > 0)
-              .sort((a, b) => a - b)[0];
-
+            const sortedOffers = [...approvedOffers].sort(
+              (a, b) => Number(a.price_usd || 0) - Number(b.price_usd || 0)
+            );
+            const bestOffer = sortedOffers[0] || null;
             const unitPriceUsd =
-              lowestOfferUsd ?? (part.reference_usd ? Number(part.reference_usd) : 0);
+              bestOffer?.price_usd !== undefined
+                ? Number(bestOffer.price_usd)
+                : part.reference_usd
+                  ? Number(part.reference_usd)
+                  : 0;
 
             return {
               id: part.id,
@@ -511,35 +554,129 @@ export function createCatalogService({
               name: part.name,
               system_name: part.system_name,
               unit_price_usd: roundCurrency(unitPriceUsd),
-              unit_price_crc: roundCurrency(unitPriceUsd * currentRate.sell_rate),
+              unit_price_crc: roundCurrency(unitPriceUsd * sellRate),
+              stock_qty: bestOffer ? Number(bestOffer.stock_qty || 0) : 0,
+              workshop_id: bestOffer?.workshop_id || bestOffer?.workshop?.id || null,
+              workshop_name: bestOffer?.workshop?.business_name || null,
+              offer_id: bestOffer?.id || null,
               has_approved_offer: approvedOffers.length > 0,
             };
           });
 
+        const partsByCode = new Map(parts.map((p) => [String(p.oem_code).toLowerCase(), p]));
+        const partsById = new Map(parts.map((p) => [Number(p.id), p]));
+
+        const items = itemsSpecList
+          ? itemsSpecList.map((spec) => {
+              const matchedPart =
+                (spec.oem_part_id ? partsById.get(Number(spec.oem_part_id)) : null) ||
+                (spec.oem_code ? partsByCode.get(String(spec.oem_code).toLowerCase()) : null);
+              const qty = Math.max(1, Number(spec.quantity || 1));
+              const unitUsd = matchedPart?.unit_price_usd ?? Number(spec.unit_price_usd || 0);
+              return {
+                part_id: matchedPart?.id ?? spec.oem_part_id ?? null,
+                oem_code: matchedPart?.oem_code || spec.oem_code || '',
+                part_name: spec.part_name || matchedPart?.name || 'Repuesto OEM',
+                system_name: spec.system_name || matchedPart?.system_name || 'Mantenimiento OEM',
+                quantity: qty,
+                unit_price_usd: roundCurrency(unitUsd),
+                unit_price_crc: roundCurrency(unitUsd * sellRate),
+                line_total_usd: roundCurrency(unitUsd * qty),
+                stock_qty: matchedPart?.stock_qty ?? 0,
+                workshop_id: matchedPart?.workshop_id ?? null,
+                workshop_name: matchedPart?.workshop_name ?? null,
+                offer_id: matchedPart?.offer_id ?? null,
+                has_approved_offer: Boolean(matchedPart?.has_approved_offer),
+              };
+            })
+          : parts.map((p) => ({
+              part_id: p.id,
+              oem_code: p.oem_code,
+              part_name: p.name,
+              system_name: p.system_name,
+              quantity: 1,
+              unit_price_usd: p.unit_price_usd,
+              unit_price_crc: p.unit_price_crc,
+              line_total_usd: p.unit_price_usd,
+              stock_qty: p.stock_qty,
+              workshop_id: p.workshop_id,
+              workshop_name: p.workshop_name,
+              offer_id: p.offer_id,
+              has_approved_offer: p.has_approved_offer,
+            }));
+
         const totalBaseUsd = roundCurrency(
           parts.reduce((sum, p) => sum + p.unit_price_usd, 0)
         );
+        const individualTotalUsd = roundCurrency(
+          items.reduce((sum, item) => sum + item.line_total_usd, 0)
+        );
+        const discountPercent = Number(kit.discount_percent || 0);
+        const totalPriceUsd =
+          discountPercent > 0
+            ? roundCurrency(individualTotalUsd * (1 - discountPercent / 100))
+            : individualTotalUsd;
+        const totalPriceCrc = roundCurrency(totalPriceUsd * sellRate);
+        const savingsUsd = roundCurrency(Math.max(0, individualTotalUsd - totalPriceUsd));
+
+        const stockCandidates = items.filter((i) => i.has_approved_offer).map((i) => Number(i.stock_qty || 0));
+        const stockAvailable = stockCandidates.length > 0 ? Math.min(...stockCandidates) : 0;
+        const workshopName =
+          items.find((i) => i.workshop_name)?.workshop_name || null;
+
+        const intervalMatch = String(kit.interval_label || '').match(/(\d+)/);
+        const intervalHours =
+          kit.interval_hours !== undefined && kit.interval_hours !== null
+            ? Number(kit.interval_hours)
+            : intervalMatch
+              ? Number(intervalMatch[1])
+              : 20;
+        const compatibleBrands =
+          Array.isArray(kit.compatible_brands) && kit.compatible_brands.length > 0
+            ? kit.compatible_brands
+            : kit.motorcycle?.brand
+              ? [kit.motorcycle.brand]
+              : [];
+        const yearFrom = Number(kit.year_from || kit.motorcycle?.year || 1990);
+        const yearTo = Number(kit.year_to || 2027);
 
         const pricingComparison =
           totalBaseUsd > 0
             ? await comparatorPricingService.calculateComparativePricing({
-                part_price_usd: totalBaseUsd,
-                weight_kg: Math.max(1, parts.length * 0.75),
+                part_price_usd: totalPriceUsd > 0 ? totalPriceUsd : totalBaseUsd,
+                weight_kg: Math.max(1, items.length * 0.75),
                 delivery_zone: delivery_zone === 'nacional' ? 'nacional' : 'gam',
               })
             : null;
 
         expanded.push({
           ...kit,
+          code: kit.code || `KIT-OEM-${String(kit.id || 1).padStart(2, '0')}`,
+          interval_hours: intervalHours,
+          compatible_brands: compatibleBrands,
+          year_from: yearFrom,
+          year_to: yearTo,
+          items,
           parts,
+          included_parts: parts,
           parts_count: parts.length,
           total_base_usd: totalBaseUsd,
+          individual_total_usd: individualTotalUsd,
+          individual_total_crc: roundCurrency(individualTotalUsd * sellRate),
+          discount_percent: discountPercent,
+          savings_usd: savingsUsd,
+          savings_crc: roundCurrency(savingsUsd * sellRate),
+          total_price_usd: totalPriceUsd,
+          total_price_crc: totalPriceCrc,
+          stock_available: stockAvailable,
+          workshop_name: workshopName,
           local_total_usd: pricingComparison?.modality_a.total_usd ?? 0,
           local_total_crc: pricingComparison?.modality_a.total_crc ?? 0,
           logistics_total_usd: pricingComparison?.modality_b.total_usd ?? 0,
           logistics_total_crc: pricingComparison?.modality_b.total_crc ?? 0,
-          exchange_rate_used: currentRate.sell_rate,
+          exchange_rate_used: sellRate,
           pricing_comparison: pricingComparison,
+          comparative_pricing: pricingComparison,
         });
       }
 
