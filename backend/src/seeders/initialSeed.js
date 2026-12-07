@@ -43,6 +43,7 @@ import { seedMassiveOemCatalog } from './massiveOemCatalogSeeder.js';
 import { seedSealAndOringCatalog } from './sealAndOringCatalogSeeder.js';
 import { seedMotorHoursAndHardware } from './motorHoursAndHardwareSeeder.js';
 import { seedLoyaltyAndAgreements } from './loyaltyAndAgreementsSeeder.js';
+import { seedOemCatalog } from './seedOemCatalog.js';
 import { getMotoImageUrl, getPartImageUrl } from './imageManifest.js';
 
 const SALT_ROUNDS = 10;
@@ -1684,17 +1685,19 @@ export async function runInitialSeed({ sync = true } = {}) {
   }
 
   const sealSummary = await seedSealAndOringCatalog({ sync: false, verbose: false });
+  const oemCatalogSummary = await seedOemCatalog({ sync: false, verbose: false });
   finalPartsCount = await OemPart.count();
-  finalOffersCount += sealSummary.insertedOffers || 0;
+  finalOffersCount +=
+    (sealSummary.insertedOffers || 0) + (oemCatalogSummary.insertedOffers || 0);
 
   return {
     usersCount: Object.keys(usersMap).length,
     policiesCount: policies.length,
     workshopsCount: 3,
-    motorcyclesCount: Object.keys(catalogCtx.vehicles).length,
+    motorcyclesCount: oemCatalogSummary.totalVehicles || Object.keys(catalogCtx.vehicles).length,
     partsCount: finalPartsCount,
     inventoryOffersCount: finalOffersCount,
-    maintenanceKitsCount: 3,
+    maintenanceKitsCount: oemCatalogSummary.totalKits || 18,
     exchangeRate: {
       buy: Number(exchangeRate.buy_rate),
       sell: Number(exchangeRate.sell_rate),
@@ -1704,16 +1707,27 @@ export async function runInitialSeed({ sync = true } = {}) {
 }
 
 export async function ensureInitialCatalogSeeded({ minOemParts = 3000 } = {}) {
-  const [partsCount, b2wPart, kxCylinder, sealOringPart, suzukiPart, betaPart, shercoPart] =
-    await Promise.all([
-      OemPart.count(),
-      OemPart.findOne({ where: { oem_code: 'B2W-11311-00-00' } }),
-      OemPart.findOne({ where: { oem_code: '11005-0688' } }),
-      OemPart.findOne({ where: { image_url: '/images/parts/oring-seal.svg' } }),
-      OemPart.findOne({ where: { oem_code: '12111-28H30-0F0' } }),
-      OemPart.findOne({ where: { oem_code: '026.01.001.00.00' } }),
-      OemPart.findOne({ where: { oem_code: '6894' } }),
-    ]);
+  const [
+    partsCount,
+    b2wPart,
+    kxCylinder,
+    sealOringPart,
+    suzukiPart,
+    betaPart,
+    shercoPart,
+    kayoBike,
+    kitsCount,
+  ] = await Promise.all([
+    OemPart.count(),
+    OemPart.findOne({ where: { oem_code: 'B2W-11311-00-00' } }),
+    OemPart.findOne({ where: { oem_code: '11005-0688' } }),
+    OemPart.findOne({ where: { image_url: '/images/parts/oring-seal.svg' } }),
+    OemPart.findOne({ where: { oem_code: '12111-28H30-0F0' } }),
+    OemPart.findOne({ where: { oem_code: '026.01.001.00.00' } }),
+    OemPart.findOne({ where: { oem_code: '6894' } }),
+    MotorcycleCatalog.findOne({ where: { brand: 'Kayo' } }),
+    MaintenanceKit.count({ where: { is_active: true } }),
+  ]);
 
   if (
     partsCount >= minOemParts &&
@@ -1722,12 +1736,15 @@ export async function ensureInitialCatalogSeeded({ minOemParts = 3000 } = {}) {
     sealOringPart &&
     suzukiPart &&
     betaPart &&
-    shercoPart
+    shercoPart &&
+    kayoBike &&
+    kitsCount >= 18
   ) {
     return {
       seeded: false,
       reason: 'already_populated',
       partsCount,
+      kitsCount,
     };
   }
 
@@ -1755,6 +1772,11 @@ export async function ensureInitialCatalogSeeded({ minOemParts = 3000 } = {}) {
     const expSummary = await seedExpansionMotorcyclesAndParts();
     totalPartsCount = await OemPart.count();
     totalOffersCount += expSummary.insertedOffers || 0;
+  }
+  if (!kayoBike || kitsCount < 18) {
+    const oemSummary = await seedOemCatalog({ sync: false, verbose: false });
+    totalPartsCount = oemSummary.totalParts;
+    totalOffersCount += oemSummary.insertedOffers || 0;
   }
 
   return {
