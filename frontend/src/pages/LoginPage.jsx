@@ -76,7 +76,8 @@ export function LoginPage() {
       const loggedUser = authData?.user;
       const fromPath = location.state?.from?.pathname;
       const roleHome = authData?.dashboardPath || resolveRoleDashboardPath(loggedUser?.role);
-      const targetPath = fromPath && fromPath !== '/login' ? fromPath : roleHome;
+      const targetPath =
+        fromPath && fromPath !== '/login' && fromPath !== '/comprador' ? fromPath : roleHome;
       navigate(targetPath, { replace: true });
     } catch (err) {
       const apiErr = extractControllerError(err);
@@ -212,7 +213,10 @@ export function LoginPage() {
                 onAuthenticated={(authData) => {
                   const roleHome = getDashboardPathForRole(authData?.user?.role || 'comprador');
                   const fromPath = location.state?.from?.pathname;
-                  const targetPath = fromPath && fromPath !== '/login' ? fromPath : roleHome;
+                  const targetPath =
+                    fromPath && fromPath !== '/login' && fromPath !== '/comprador'
+                      ? fromPath
+                      : roleHome;
                   navigate(targetPath, { replace: true });
                 }}
               />
