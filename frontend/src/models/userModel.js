@@ -10,7 +10,7 @@ export function normalizeRoleName(role = '') {
 export function getDashboardRouteByRole(role) {
   switch (normalizeRoleName(role)) {
     case 'comprador':
-      return '/comprador';
+      return '/comprador/catalogo';
     case 'colaborador':
       return '/taller';
     case 'admin':
@@ -49,6 +49,27 @@ export function hasCompleteCostaRicaDeliveryProfile(user) {
       String(user.district || '').trim().length >= 2 &&
       String(user.exact_address || '').trim().length >= 8
   );
+}
+
+export function getUserInitials(fullName = '') {
+  const parts = String(fullName || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return 'AP';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+export function resolveAvatarUrl(rawUrl, apiBaseUrl = '') {
+  const clean = String(rawUrl || '').trim();
+  if (!clean) return '';
+  if (/^(https?:|blob:|data:)/i.test(clean)) return clean;
+  if (clean.startsWith('/uploads/') && apiBaseUrl) {
+    const origin = String(apiBaseUrl).replace(/\/api\/v1\/?$/, '');
+    return `${origin}${clean}`;
+  }
+  return clean;
 }
 
 export function normalizeUser(raw) {
