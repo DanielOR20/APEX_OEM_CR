@@ -32,6 +32,8 @@ export async function listKits(req, res, next) {
   try {
     const kits = await catalogService.listMaintenanceKits({
       motorcycle_id: req.query?.motorcycle_id,
+      brand: req.query?.brand,
+      year: req.query?.year,
       delivery_zone: req.query?.delivery_zone,
     });
     return res.status(200).json({ success: true, data: kits });
