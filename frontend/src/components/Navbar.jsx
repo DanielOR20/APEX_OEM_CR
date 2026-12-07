@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import {
   LogOut,
@@ -22,12 +22,23 @@ import {
   FileSearch,
 } from 'lucide-react';
 import { getDashboardPathForRole, useAuth } from '../context/AuthContext.jsx';
+import { getUserInitials } from '../models/userModel.js';
+import { resolveBackendAssetUrl } from '../services/apiClient.js';
 import { ApexLogo } from './ApexLogo.jsx';
 
 export function Navbar() {
   const { user, isAuthenticated, logout } = useAuth();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [avatarImgError, setAvatarImgError] = useState(false);
+
+  const resolvedAvatarUrl = resolveBackendAssetUrl(user?.avatar_url);
+  const userInitials = getUserInitials(user?.full_name);
+  const profilePath = user?.role === 'comprador' ? '/comprador/perfil' : '/perfil-privacidad';
+
+  useEffect(() => {
+    setAvatarImgError(false);
+  }, [user?.avatar_url]);
 
   const handleLogout = async () => {
     setMobileOpen(false);
@@ -46,7 +57,6 @@ export function Navbar() {
 
     if (user.role === 'comprador') {
       return [
-        { to: '/comprador', label: 'Panel', icon: LayoutDashboard },
         { to: '/comprador/garaje', label: 'Garaje', icon: Bike },
         { to: '/comprador/catalogo', label: 'Catálogo', icon: Search },
         { to: '/comprador/visor-3d', label: 'Visor 3D', icon: Box },
@@ -146,15 +156,25 @@ export function Navbar() {
           </div>
 
           {/* Acciones de sesión */}
-          <div className="hidden md:flex items-center gap-2">
+          <div className="hidden md:flex items-center gap-2.5">
             {isAuthenticated && user ? (
               <>
                 <Link
-                  to="/perfil-privacidad"
-                  title="Mi Perfil y Privacidad Ley 8968"
-                  className="ios-pill bg-[#F3E8FF] text-[#6D28D9] font-mono-tech uppercase hover:bg-[#6D28D9] hover:text-white"
+                  to={profilePath}
+                  title="Mi Perfil y Panel"
+                  aria-label="Mi Perfil y Panel"
+                  className="group relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#6D28D9]/35 bg-[#6D28D9] text-xs font-bold text-white shadow-sm ring-2 ring-[#F3E8FF] transition hover:border-[#9D00FF] hover:scale-105"
                 >
-                  {user.role}
+                  {resolvedAvatarUrl && !avatarImgError ? (
+                    <img
+                      src={resolvedAvatarUrl}
+                      alt={user.full_name}
+                      onError={() => setAvatarImgError(true)}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <span>{userInitials}</span>
+                  )}
                 </Link>
                 <button
                   type="button"
@@ -227,12 +247,32 @@ export function Navbar() {
           <div className="mt-3 border-t border-[#E5E7EB] pt-3">
             {isAuthenticated && user ? (
               <div className="flex items-center justify-between gap-3">
-                <div>
-                  <p className="text-xs font-semibold text-[#09090B]">{user.full_name}</p>
-                  <p className="font-mono-tech text-[11px] text-[#6D28D9] uppercase">
-                    {user.role}
-                  </p>
-                </div>
+                <Link
+                  to={profilePath}
+                  onClick={() => setMobileOpen(false)}
+                  className="flex min-w-0 items-center gap-2.5"
+                >
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#6D28D9]/30 bg-[#6D28D9] text-xs font-bold text-white">
+                    {resolvedAvatarUrl && !avatarImgError ? (
+                      <img
+                        src={resolvedAvatarUrl}
+                        alt={user.full_name}
+                        onError={() => setAvatarImgError(true)}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <span>{userInitials}</span>
+                    )}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-semibold text-[#09090B]">
+                      {user.full_name}
+                    </p>
+                    <p className="font-mono-tech text-[11px] font-semibold text-[#6D28D9]">
+                      Mi Perfil y Panel
+                    </p>
+                  </div>
+                </Link>
                 <button
                   type="button"
                   onClick={handleLogout}
