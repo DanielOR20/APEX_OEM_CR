@@ -17,7 +17,7 @@ export const garageAndHoursController = {
 
     const [garageList, vehiclesRes, partsRes] = await Promise.all([
       catalogService.listGarage(),
-      catalogService.listVehicles({ limit: 100 }),
+      catalogService.listVehicles({ limit: 500 }),
       catalogService.listParts({ limit: 100 }),
     ]);
 
