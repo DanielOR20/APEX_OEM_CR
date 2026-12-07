@@ -21,7 +21,7 @@ export const catalogRepository = {
     if (year) where.year = Number(year);
     if (category) where.category = { [Op.like]: `%${String(category).trim()}%` };
 
-    const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), 100);
+    const safeLimit = Math.min(Math.max(Number(limit) || 250, 1), 500);
     const safePage = Math.max(Number(page) || 1, 1);
     const offset = (safePage - 1) * safeLimit;
 
@@ -394,7 +394,10 @@ export const catalogRepository = {
           attributes: ['id', 'brand', 'model', 'year', 'version', 'category', 'image_url'],
         },
       ],
-      order: [['name', 'ASC']],
+      order: [
+        ['code', 'ASC'],
+        ['name', 'ASC'],
+      ],
     });
   },
 
@@ -413,7 +416,7 @@ export const catalogRepository = {
               model: Workshop,
               as: 'workshop',
               where: { approval_status: WORKSHOP_APPROVAL_STATUSES.APROBADO },
-              attributes: ['id', 'business_name'],
+              attributes: ['id', 'business_name', 'province', 'canton'],
               required: false,
             },
           ],
