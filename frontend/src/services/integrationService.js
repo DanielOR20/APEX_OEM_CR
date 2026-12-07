@@ -54,6 +54,21 @@ export const integrationService = {
     const { data } = await apiClient.post(`/ai/agents/${agentNumber}/execute`, payload);
     return data?.data || null;
   },
+
+  async listSpecializedAgents() {
+    const { data } = await apiClient.get('/ai/specialized');
+    return data?.data?.agents || [];
+  },
+
+  async executeSpecializedAgent(payload = {}) {
+    const { data } = await apiClient.post('/ai/specialized/execute', payload);
+    return data?.data || null;
+  },
+
+  async chatWithAssistant(payload = {}) {
+    const { data } = await apiClient.post('/ai/assistant/chat', payload);
+    return data?.data || null;
+  },
 };
 
 export default integrationService;
