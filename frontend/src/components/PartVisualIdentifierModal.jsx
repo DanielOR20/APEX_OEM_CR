@@ -15,7 +15,7 @@ import {
   Store,
   X,
 } from 'lucide-react';
-import { IosModal } from './ui/IosUiControls';
+import { IosModal, SmartMotorcycleSelect } from './ui/IosUiControls';
 import { PartImage } from './PartImage';
 import { catalogController } from '../controllers/catalogController.js';
 import { formatUsd, formatCrc } from '../models/oemPartModel.js';
@@ -312,33 +312,17 @@ export function PartVisualIdentifierModal({
             <div className="flex flex-col justify-between gap-3 md:col-span-7">
               <div>
                 <label className="mb-1.5 block text-xs font-semibold text-[#18181B]">
-                  Motocicleta destino (garaje o catálogo oficial)
+                  Motocicleta destino (garaje o catálogo oficial 1990–2027)
                 </label>
-                <select
+                <SmartMotorcycleSelect
+                  vehicles={vehicles}
+                  garage={garage}
                   value={selectedMotoId}
-                  onChange={(e) => setSelectedMotoId(e.target.value)}
-                  className="ios-input text-xs"
-                >
-                  <option value="">Buscar en todas las motocicletas del catálogo</option>
-                  {garageOptions.length > 0 && (
-                    <optgroup label="Mi Garaje Personal">
-                      {garageOptions.map((opt) => (
-                        <option key={`g-${opt.id}`} value={opt.id}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </optgroup>
-                  )}
-                  {catalogOptions.length > 0 && (
-                    <optgroup label="Catálogo Oficial APEX">
-                      {catalogOptions.map((opt) => (
-                        <option key={`c-${opt.id}`} value={opt.id}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </optgroup>
-                  )}
-                </select>
+                  onChange={(nextId) => setSelectedMotoId(nextId)}
+                  placeholderLabel="Buscar en todas las motocicletas del catálogo (1988–2027)"
+                  ariaLabel="Motocicleta destino para identificar pieza"
+                  compact
+                />
               </div>
 
               <div>
