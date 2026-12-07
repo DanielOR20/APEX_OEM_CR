@@ -17,6 +17,10 @@ export const MaintenanceKit = sequelize.define(
         key: 'id',
       },
     },
+    code: {
+      type: DataTypes.STRING(40),
+      allowNull: true,
+    },
     name: {
       type: DataTypes.STRING(180),
       allowNull: false,
@@ -25,13 +29,38 @@ export const MaintenanceKit = sequelize.define(
       type: DataTypes.STRING(80),
       allowNull: false,
     },
+    interval_hours: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+    },
     description: {
       type: DataTypes.TEXT,
       allowNull: true,
     },
+    compatible_brands: {
+      type: DataTypes.JSON,
+      allowNull: true,
+    },
+    year_from: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+    },
+    year_to: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+    },
+    discount_percent: {
+      type: DataTypes.DECIMAL(5, 2),
+      allowNull: false,
+      defaultValue: 0,
+    },
     oem_part_ids: {
       type: DataTypes.JSON,
       allowNull: false,
+    },
+    items_spec: {
+      type: DataTypes.JSON,
+      allowNull: true,
     },
     is_active: {
       type: DataTypes.BOOLEAN,
