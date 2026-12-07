@@ -1,8 +1,8 @@
-import { Route } from 'react-router-dom';
+import { Navigate, Route } from 'react-router-dom';
 import { AuthMiddleware } from '../middlewares/authMiddleware.jsx';
 import { RoleMiddleware } from '../middlewares/roleMiddleware.jsx';
 import { DeliveryProfileMiddleware } from '../middlewares/deliveryProfileMiddleware.jsx';
-import { BuyerDashboardPage } from '../pages/buyer/BuyerDashboardPage.jsx';
+import { ProfilePrivacyPage } from '../pages/ProfilePrivacyPage.jsx';
 import { BuyerGaragePage } from '../pages/buyer/BuyerGaragePage.jsx';
 import { OemCatalogExplorerPage } from '../pages/buyer/OemCatalogExplorerPage.jsx';
 import { OemPartDetailComparatorPage } from '../pages/buyer/OemPartDetailComparatorPage.jsx';
@@ -14,7 +14,11 @@ import { BuyerOrdersTrackingPage } from '../pages/buyer/BuyerOrdersTrackingPage.
 import { ROUTE_PATHS } from './routePaths.js';
 
 export const BUYER_ROUTE_DEFINITIONS = [
-  { path: ROUTE_PATHS.BUYER_HOME, element: <BuyerDashboardPage /> },
+  {
+    path: ROUTE_PATHS.BUYER_HOME,
+    element: <Navigate to={ROUTE_PATHS.BUYER_PROFILE} replace />,
+  },
+  { path: ROUTE_PATHS.BUYER_PROFILE, element: <ProfilePrivacyPage /> },
   { path: ROUTE_PATHS.BUYER_GARAGE, element: <BuyerGaragePage /> },
   { path: ROUTE_PATHS.BUYER_CATALOG, element: <OemCatalogExplorerPage /> },
   { path: ROUTE_PATHS.BUYER_PART_DETAIL, element: <OemPartDetailComparatorPage /> },
