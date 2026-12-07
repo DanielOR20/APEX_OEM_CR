@@ -141,3 +141,27 @@ export async function updateProfile(req, res, next) {
     return next(error);
   }
 }
+
+export async function uploadAvatar(req, res, next) {
+  try {
+    const result = await authService.updateUserAvatar(req.user.id, req.file);
+    return res.status(200).json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function changePassword(req, res, next) {
+  try {
+    const result = await authService.changePassword(req.user.id, req.body);
+    return res.status(200).json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
