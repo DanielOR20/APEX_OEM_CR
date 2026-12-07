@@ -22,6 +22,7 @@ import { catalogController, ITEMS_PER_PAGE } from '../../controllers/catalogCont
 import {
   IosPagination,
   IosSegmentedTabs,
+  SmartMotorcycleSelect,
   paginateItems,
 } from '../../components/ui/IosUiControls';
 import { PartImage } from '../../components/PartImage';
@@ -89,6 +90,8 @@ export function OemCatalogExplorerPage() {
   const [activeTab, setActiveTab] = useState(initialTab);
   const [queryText, setQueryText] = useState(initialQuery);
   const [selectedMotoId, setSelectedMotoId] = useState(initialMotoId);
+  const [quickBrandFilter, setQuickBrandFilter] = useState('');
+  const [quickYearFilter, setQuickYearFilter] = useState('');
   const [selectedSystem, setSelectedSystem] = useState(initialCategory);
 
   const [garage, setGarage] = useState([]);
@@ -108,6 +111,15 @@ export function OemCatalogExplorerPage() {
       return new Set();
     }
   });
+  const [addedKitCodes, setAddedKitCodes] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('apex_kits_cart') || '[]');
+      return new Set(Array.isArray(saved) ? saved.map((item) => item.code || item.id) : []);
+    } catch {
+      return new Set();
+    }
+  });
+  const [cartCheckoutReady, setCartCheckoutReady] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
@@ -139,11 +151,12 @@ export function OemCatalogExplorerPage() {
   };
 
   const fetchGarageVehiclesAndWishlist = async () => {
-    const [garageRes, vehiclesRes, wishRes, hardwareRes] = await Promise.allSettled([
+    const [garageRes, vehiclesRes, wishRes, hardwareRes, kitsRes] = await Promise.allSettled([
       catalogController.listGarageVehicles(),
-      catalogController.listCatalogVehicles({ limit: 100 }),
+      catalogController.listCatalogVehicles({ limit: 500 }),
       catalogController.listWishlistEntries(),
       catalogController.listCompatibleHardware(),
+      catalogController.listMaintenanceKits({}),
     ]);
     if (garageRes.status === 'fulfilled') {
       setGarage(Array.isArray(garageRes.value) ? garageRes.value : []);
@@ -160,12 +173,18 @@ export function OemCatalogExplorerPage() {
       const hwList = Array.isArray(hardwareRes.value) ? hardwareRes.value : [];
       setHardwareItems(hwList);
     }
+    if (kitsRes.status === 'fulfilled') {
+      const initialKits = Array.isArray(kitsRes.value) ? kitsRes.value : [];
+      setKits(initialKits);
+    }
   };
 
   const fetchCatalog = async ({
     tab = activeTab,
     q = queryText,
     motoId = selectedMotoId,
+    brand = quickBrandFilter,
+    year = quickYearFilter,
     sys = selectedSystem,
     page = partsPage,
   } = {}) => {
@@ -176,13 +195,15 @@ export function OemCatalogExplorerPage() {
       if (tab === 'kits') {
         const params = {};
         if (motoId) params.motorcycle_id = motoId;
+        if (brand) params.brand = brand;
+        if (year) params.year = year;
         const kitsList = await catalogController.listMaintenanceKits(params);
         setKits(Array.isArray(kitsList) ? kitsList : []);
       } else if (tab === 'hardware') {
         const hwList = await catalogController.listCompatibleHardware();
         setHardwareItems(Array.isArray(hwList) ? hwList : []);
       } else if (tab === 'federated') {
-        const bikeLabel = resolveBikeLabel(motoId);
+        const bikeLabel = resolveBikeLabel(motoId) || [brand, year].filter(Boolean).join(' ');
         const fedPayload = await catalogController.searchFederatedCatalog({
           q: q.trim(),
           bike: bikeLabel,
@@ -197,6 +218,7 @@ export function OemCatalogExplorerPage() {
 
         if (q.trim()) params.search = q.trim();
         if (motoId) params.motorcycle_id = motoId;
+        else if (brand) params.brand = brand;
         if (sys) params.category = sys;
 
         const payload = await catalogController.searchCatalogParts(params);
@@ -285,6 +307,92 @@ export function OemCatalogExplorerPage() {
     fetchCatalog({ motoId, page: 1 });
   };
 
+  const handleQuickBrandChange = (nextBrand) => {
+    setQuickBrandFilter(nextBrand);
+    setSelectedMotoId('');
+    setPartsPage(1);
+    setKitsPage(1);
+    setFederatedPage(1);
+    fetchCatalog({ motoId: '', brand: nextBrand, year: quickYearFilter, page: 1 });
+  };
+
+  const handleQuickYearChange = (nextYear) => {
+    setQuickYearFilter(nextYear);
+    setSelectedMotoId('');
+    setPartsPage(1);
+    setKitsPage(1);
+    setFederatedPage(1);
+    fetchCatalog({ motoId: '', brand: quickBrandFilter, year: nextYear, page: 1 });
+  };
+
+  const handleAddKitToCart = (kit) => {
+    setToastMsg('');
+    const kitCode = kit.code || `KIT-${kit.id}`;
+    const kitItems = Array.isArray(kit.items) ? kit.items : [];
+    const primaryItem = kitItems.find((i) => i.part_id) || kitItems[0] || null;
+    const totalUsd = Number(kit.total_price_usd ?? kit.total_base_usd ?? 0);
+    const totalCrc = Number(kit.total_price_crc ?? kit.local_total_crc ?? 0);
+
+    try {
+      const existing = JSON.parse(localStorage.getItem('apex_kits_cart') || '[]');
+      const list = Array.isArray(existing) ? existing : [];
+      const filtered = list.filter((entry) => (entry.code || entry.id) !== kitCode);
+      filtered.push({
+        id: kit.id,
+        code: kitCode,
+        name: kit.name,
+        total_price_usd: totalUsd,
+        total_price_crc: totalCrc,
+        items: kitItems.map((i) => ({
+          part_id: i.part_id,
+          oem_code: i.oem_code,
+          part_name: i.part_name,
+          quantity: i.quantity,
+          unit_price_usd: i.unit_price_usd,
+        })),
+        added_at: new Date().toISOString(),
+      });
+      localStorage.setItem('apex_kits_cart', JSON.stringify(filtered));
+      setAddedKitCodes(new Set(filtered.map((entry) => entry.code || entry.id)));
+
+      if (primaryItem?.part_id) {
+        const draftPayload = {
+          part: {
+            id: primaryItem.part_id,
+            name: `${kit.name} (${kitItems.length} piezas)`,
+            oem_code: kitCode,
+            system_name: 'Kit de Mantenimiento OEM',
+            motorcycle: kit.motorcycle || null,
+          },
+          offer: {
+            id: primaryItem.offer_id || undefined,
+            workshop_id: primaryItem.workshop_id || 1,
+            price_usd: totalUsd,
+            price_crc: totalCrc,
+            availability_type: 'inmediato_cr',
+            delivery_days: 1,
+            warranty_days: 90,
+            workshop: { business_name: kit.workshop_name || 'Taller Autorizado CR' },
+          },
+          kitItems,
+          selectedModality: 'contacto_directo',
+          deliveryZone: 'gam',
+          weightKg: Math.max(1, kitItems.length * 0.75),
+          pricingBreakdown: kit.pricing_comparison || kit.comparative_pricing || null,
+          selectedAt: new Date().toISOString(),
+        };
+        sessionStorage.setItem('apex_checkout_draft', JSON.stringify(draftPayload));
+        setCartCheckoutReady(true);
+      }
+    } catch {
+      // Fallback silencioso si storage bloqueado
+    }
+
+    setToastMsg(
+      `"${kit.name}" (${kitItems.length} piezas OEM) agregado al carrito (${formatUsd(totalUsd)} / ${formatCrc(totalCrc)}).`
+    );
+  };
+
   const handleSaveFederatedWishlist = async (item) => {
     if (item.local_part_id) {
       await handleAddWishlist({
@@ -343,12 +451,25 @@ export function OemCatalogExplorerPage() {
   const pagedParts = parts;
   const totalPartsItems = totalPartsCount;
 
+  const filteredKits = queryText.trim()
+    ? kits.filter((kit) => {
+        const needle = queryText.trim().toLowerCase();
+        const itemsText = (Array.isArray(kit.items) ? kit.items : [])
+          .map((i) => `${i.part_name || ''} ${i.oem_code || ''}`)
+          .join(' ');
+        const brandsText = (Array.isArray(kit.compatible_brands) ? kit.compatible_brands : []).join(' ');
+        return [kit.code, kit.name, kit.description, kit.interval_label, brandsText, itemsText]
+          .filter(Boolean)
+          .some((field) => String(field).toLowerCase().includes(needle));
+      })
+    : kits;
+
   const {
     pageItems: pagedKits,
     currentPage: safeKitsPage,
     totalPages: totalKitsPages,
     totalItems: totalKitsItems,
-  } = paginateItems(kits, kitsPage, 2);
+  } = paginateItems(filteredKits, kitsPage, 9);
 
   const filteredHardware = queryText.trim()
     ? hardwareItems.filter((item) => {
@@ -414,9 +535,9 @@ export function OemCatalogExplorerPage() {
           </div>
         </div>
 
-        {/* Barra de búsqueda, selector de moto y selector de los 14 sistemas */}
-        <form onSubmit={handleSearchSubmit} className="grid gap-2 lg:grid-cols-12">
-          <div className="relative lg:col-span-4">
+        {/* Barra de búsqueda, selector inteligente de moto y selector de los 14 sistemas */}
+        <form onSubmit={handleSearchSubmit} className="grid items-end gap-2 lg:grid-cols-12">
+          <div className="relative lg:col-span-3">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#52525B]" />
             <input
               type="text"
@@ -427,42 +548,28 @@ export function OemCatalogExplorerPage() {
             />
           </div>
 
-          <div className="lg:col-span-3">
-            <select
+          <div className="lg:col-span-5">
+            <SmartMotorcycleSelect
+              vehicles={catalogVehicles}
+              garage={garage}
               value={selectedMotoId}
-              onChange={(e) => handleMotoSelect(e.target.value)}
-              aria-label="Filtrar por motocicleta"
-              className="ios-input py-2 text-xs"
-            >
-              <option value="">Todas las motocicletas ({catalogVehicles.length})</option>
-              {garage.length > 0 && (
-                <optgroup label="Mi Garaje">
-                  {garage.map((entry) => (
-                    <option key={`g-${entry.id}`} value={entry.motorcycle_id}>
-                      Mi Garaje: {entry.motorcycle?.brand} {entry.motorcycle?.model} ({entry.motorcycle?.year})
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-              {catalogVehicles.length > 0 && (
-                <optgroup label="Catálogo Completo">
-                  {catalogVehicles.map((v) => (
-                    <option key={`v-${v.id}`} value={v.id}>
-                      {v.brand} {v.model} ({v.year})
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-            </select>
+              onChange={(nextId) => handleMotoSelect(nextId)}
+              brandFilter={quickBrandFilter}
+              onBrandFilterChange={handleQuickBrandChange}
+              yearFilter={quickYearFilter}
+              onYearFilterChange={handleQuickYearChange}
+              ariaLabel="Filtrar por motocicleta agrupada por marca y año"
+              compact
+            />
           </div>
 
-          <div className="lg:col-span-3">
+          <div className="lg:col-span-2">
             <select
               value={selectedSystem}
               onChange={(e) => handleSystemSelect(e.target.value)}
               aria-label="Filtrar por sistema mecánico"
               disabled={activeTab === 'kits' || activeTab === 'federated'}
-              className="ios-input py-2 text-xs disabled:opacity-50"
+              className="ios-input py-1.5 text-xs disabled:opacity-50"
             >
               {ALL_SYSTEM_OPTIONS.map((opt) => (
                 <option key={opt.label} value={opt.value}>
@@ -546,9 +653,20 @@ export function OemCatalogExplorerPage() {
         )}
 
         {toastMsg && (
-          <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-            <span>{toastMsg}</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+              <span>{toastMsg}</span>
+            </div>
+            {cartCheckoutReady && (
+              <Link
+                to="/comprador/checkout"
+                className="inline-flex items-center gap-1 rounded-lg bg-[#6D28D9] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#5B21B6]"
+              >
+                Ir al Checkout
+                <ArrowRight className="h-3 w-3" />
+              </Link>
+            )}
           </div>
         )}
 
@@ -571,76 +689,194 @@ export function OemCatalogExplorerPage() {
             </div>
           </div>
         ) : activeTab === 'kits' ? (
-          kits.length === 0 ? (
+          filteredKits.length === 0 ? (
             <div className="ios-card flex flex-1 items-center justify-center p-8 text-center text-sm text-[#52525B]">
-              No se encontraron kits de mantenimiento para el filtro seleccionado.
+              No se encontraron kits de mantenimiento para la marca, año o búsqueda seleccionada.
             </div>
           ) : (
             <>
               <div className="flex-1 min-h-0 apple-scroll pb-6 pr-1">
-                <div className="grid items-start content-start gap-4 md:grid-cols-2">
-                  {pagedKits.map((kit) => (
-                  <article
-                    key={kit.id}
-                    className="ios-card-lg flex h-auto flex-col justify-between p-4 overflow-hidden"
-                  >
-                    <div className="space-y-2 overflow-hidden">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="ios-pill bg-[#F3E8FF] font-mono-tech text-[11px] text-[#6D28D9]">
-                          <Wrench className="h-3 w-3" />
-                          {kit.interval_label}
-                        </span>
-                        <span className="text-xs font-medium text-[#52525B]">
-                          {kit.motorcycle?.brand} {kit.motorcycle?.model} ({kit.motorcycle?.year})
-                        </span>
-                      </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 items-stretch gap-5">
+                  {pagedKits.map((kit) => {
+                    const kitCode = kit.code || `KIT-${kit.id}`;
+                    const itemsList =
+                      Array.isArray(kit.items) && kit.items.length > 0
+                        ? kit.items
+                        : (Array.isArray(kit.included_parts) ? kit.included_parts : []).map((p) => ({
+                            part_id: p.id,
+                            oem_code: p.oem_code,
+                            part_name: p.name,
+                            quantity: 1,
+                            unit_price_usd: p.unit_price_usd,
+                          }));
+                    const brandsList = Array.isArray(kit.compatible_brands)
+                      ? kit.compatible_brands
+                      : kit.motorcycle?.brand
+                        ? [kit.motorcycle.brand]
+                        : [];
+                    const brandsSummary =
+                      brandsList.length > 4
+                        ? `${brandsList.slice(0, 4).join(' · ')} (+${brandsList.length - 4})`
+                        : brandsList.join(' · ');
+                    const yearSpan = `${kit.year_from || 1990}–${kit.year_to || 2027}`;
+                    const totalUsd = Number(kit.total_price_usd ?? kit.total_base_usd ?? 0);
+                    const totalCrc = Number(kit.total_price_crc ?? kit.local_total_crc ?? 0);
+                    const individualUsd = Number(kit.individual_total_usd ?? totalUsd);
+                    const discountPct = Number(kit.discount_percent || 0);
+                    const stockQty = Number(kit.stock_available || 0);
+                    const inKitCart = addedKitCodes.has(kitCode);
 
-                      <h2 className="text-base font-bold text-[#09090B]">{kit.name}</h2>
-                      <p className="line-clamp-2 text-xs leading-snug text-[#52525B]">
-                        {kit.description}
-                      </p>
+                    const breakdownSummary = itemsList
+                      .map((i) => `${i.quantity}x ${i.part_name} (${i.oem_code})`)
+                      .join(', ');
+                    const quoteParams = new URLSearchParams();
+                    quoteParams.set('new_request', '1');
+                    quoteParams.set('part_name', kit.name);
+                    quoteParams.set('oem_code', kitCode);
+                    if (selectedMotoId || kit.motorcycle_id) {
+                      quoteParams.set('motorcycle_id', String(selectedMotoId || kit.motorcycle_id));
+                    }
+                    quoteParams.set(
+                      'description',
+                      `Cotización kit (${yearSpan}): ${breakdownSummary}`.slice(0, 350)
+                    );
 
-                      {Array.isArray(kit.included_parts) && kit.included_parts.length > 0 && (
-                        <div className="space-y-1 rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] p-2.5">
-                          <p className="text-[10px] font-semibold uppercase tracking-wider text-[#52525B]">
-                            Piezas OEM incluidas ({kit.included_parts.length})
-                          </p>
-                          <div className="max-h-24 apple-scroll space-y-1 pr-1">
-                            {kit.included_parts.map((p) => (
-                              <Link
-                                key={p.id}
-                                to={`/comprador/piezas/${p.id}`}
-                                className="flex items-center justify-between text-[11px] hover:text-[#6D28D9]"
-                              >
-                                <span className="truncate pr-2">{p.name}</span>
-                                <span className="shrink-0 font-mono-tech font-semibold text-[#6D28D9]">
-                                  {p.oem_code}
+                    return (
+                      <article
+                        key={kit.id || kitCode}
+                        className="ios-card-lg flex h-full flex-col justify-between gap-3 p-4 overflow-hidden"
+                      >
+                        <div className="space-y-2.5 min-h-0">
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <span className="ios-pill bg-[#F3E8FF] font-mono-tech text-[11px] font-bold text-[#6D28D9]">
+                              <Wrench className="h-3 w-3" />
+                              Cada {kit.interval_hours || 20} horas
+                            </span>
+                            <span className="rounded-full border border-[#E5E7EB] bg-[#F5F5F7] px-2 py-0.5 font-mono-tech text-[10px] font-semibold text-[#52525B]">
+                              {kitCode}
+                            </span>
+                          </div>
+
+                          <div>
+                            <h2 className="text-sm font-bold leading-snug text-[#09090B] line-clamp-2">
+                              {kit.name}
+                            </h2>
+                            <p className="mt-1 text-[11px] font-medium text-[#6D28D9]">
+                              {brandsSummary || 'Motocross / Enduro'} ·{' '}
+                              <span className="font-mono-tech">{yearSpan}</span>
+                            </p>
+                            {kit.description && (
+                              <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-[#52525B]">
+                                {kit.description}
+                              </p>
+                            )}
+                          </div>
+
+                          {/* Desglose completo con viñetas */}
+                          <div className="rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-2.5 space-y-1.5">
+                            <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-[#52525B]">
+                              <span>Incluye {itemsList.length} componentes OEM</span>
+                              {discountPct > 0 && (
+                                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                                  Ahorras {discountPct}%
                                 </span>
-                              </Link>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </div>
+                              )}
+                            </div>
 
-                    {kit.comparative_pricing && (
-                      <div className="mt-3 grid grid-cols-2 gap-2.5 border-t border-[#E5E7EB] pt-2.5 text-xs">
-                        <div className="rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] p-2.5">
-                          <span className="text-[10px] text-[#52525B]">Ref. Taller CR</span>
-                          <div className="font-mono-tech text-sm font-bold text-[#09090B]">
-                            {formatCrc(kit.comparative_pricing.modality_a?.total_crc)}
+                            <ul className="max-h-36 apple-scroll space-y-1 pr-1 text-[11px]">
+                              {itemsList.map((item, idx) => (
+                                <li
+                                  key={`${kitCode}-${item.oem_code || idx}`}
+                                  className="flex items-start justify-between gap-2 text-[#18181B]"
+                                >
+                                  <span className="min-w-0 leading-tight">
+                                    •{' '}
+                                    <strong className="font-mono-tech text-[#09090B]">
+                                      {item.quantity}×
+                                    </strong>{' '}
+                                    {item.part_id ? (
+                                      <Link
+                                        to={`/comprador/piezas/${item.part_id}`}
+                                        className="hover:text-[#6D28D9] hover:underline"
+                                      >
+                                        {item.part_name}
+                                      </Link>
+                                    ) : (
+                                      <span>{item.part_name}</span>
+                                    )}
+                                  </span>
+                                  <span className="shrink-0 font-mono-tech text-[10px] font-semibold text-[#6D28D9]">
+                                    {item.oem_code}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
                           </div>
                         </div>
-                        <div className="rounded-xl border border-[#6D28D9]/25 bg-[#F3E8FF]/40 p-2.5">
-                          <span className="text-[10px] text-[#6D28D9]">Logística Integral</span>
-                          <div className="font-mono-tech text-sm font-bold text-[#09090B]">
-                            {formatCrc(kit.comparative_pricing.modality_b?.total_crc)}
+
+                        <div className="space-y-2.5 border-t border-[#E5E7EB] pt-2.5">
+                          {/* Precio total USD + CRC y ahorro */}
+                          <div className="flex items-baseline justify-between gap-2">
+                            <div>
+                              <div className="flex items-baseline gap-1.5">
+                                <span className="font-mono-tech text-base font-bold text-[#09090B]">
+                                  {formatUsd(totalUsd)}
+                                </span>
+                                {discountPct > 0 && individualUsd > totalUsd && (
+                                  <span className="font-mono-tech text-[11px] text-[#71717A] line-through">
+                                    {formatUsd(individualUsd)}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="font-mono-tech text-[11px] font-semibold text-[#6D28D9]">
+                                {formatCrc(totalCrc)} · Tasa BCCR
+                              </p>
+                            </div>
+
+                            <div className="text-right">
+                              <span
+                                className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                  stockQty > 0
+                                    ? 'bg-emerald-50 text-emerald-700'
+                                    : 'bg-amber-50 text-amber-800'
+                                }`}
+                              >
+                                {stockQty > 0 ? `Stock CR: ${stockQty} disp.` : 'Bajo pedido CR'}
+                              </span>
+                              {kit.workshop_name && (
+                                <p className="mt-0.5 truncate max-w-[140px] text-[10px] text-[#52525B]">
+                                  {kit.workshop_name}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleAddKitToCart(kit)}
+                              className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-[11px] font-semibold transition ${
+                                inKitCart
+                                  ? 'border border-[#6D28D9]/35 bg-[#F3E8FF] text-[#6D28D9]'
+                                  : 'ios-btn-primary'
+                              }`}
+                            >
+                              <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
+                              {inKitCart ? 'En el Carrito' : 'Agregar Kit al Carrito'}
+                            </button>
+
+                            <Link
+                              to={`/comprador/solicitudes?${quoteParams.toString()}`}
+                              className="ios-btn-secondary shrink-0 px-2.5 py-2 text-[11px]"
+                            >
+                              Solicitar Cotización
+                              <ArrowRight className="h-3 w-3" />
+                            </Link>
                           </div>
                         </div>
-                      </div>
-                    )}
-                  </article>
-                ))}
+                      </article>
+                    );
+                  })}
                 </div>
               </div>
               <IosPagination
