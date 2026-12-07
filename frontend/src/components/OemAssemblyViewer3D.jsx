@@ -10,7 +10,10 @@ import {
 import * as THREE from 'three';
 import {
   Box,
+  Check,
+  Copy,
   Cpu,
+  Download,
   Eye,
   Grid,
   Layers,
@@ -19,12 +22,24 @@ import {
   Scan,
   Sliders,
   Sparkles,
+  Wrench,
   ZoomIn,
   AlertCircle,
   CheckCircle2,
   Youtube,
 } from 'lucide-react';
 import { API_BASE_URL, extractApiError, httpClient } from '../api/httpClient';
+import {
+  OEM_ANATOMICAL_CATALOG,
+  build3DCalibrationExportJson,
+  classifyCompositeHitZone,
+  classifyMeshAnatomicalPart,
+  clear3DCalibrationMap,
+  getOemAnatomicalSpec,
+  inferBikeAxisOrientation,
+  load3DCalibrationMap,
+  save3DCalibrationEntry,
+} from '../controllers/studio3dController.js';
 import { YouTubeTutorialsModal } from './YouTubeTutorialsModal';
 
 export const RENDER_MODES = [
@@ -52,352 +67,65 @@ export function resolveBackendAssetUrl(rawUrl) {
   return rawUrl.startsWith('/') ? `${backendOrigin}${rawUrl}` : `${backendOrigin}/${rawUrl}`;
 }
 
-/**
- * Diccionario maestro Yamaha YZ450F (especificaciones reales OEM + mapeo espacial).
- */
-const YAMAHA_YZ450F_SPECS = [
-  // 1. Rueda Delantera (ny < 0.38, nz > 0.55, perfil vertical estrecho)
-  {
-    key: 'front_wheel',
-    systemName: 'Ruedas y Frenos',
-    category: 'Tren Delantero 21"',
-    name: 'Rueda Delantera 21" y Disco 270mm',
-    oemCode: 'B2W-25111-00-00',
-    material: 'Compuesto MX + Aro Aluminio DID + SUS420',
-    torqueNm: 'Eje Delantero · 105 Nm',
-    functionDesc: 'Conjunto delantero de 21 pulgadas con aro Excel/DID, radios templados y disco de freno flotante de 270 mm.',
-    spatialScore: (s) =>
-      (s.ny < 0.38 && s.nz > 0.55 && s.isWheelShape ? 7.5 : -3.5) +
-      (s.sizeY > 0.45 ? 2.5 : 0.5),
-  },
-  // 2. Rueda Trasera (ny < 0.38, nz < 0.45, perfil vertical estrecho)
-  {
-    key: 'rear_wheel',
-    systemName: 'Ruedas y Frenos',
-    category: 'Tren Trasero 19"',
-    name: 'Rueda Trasera 19" y Corona 49T',
-    oemCode: 'B2W-25311-00-00',
-    material: 'Compuesto MX + Aro 7050 + Corona Acero C45',
-    torqueNm: 'Eje Trasero · 125 Nm',
-    functionDesc: 'Conjunto trasero de 19 pulgadas con buje CNC, radios de acero y corona motriz de 49 dientes.',
-    spatialScore: (s) =>
-      (s.ny < 0.38 && s.nz < 0.45 && s.isWheelShape ? 7.5 : -3.5) +
-      (s.sizeY > 0.42 ? 2.5 : 0.5),
-  },
-  // 3. Manillar (ny > 0.74, nz > 0.50)
-  {
-    key: 'handlebar',
-    systemName: 'Suspensión y Dirección',
-    category: 'Puesto de Control',
-    name: 'Manillar Renthal Fatbar y Tijas',
-    oemCode: 'B2W-26111-00-00',
-    material: 'Aluminio Cónico 7075-T6 + Billet CNC',
-    torqueNm: 'Torretas M8 · 22 Nm',
-    functionDesc: 'Manillar cónico de alta resistencia sin barra transversal, abrazaderas CNC, puños y mandos.',
-    spatialScore: (s) =>
-      (s.ny > 0.74 && s.nz > 0.5 ? 6.8 : -3.0) +
-      (s.relX > 0.65 ? 2.8 : 0.5),
-  },
-  // 4. Horquilla Delantera (nz > 0.56, 0.36 <= ny <= 0.76)
-  {
-    key: 'front_fork',
-    systemName: 'Suspensión y Dirección',
-    category: 'Horquilla KYB SSS',
-    name: 'Horquilla Delantera Invertida KYB 48mm',
-    oemCode: 'B2W-23102-00-00',
-    material: 'Aluminio Anodizado + Barras Cromadas 48mm',
-    torqueNm: 'Tija Sup. 17 Nm / Inf. 12 Nm',
-    functionDesc: 'Suspensión delantera invertida KYB Speed-Sensitive System de 48 mm con cartucho cerrado.',
-    spatialScore: (s) =>
-      (s.nz > 0.56 && s.ny >= 0.36 && s.ny <= 0.76 && !s.isWheelShape ? 6.8 : -3.0) +
-      (s.relY > 0.42 ? 2.0 : 0),
-  },
-  // 5. Guardabarros Delantero (nz > 0.70, ny > 0.50)
-  {
-    key: 'front_fender',
-    systemName: 'Chasis, Escape y Carrocería',
-    category: 'Carrocería Racing',
-    name: 'Guardabarros Delantero YZ',
-    oemCode: 'B2W-21511-00-00',
-    material: 'Polipropileno Flex Racing Blue',
-    torqueNm: 'Pernos M6 · 7 Nm',
-    functionDesc: 'Guardabarros frontal aerodinámico Yamaha YZ Racing diseñado para deflectar barro e impactos.',
-    spatialScore: (s) =>
-      (s.nz > 0.7 && s.ny > 0.5 ? 7.6 : -3.0) +
-      (s.relX < 0.5 ? 1.4 : 0),
-  },
-  // 6. Guardabarros Trasero y Portanúmeros (nz < 0.25, ny > 0.54)
-  {
-    key: 'rear_fender',
-    systemName: 'Chasis, Escape y Carrocería',
-    category: 'Colín y Plásticos',
-    name: 'Guardabarros Trasero y Portanúmeros',
-    oemCode: 'B2W-21611-00-00',
-    material: 'Polipropileno Inyectado Alta Flexión',
-    torqueNm: 'Pernos M6 · 7 Nm',
-    functionDesc: 'Colín posterior y paneles portanúmeros laterales integrados con fijación trasera al subchasis.',
-    spatialScore: (s) =>
-      (s.nz < 0.25 && s.ny > 0.54 ? 7.8 : -3.0) +
-      (s.relZ > 0.2 ? 1.0 : 0),
-  },
-  // 7. Asiento Racing Antideslizante (ny > 0.62, 0.26 <= nz <= 0.56)
-  {
-    key: 'racing_seat',
-    systemName: 'Chasis, Escape y Carrocería',
-    category: 'Ergonomía Piloto',
-    name: 'Asiento Racing Antideslizante',
-    oemCode: 'B2W-24710-00-00',
-    material: 'Espuma Alta Densidad + Funda Grip Texturizada',
-    torqueNm: 'Perno Posterior M8 · 12 Nm',
-    functionDesc: 'Asiento plano YZ450F con funda acanalada antideslizante para rápida transferencia de peso.',
-    spatialScore: (s) =>
-      (s.ny > 0.62 && s.nz >= 0.26 && s.nz <= 0.56 ? 7.4 : -3.0) +
-      (s.relX < 0.45 && s.sizeZ > s.sizeY ? 1.5 : 0),
-  },
-  // 8. Sistema de Escape y Silenciador Titanio (size.z > size.y * 1.3, nz < 0.62, ny > 0.40)
-  {
-    key: 'titanium_exhaust',
-    systemName: 'Chasis, Escape y Carrocería',
-    category: 'Escape Racing',
-    name: 'Sistema de Escape y Silenciador Titanio',
-    oemCode: 'B2W-14610-00-00',
-    material: 'Titanio Grado 5 + Fibra Cerámica',
-    torqueNm: 'Brida 12 Nm / Soporte 22 Nm',
-    functionDesc: 'Colector envolvente trasero y silenciador corto de titanio para centralización de masas.',
-    spatialScore: (s) =>
-      (s.isExhaustShape && s.nz < 0.62 && s.ny > 0.4 ? 7.5 : -2.5) +
-      (s.metalness >= 0.4 ? 1.2 : 0),
-  },
-  // 9. Basculante de Aluminio y Bieletas (0.18 <= nz <= 0.46, 0.20 <= ny <= 0.42)
-  {
-    key: 'swingarm',
-    systemName: 'Suspensión y Dirección',
-    category: 'Basculante OEM',
-    name: 'Basculante de Aluminio y Bieletas',
-    oemCode: 'B2W-22110-00-00',
-    material: 'Aluminio Extruido y Forjado 7003',
-    torqueNm: 'Eje Pivote Principal · 85 Nm',
-    functionDesc: 'Brazo oscilante trasero de aluminio con sistema de bieletas progresivo y guías de cadena.',
-    spatialScore: (s) =>
-      (s.nz >= 0.18 && s.nz <= 0.46 && s.ny >= 0.2 && s.ny <= 0.42 && !s.isWheelShape ? 7.0 : -3.0) +
-      (s.sizeZ > s.sizeY ? 1.2 : 0),
-  },
-  // 10. Amortiguador Trasero Monoshock KYB (0.32 <= nz <= 0.48, 0.42 <= ny <= 0.64)
-  {
-    key: 'rear_monoshock',
-    systemName: 'Suspensión y Dirección',
-    category: 'Monoshock KYB',
-    name: 'Amortiguador Trasero Monoshock KYB',
-    oemCode: 'B2W-22210-00-00',
-    material: 'Acero Alta Tenacidad + Cuerpo Aluminio Kashima',
-    torqueNm: 'Pernos Anclaje M10 · 40 Nm',
-    functionDesc: 'Amortiguador trasero KYB totalmente ajustable en compresión de alta/baja velocidad y rebote.',
-    spatialScore: (s) =>
-      (s.nz >= 0.32 && s.nz <= 0.48 && s.ny >= 0.42 && s.ny <= 0.64 && !s.isLargeMass ? 6.8 : -2.5) +
-      (s.relY >= 0.18 && s.relY <= 0.55 ? 1.5 : 0),
-  },
-  // 11. Culata Invertida DOHC y Cilindro
-  {
-    key: 'cylinder_head_dohc',
-    systemName: 'Motor y Cilindro',
-    category: 'Culata Invertida DOHC',
-    name: 'Culata Invertida DOHC y Cilindro',
-    oemCode: 'B2W-11101-00-00',
-    material: 'Aleación Aluminio + 4 Válvulas Titanio + Nikasil',
-    torqueNm: 'Espárragos Culata · 52 Nm',
-    functionDesc: 'Conjunto superior de admisión frontal / escape trasero DOHC con cilindro recubierto Nikasil.',
-    spatialScore: (s) =>
-      (s.nz >= 0.42 && s.nz <= 0.65 && s.ny >= 0.44 && s.ny <= 0.65 && !s.isExhaustShape ? 6.4 : -2.0) +
-      (s.metalness >= 0.35 ? 1.0 : 0),
-  },
-  // 12. Bloque Motor, Cárter y Embrague
-  {
-    key: 'engine_block_clutch',
-    systemName: 'Motor y Cilindro',
-    category: 'Bloque Motor 450cc',
-    name: 'Bloque Motor, Cárter y Embrague',
-    oemCode: 'B2W-15100-00-00',
-    material: 'Aluminio Fundido A356-T6 + Discos Fricción',
-    torqueNm: 'Pernos Cárter M6/M8 · 10 - 24 Nm',
-    functionDesc: 'Cárter central, tapa de embrague de resorte de diafragma y transmisión de 5 velocidades.',
-    spatialScore: (s) =>
-      (s.nz >= 0.38 && s.nz <= 0.64 && s.ny >= 0.22 && s.ny < 0.48 ? 6.5 : -2.0) +
-      (s.isLargeMass || s.relX > 0.35 ? 1.6 : 0),
-  },
-  // 13. Chasis Perimetral Bilateral
-  {
-    key: 'perimeter_frame',
-    systemName: 'Chasis, Escape y Carrocería',
-    category: 'Chasis Aluminio',
-    name: 'Chasis Perimetral Bilateral',
-    oemCode: 'B2W-21110-00-00',
-    material: 'Aluminio Bilateral Forjado y Extruido',
-    torqueNm: 'Anclajes Motor · 45 Nm',
-    functionDesc: 'Bastidor bilateral de aluminio YZ diseñado para rigidez torsional óptima y equilibrio lateral.',
-    spatialScore: (s) =>
-      (s.isLargeMass && s.relZ > 0.55 && s.nz >= 0.36 && s.nz <= 0.66 && s.ny >= 0.34 && s.ny <= 0.7 ? 6.4 : -2.0),
-  },
-  // 14. Radiadores Dobles y Tanque EFI
-  {
-    key: 'radiators_efi_tank',
-    systemName: 'Chasis, Escape y Carrocería',
-    category: 'Refrigeración y EFI',
-    name: 'Radiadores Dobles y Tanque EFI',
-    oemCode: 'B2W-12461-00-00',
-    material: 'Aluminio Soldado + Polímero Translúcido 6.2L',
-    torqueNm: 'Soportes Radiador · 8 Nm',
-    functionDesc: 'Sistema dual de radiadores laterales con aletas de flujo y depósito central de combustible EFI.',
-    spatialScore: (s) =>
-      (s.nz >= 0.48 && s.nz <= 0.74 && s.ny >= 0.46 && s.ny <= 0.74 && !s.isWheelShape ? 6.0 : -2.0) +
-      (s.relX >= 0.28 && s.relX <= 0.8 ? 1.4 : 0),
-  },
-  // 15. Freno Trasero y Pedal
-  {
-    key: 'rear_brake_pedal',
-    systemName: 'Ruedas y Frenos',
-    category: 'Freno Trasero OEM',
-    name: 'Freno Trasero y Pedal',
-    oemCode: 'B2W-2582W-00-00',
-    material: 'Acero Inoxidable SUS420 + Aluminio Forjado',
-    torqueNm: 'Pernos Disco M6 · 14 Nm / Pivote 26 Nm',
-    functionDesc: 'Disco trasero de 240 mm, pinza flotante Nissin, bomba maestra y pedal de freno forjado.',
-    spatialScore: (s) =>
-      (s.nz < 0.48 && s.ny < 0.42 && (!s.isWheelShape || s.sizeY < 0.36) ? 6.6 : -2.5),
-  },
-  // 16. Subchasis Trasero de Aluminio
-  {
-    key: 'rear_subframe',
-    systemName: 'Chasis, Escape y Carrocería',
-    category: 'Subchasis OEM',
-    name: 'Subchasis Trasero de Aluminio',
-    oemCode: 'B2W-21190-00-00',
-    material: 'Aleación Tubular de Aluminio 6061',
-    torqueNm: 'Pernos Montaje M8 · 29 Nm',
-    functionDesc: 'Estructura auxiliar posterior portante de aluminio aligerado para caja de filtro, escape y asiento.',
-    spatialScore: (s) =>
-      (s.nz < 0.42 && s.ny >= 0.42 && s.ny <= 0.68 && !s.isWheelShape ? 6.3 : -2.5),
-  },
-];
+function computeRobustMeshWorldCenter(mesh, fallbackBox, sampleCap = 480) {
+  const posAttr = mesh?.geometry?.attributes?.position;
+  if (!posAttr || posAttr.count === 0) {
+    return fallbackBox.getCenter(new THREE.Vector3());
+  }
 
-function computeMeshSpatialProfile({
-  nodeName,
-  normCentroid,
-  meshSize,
-  refSize,
-  origMaterial,
-}) {
-  const { nx, ny, nz } = normCentroid;
-  const sizeX = meshSize.x;
-  const sizeY = meshSize.y;
-  const sizeZ = meshSize.z;
+  mesh.updateMatrixWorld(true);
+  const step = Math.max(1, Math.floor(posAttr.count / sampleCap));
+  const xs = [];
+  const ys = [];
+  const zs = [];
+  const v = new THREE.Vector3();
 
-  const relX = sizeX / Math.max(refSize.x, 0.001);
-  const relY = sizeY / Math.max(refSize.y, 0.001);
-  const relZ = sizeZ / Math.max(refSize.z, 0.001);
+  for (let i = 0; i < posAttr.count; i += step) {
+    v.fromBufferAttribute(posAttr, i).applyMatrix4(mesh.matrixWorld);
+    xs.push(v.x);
+    ys.push(v.y);
+    zs.push(v.z);
+  }
 
-  const metalness = Number(origMaterial?.metalness ?? 0.35);
-  const maxYZ = Math.max(sizeY, sizeZ, 0.001);
-  const isWheelShape =
-    Math.abs(sizeY - sizeZ) < maxYZ * 0.25 && sizeX < maxYZ * 0.45 && maxYZ > 0.15;
-  const isExhaustShape = sizeZ > sizeY * 1.3 && !isWheelShape;
-  const isLargeMass = Math.max(relX, relY, relZ) > 0.45;
+  if (xs.length === 0) {
+    return fallbackBox.getCenter(new THREE.Vector3());
+  }
 
+  const pickMedian = (arr) => {
+    arr.sort((a, b) => a - b);
+    return arr[Math.floor(arr.length / 2)];
+  };
+
+  return new THREE.Vector3(pickMedian(xs), pickMedian(ys), pickMedian(zs));
+}
+
+function computeNormalizedBikePoint(worldPoint, refMin, refSize) {
   return {
-    nodeName,
-    nx,
-    ny,
-    nz,
-    sizeX,
-    sizeY,
-    sizeZ,
-    relX,
-    relY,
-    relZ,
-    isWheelShape,
-    isExhaustShape,
-    isLargeMass,
-    metalness,
+    nx: THREE.MathUtils.clamp((worldPoint.x - refMin.x) / Math.max(refSize.x, 0.001), 0, 1),
+    ny: THREE.MathUtils.clamp((worldPoint.y - refMin.y) / Math.max(refSize.y, 0.001), 0, 1),
+    nz: THREE.MathUtils.clamp((worldPoint.z - refMin.z) / Math.max(refSize.z, 0.001), 0, 1),
   };
 }
 
 /**
- * Asigna a cada malla real del .glb su especificación física Yamaha YZ450F usando
- * Box3 global normalizado (nx, ny, nz en [0, 1]) y proporciones geométricas 1-a-1.
+ * Clasifica todas las mallas reales del .glb combinando calibración localStorage,
+ * nombre de malla y coordenadas anatómicas relativas (nf, ny, nLat) sin mezclar zonas.
  */
-function resolveYamahaGlbCatalogAssignments(meshRecords, refSize) {
-  if (!Array.isArray(meshRecords) || meshRecords.length === 0) return new Map();
+function buildGlbMeshAssignments(meshRecords, refSize, orientation, calibrationMap) {
+  const result = new Map();
+  if (!Array.isArray(meshRecords) || meshRecords.length === 0) return result;
 
-  const profiles = meshRecords.map((rec) =>
-    computeMeshSpatialProfile({
+  for (const rec of meshRecords) {
+    const techMeta = classifyMeshAnatomicalPart({
       nodeName: rec.id,
+      ancestorPath: rec.ancestorPath,
       normCentroid: rec.normCentroid,
       meshSize: rec.worldSize,
       refSize,
-      origMaterial: rec.origMaterial,
-    })
-  );
-
-  // Emparejamiento óptimo 1-a-1 sin duplicados entre mallas visibles y especificaciones OEM
-  const pairs = [];
-  for (let mIdx = 0; mIdx < meshRecords.length; mIdx += 1) {
-    const profile = profiles[mIdx];
-    for (let sIdx = 0; sIdx < YAMAHA_YZ450F_SPECS.length; sIdx += 1) {
-      const spec = YAMAHA_YZ450F_SPECS[sIdx];
-      pairs.push({ mIdx, sIdx, score: spec.spatialScore(profile) });
-    }
-  }
-
-  pairs.sort((a, b) => b.score - a.score);
-
-  const assignedByMeshIdx = new Map();
-  const usedSpecs = new Set();
-
-  for (const candidate of pairs) {
-    if (assignedByMeshIdx.has(candidate.mIdx) || usedSpecs.has(candidate.sIdx)) continue;
-    assignedByMeshIdx.set(candidate.mIdx, YAMAHA_YZ450F_SPECS[candidate.sIdx]);
-    usedSpecs.add(candidate.sIdx);
-  }
-
-  const usedNames = new Set();
-  const result = new Map();
-  for (let mIdx = 0; mIdx < meshRecords.length; mIdx += 1) {
-    const profile = profiles[mIdx];
-    const matched = assignedByMeshIdx.get(mIdx);
-
-    if (matched && !usedNames.has(matched.name)) {
-      usedNames.add(matched.name);
-      result.set(meshRecords[mIdx].uuid, {
-        systemName: matched.systemName,
-        category: matched.category,
-        oemCode: matched.oemCode,
-        material: matched.material,
-        torqueNm: matched.torqueNm,
-        functionDesc: matched.functionDesc,
-        meshLabel: matched.name,
-      });
-      continue;
-    }
-
-    const fallbackSpec =
-      profile.ny < 0.38 && profile.nz > 0.55
-        ? YAMAHA_YZ450F_SPECS[0]
-        : profile.ny < 0.38 && profile.nz < 0.45
-        ? YAMAHA_YZ450F_SPECS[1]
-        : profile.nz > 0.56
-        ? YAMAHA_YZ450F_SPECS[3]
-        : YAMAHA_YZ450F_SPECS[12];
-
-    const uniqueName = `${fallbackSpec.name} · Módulo ${mIdx + 1}`;
-    usedNames.add(uniqueName);
-    result.set(meshRecords[mIdx].uuid, {
-      systemName: fallbackSpec.systemName,
-      category: 'Componente Auxiliar OEM',
-      oemCode: fallbackSpec.oemCode,
-      material: fallbackSpec.material,
-      torqueNm: fallbackSpec.torqueNm,
-      functionDesc: fallbackSpec.functionDesc,
-      meshLabel: uniqueName,
+      orientation,
+      calibrationMap,
     });
+    result.set(rec.uuid, techMeta);
   }
 
   return result;
@@ -489,6 +217,8 @@ function ExternalGlbAssembly({
   selectedMeshId,
   hoveredMeshId,
   renderMode,
+  calibrationMode,
+  calibrationOverrides,
   cadTelemetryRef,
   onHoverMesh,
   onSelectMesh,
@@ -498,8 +228,17 @@ function ExternalGlbAssembly({
   const gltf = useGLTF(url);
   const meshRegistry = useRef(new Map());
   const lastExplodeProgressRef = useRef(-1);
+  const lastHoverSigRef = useRef('');
 
-  const { clonedScene, normScale, centerOffset, detectedNodesList } = useMemo(() => {
+  const {
+    clonedScene,
+    baseMeshes,
+    bikeOrientation,
+    refMin,
+    refSize,
+    normScale,
+    centerOffset,
+  } = useMemo(() => {
     const clone = gltf.scene.clone(true);
     clone.updateMatrixWorld(true);
 
@@ -512,13 +251,12 @@ function ExternalGlbAssembly({
 
     const bikeNode = clone.getObjectByName('Yamaha_YZ_450F');
     const refBox = new THREE.Box3().setFromObject(bikeNode || clone);
-    const refMin = refBox.min.clone();
+    const localRefMin = refBox.min.clone();
     const refCenter = refBox.getCenter(new THREE.Vector3());
-    const refSize = refBox.getSize(new THREE.Vector3());
-    const maxDim = Math.max(refSize.x, refSize.y, refSize.z, 0.001);
+    const localRefSize = refBox.getSize(new THREE.Vector3());
+    const maxDim = Math.max(localRefSize.x, localRefSize.y, localRefSize.z, 0.001);
     const scale = 3.85 / maxDim;
 
-    meshRegistry.current.clear();
     const pendingMeshes = [];
     let idx = 0;
 
@@ -543,15 +281,11 @@ function ExternalGlbAssembly({
       idx += 1;
 
       const meshBox = new THREE.Box3().setFromObject(child);
-      const meshWorldCenter = meshBox.getCenter(new THREE.Vector3());
+      const meshWorldCenter = computeRobustMeshWorldCenter(child, meshBox);
       const worldSize = meshBox.getSize(new THREE.Vector3());
 
       const relVec = meshWorldCenter.clone().sub(refCenter);
-      const normCentroid = {
-        nx: THREE.MathUtils.clamp((meshWorldCenter.x - refMin.x) / Math.max(refSize.x, 0.001), 0, 1),
-        ny: THREE.MathUtils.clamp((meshWorldCenter.y - refMin.y) / Math.max(refSize.y, 0.001), 0, 1),
-        nz: THREE.MathUtils.clamp((meshWorldCenter.z - refMin.z) / Math.max(refSize.z, 0.001), 0, 1),
-      };
+      const normCentroid = computeNormalizedBikePoint(meshWorldCenter, localRefMin, localRefSize);
 
       const radialDir = relVec.clone();
       if (radialDir.lengthSq() < 0.0001) {
@@ -573,6 +307,10 @@ function ExternalGlbAssembly({
         ? rawMat.clone()
         : new THREE.MeshStandardMaterial({ color: '#D4D4D8' });
 
+      child.material = clonedOrigMat;
+      child.castShadow = false;
+      child.receiveShadow = false;
+
       const sceneFocusPos = meshWorldCenter
         .clone()
         .sub(refCenter)
@@ -584,6 +322,7 @@ function ExternalGlbAssembly({
         id: nodeId,
         uuid: child.uuid,
         ancestorPath,
+        origLocalPos: child.position.clone(),
         normCentroid,
         worldSize,
         localRadialStep,
@@ -593,16 +332,37 @@ function ExternalGlbAssembly({
       });
     });
 
-    const resolvedMetaByUuid = resolveYamahaGlbCatalogAssignments(pendingMeshes, refSize);
-    const extractedList = [];
+    const orientation = inferBikeAxisOrientation(pendingMeshes, localRefSize);
+    const offset = refCenter.clone().multiplyScalar(-scale).add(new THREE.Vector3(0, 0.1, 0));
 
-    for (const item of pendingMeshes) {
+    return {
+      clonedScene: clone,
+      baseMeshes: pendingMeshes,
+      bikeOrientation: orientation,
+      refMin: localRefMin,
+      refSize: localRefSize,
+      normScale: scale,
+      centerOffset: offset,
+    };
+  }, [gltf]);
+
+  const { detectedNodesList, registrySnapshot } = useMemo(() => {
+    const resolvedMetaByUuid = buildGlbMeshAssignments(
+      baseMeshes,
+      refSize,
+      bikeOrientation,
+      calibrationOverrides
+    );
+    const extractedList = [];
+    const nextRegistry = new Map();
+
+    for (const item of baseMeshes) {
       const techMeta = resolvedMetaByUuid.get(item.uuid);
       const entry = {
         id: item.id,
         uuid: item.uuid,
         ancestorPath: item.ancestorPath,
-        origLocalPos: item.child.position.clone(),
+        origLocalPos: item.origLocalPos,
         localRadialStep: item.localRadialStep,
         radialDir: item.radialDir,
         sceneFocusPos: item.sceneFocusPos,
@@ -611,15 +371,12 @@ function ExternalGlbAssembly({
         explodeMagnitude: 0.95,
       };
 
-      meshRegistry.current.set(item.uuid, entry);
-      item.child.material = item.origMaterial;
-      item.child.castShadow = false;
-      item.child.receiveShadow = false;
-
+      nextRegistry.set(item.uuid, entry);
       extractedList.push({
         id: item.id,
         mesh_node_id: item.id,
         name: techMeta.meshLabel,
+        categoryKey: techMeta.categoryKey,
         systemName: techMeta.systemName,
         category: techMeta.category,
         oemCode: techMeta.oemCode,
@@ -628,19 +385,20 @@ function ExternalGlbAssembly({
         functionDesc: techMeta.functionDesc,
         ancestorPath: item.ancestorPath,
         sceneFocusPos: item.sceneFocusPos,
+        normAxes: techMeta.normAxes,
+        isComposite: techMeta.isComposite,
+        isCalibrated: techMeta.isCalibrated,
       });
     }
 
-    const offset = refCenter.clone().multiplyScalar(-scale).add(new THREE.Vector3(0, 0.1, 0));
     return {
-      clonedScene: clone,
-      normScale: scale,
-      centerOffset: offset,
       detectedNodesList: extractedList,
+      registrySnapshot: nextRegistry,
     };
-  }, [gltf]);
+  }, [baseMeshes, refSize, bikeOrientation, calibrationOverrides]);
 
   useEffect(() => {
+    meshRegistry.current = registrySnapshot;
     lastExplodeProgressRef.current = -1;
     if (typeof onMeshesExtracted === 'function') {
       onMeshesExtracted(detectedNodesList);
@@ -648,7 +406,24 @@ function ExternalGlbAssembly({
     if (typeof onSceneReady === 'function') {
       onSceneReady(true);
     }
-  }, [detectedNodesList, onMeshesExtracted, onSceneReady]);
+  }, [detectedNodesList, registrySnapshot, onMeshesExtracted, onSceneReady]);
+
+  const resolveInteractionMeta = (entry, worldHitPoint) => {
+    if (!entry?.techMeta) return entry?.techMeta;
+    const hasManualOverride = Boolean(calibrationOverrides?.[entry.id]);
+    if (calibrationMode || hasManualOverride || !entry.techMeta.isComposite || !worldHitPoint) {
+      return entry.techMeta;
+    }
+
+    const rawWorldPoint = worldHitPoint.clone().sub(centerOffset).divideScalar(normScale);
+    const hitNorm = computeNormalizedBikePoint(rawWorldPoint, refMin, refSize);
+    return classifyCompositeHitZone({
+      nodeName: entry.id,
+      hitNormPoint: hitNorm,
+      orientation: bikeOrientation,
+      calibrationMap: calibrationOverrides,
+    });
+  };
 
   // Aplica los 4 modos visuales de estudio con resaltado morado sutil (emissiveIntensity: 0.22)
   useEffect(() => {
@@ -743,24 +518,47 @@ function ExternalGlbAssembly({
           e.stopPropagation();
           const entry = meshRegistry.current.get(e.object?.uuid);
           if (entry) {
-            const focusTarget = entry.sceneFocusPos
-              .clone()
-              .addScaledVector(
-                entry.radialDir,
-                cadTelemetryRef.current.progress * entry.explodeMagnitude
-              );
-            onSelectMesh(entry, focusTarget);
+            const resolvedMeta = resolveInteractionMeta(entry, e.point);
+            const focusTarget =
+              !calibrationMode &&
+              !calibrationOverrides?.[entry.id] &&
+              entry.techMeta?.isComposite &&
+              e.point
+                ? e.point.clone()
+                : entry.sceneFocusPos
+                    .clone()
+                    .addScaledVector(
+                      entry.radialDir,
+                      cadTelemetryRef.current.progress * entry.explodeMagnitude
+                    );
+            onSelectMesh(entry, focusTarget, resolvedMeta);
           }
         }}
         onPointerOver={(e) => {
           e.stopPropagation();
           document.body.style.cursor = 'pointer';
           const entry = meshRegistry.current.get(e.object?.uuid);
-          if (entry) onHoverMesh(entry.id);
+          if (entry) {
+            const resolvedMeta = resolveInteractionMeta(entry, e.point);
+            lastHoverSigRef.current = `${entry.id}:${resolvedMeta?.categoryKey || ''}`;
+            onHoverMesh(entry.id, resolvedMeta);
+          }
+        }}
+        onPointerMove={(e) => {
+          e.stopPropagation();
+          const entry = meshRegistry.current.get(e.object?.uuid);
+          if (!entry) return;
+          const resolvedMeta = resolveInteractionMeta(entry, e.point);
+          const nextSig = `${entry.id}:${resolvedMeta?.categoryKey || ''}`;
+          if (nextSig !== lastHoverSigRef.current) {
+            lastHoverSigRef.current = nextSig;
+            onHoverMesh(entry.id, resolvedMeta);
+          }
         }}
         onPointerOut={() => {
           document.body.style.cursor = 'auto';
-          onHoverMesh(null);
+          lastHoverSigRef.current = '';
+          onHoverMesh(null, null);
         }}
       />
     </group>
@@ -850,6 +648,10 @@ export function OemAssemblyViewer3D({
   const controlsRef = useRef();
   const cadTelemetryRef = useRef({ progress: 0, distance: 6.8, level: 1 });
   const cameraGoalRef = useRef(null);
+  const prevPropSelectionRef = useRef({
+    meshNodeId: selectedMeshNodeId,
+    systemName: selectedPart?.system_name,
+  });
 
   const [resolvedGlbUrl, setResolvedGlbUrl] = useState(null);
   const [glbChecking, setGlbChecking] = useState(true);
@@ -860,6 +662,11 @@ export function OemAssemblyViewer3D({
   const [selectedMeshId, setSelectedMeshId] = useState(selectedMeshNodeId || null);
   const [selectedMeshMeta, setSelectedMeshMeta] = useState(null);
   const [hoveredMeshId, setHoveredMeshId] = useState(null);
+  const [hoveredZoneMeta, setHoveredZoneMeta] = useState(null);
+
+  const [calibrationMode, setCalibrationMode] = useState(false);
+  const [calibrationOverrides, setCalibrationOverrides] = useState(() => load3DCalibrationMap());
+  const [copiedCalibrationJson, setCopiedCalibrationJson] = useState(false);
 
   const [autoExplode, setAutoExplode] = useState(true);
   const [manualExplodePercent, setManualExplodePercent] = useState(0);
@@ -933,33 +740,63 @@ export function OemAssemblyViewer3D({
     };
   }, [candidateUrlsKey]);
 
-  // Sincroniza selección desde props / árbol lateral
+  // Sincroniza selección desde props / árbol lateral o recalibración
   useEffect(() => {
     if (detectedMeshes.length === 0) {
       if (selectedMeshNodeId) setSelectedMeshId(selectedMeshNodeId);
       return;
     }
 
-    const matched =
-      (selectedMeshNodeId &&
-        detectedMeshes.find(
-          (m) => m.id.toLowerCase() === String(selectedMeshNodeId).toLowerCase()
-        )) ||
-      (selectedPart?.system_name &&
-        detectedMeshes.find((m) =>
-          String(m.systemName || '')
-            .toLowerCase()
-            .includes(selectedPart.system_name.split(' ')[0].toLowerCase())
-        )) ||
-      detectedMeshes[0];
+    const propChanged =
+      prevPropSelectionRef.current.meshNodeId !== selectedMeshNodeId ||
+      prevPropSelectionRef.current.systemName !== selectedPart?.system_name;
+    prevPropSelectionRef.current = {
+      meshNodeId: selectedMeshNodeId,
+      systemName: selectedPart?.system_name,
+    };
+
+    const currentMatch =
+      selectedMeshId &&
+      detectedMeshes.find(
+        (m) => m.id.toLowerCase() === String(selectedMeshId).toLowerCase()
+      );
+    const propMeshMatch =
+      selectedMeshNodeId &&
+      detectedMeshes.find(
+        (m) => m.id.toLowerCase() === String(selectedMeshNodeId).toLowerCase()
+      );
+    const propSystemMatch =
+      selectedPart?.system_name &&
+      detectedMeshes.find((m) =>
+        String(m.systemName || '')
+          .toLowerCase()
+          .includes(selectedPart.system_name.split(' ')[0].toLowerCase())
+      );
+
+    const matched = propChanged
+      ? propMeshMatch || propSystemMatch || currentMatch || detectedMeshes[0]
+      : currentMatch || propMeshMatch || propSystemMatch || detectedMeshes[0];
 
     if (matched) {
       setSelectedMeshId(matched.id);
-      setSelectedMeshMeta(matched);
-      if (matched.sceneFocusPos) {
+      setSelectedMeshMeta((prev) => {
+        if (
+          prev &&
+          prev.id === matched.id &&
+          !matched.isCalibrated &&
+          prev.isComposite &&
+          prev.categoryKey !== matched.categoryKey &&
+          !calibrationMode
+        ) {
+          return prev;
+        }
+        return matched;
+      });
+      if ((propChanged || !selectedMeshId) && matched.sceneFocusPos) {
         cameraGoalRef.current = matched.sceneFocusPos.clone();
       }
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedMeshNodeId, selectedPart?.system_name, detectedMeshes]);
 
   const handleMeshesExtracted = (list) => {
@@ -974,20 +811,30 @@ export function OemAssemblyViewer3D({
     }
   };
 
-  const handleGlbMeshSelect = (entry, focusTarget) => {
+  const handleHoverMesh = (meshId, zoneMeta = null) => {
+    setHoveredMeshId(meshId);
+    setHoveredZoneMeta(meshId && zoneMeta ? { meshId, ...zoneMeta } : null);
+  };
+
+  const handleGlbMeshSelect = (entry, focusTarget, resolvedMeta = null) => {
+    const activeMeta = resolvedMeta || entry.techMeta;
     setSelectedMeshId(entry.id);
     const nodeMeta = {
       id: entry.id,
       mesh_node_id: entry.id,
-      name: entry.techMeta.meshLabel,
-      systemName: entry.techMeta.systemName,
-      category: entry.techMeta.category,
-      oemCode: entry.techMeta.oemCode,
-      material: entry.techMeta.material,
-      torqueNm: entry.techMeta.torqueNm,
-      functionDesc: entry.techMeta.functionDesc,
+      name: activeMeta.meshLabel,
+      categoryKey: activeMeta.categoryKey,
+      systemName: activeMeta.systemName,
+      category: activeMeta.category,
+      oemCode: activeMeta.oemCode,
+      material: activeMeta.material,
+      torqueNm: activeMeta.torqueNm,
+      functionDesc: activeMeta.functionDesc,
       ancestorPath: entry.ancestorPath,
       sceneFocusPos: entry.sceneFocusPos,
+      normAxes: activeMeta.normAxes || entry.techMeta?.normAxes,
+      isComposite: entry.techMeta?.isComposite,
+      isCalibrated: Boolean(activeMeta.isCalibrated),
     };
     setSelectedMeshMeta(nodeMeta);
     setAgentError('');
@@ -999,6 +846,71 @@ export function OemAssemblyViewer3D({
     if (typeof onSelectNode === 'function') {
       onSelectNode(nodeMeta);
     }
+  };
+
+  const handleCalibrateMeshCategory = (meshId, categoryKey) => {
+    if (!meshId || !categoryKey) return;
+    const updatedMap = save3DCalibrationEntry(meshId, categoryKey);
+    setCalibrationOverrides(updatedMap);
+
+    const spec = getOemAnatomicalSpec(categoryKey);
+    const updatedNode = {
+      ...(selectedMeshMeta || {}),
+      id: meshId,
+      mesh_node_id: meshId,
+      name: spec.label,
+      categoryKey: spec.key,
+      systemName: spec.systemName,
+      category: spec.category,
+      oemCode: spec.oemCode,
+      material: spec.material,
+      torqueNm: spec.torqueNm,
+      functionDesc: spec.functionDesc,
+      isCalibrated: true,
+    };
+    setSelectedMeshMeta(updatedNode);
+    if (typeof onSelectNode === 'function') {
+      onSelectNode(updatedNode);
+    }
+  };
+
+  const handleCopyCalibrationJson = async () => {
+    const jsonText = build3DCalibrationExportJson(detectedMeshes, calibrationOverrides);
+    try {
+      if (navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(jsonText);
+      } else {
+        const area = document.createElement('textarea');
+        area.value = jsonText;
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.appendChild(area);
+        area.select();
+        document.execCommand('copy');
+        document.body.removeChild(area);
+      }
+      setCopiedCalibrationJson(true);
+      setTimeout(() => setCopiedCalibrationJson(false), 2200);
+    } catch {
+      setCopiedCalibrationJson(false);
+    }
+  };
+
+  const handleDownloadCalibrationJson = () => {
+    const jsonText = build3DCalibrationExportJson(detectedMeshes, calibrationOverrides);
+    const blob = new Blob([jsonText], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'apex-oem-3d-calibration.json';
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleResetCalibration = () => {
+    setCalibrationOverrides(clear3DCalibrationMap());
   };
 
   const handleResetCamera = () => {
@@ -1089,10 +1001,32 @@ export function OemAssemblyViewer3D({
 
   const hoveredMeta = useMemo(() => {
     if (!hoveredMeshId) return null;
-    return (
-      detectedMeshes.find((m) => m.id.toLowerCase() === hoveredMeshId.toLowerCase()) || null
-    );
-  }, [hoveredMeshId, detectedMeshes]);
+    const base =
+      detectedMeshes.find((m) => m.id.toLowerCase() === hoveredMeshId.toLowerCase()) || null;
+    if (
+      hoveredZoneMeta &&
+      hoveredZoneMeta.meshId &&
+      hoveredZoneMeta.meshId.toLowerCase() === hoveredMeshId.toLowerCase()
+    ) {
+      return {
+        ...(base || {}),
+        id: hoveredMeshId,
+        name: hoveredZoneMeta.meshLabel || base?.name,
+        oemCode: hoveredZoneMeta.oemCode || base?.oemCode,
+        category: hoveredZoneMeta.category || base?.category,
+      };
+    }
+    return base;
+  }, [hoveredMeshId, hoveredZoneMeta, detectedMeshes]);
+
+  const activeCalibrationCategoryKey = useMemo(() => {
+    if (selectedMeshId && calibrationOverrides?.[selectedMeshId]) {
+      return calibrationOverrides[selectedMeshId];
+    }
+    return selectedMeshMeta?.categoryKey || 'engine_cylinder';
+  }, [selectedMeshId, calibrationOverrides, selectedMeshMeta]);
+
+  const calibratedCount = Object.keys(calibrationOverrides || {}).length;
 
   const levelBadgeText =
     hudMetrics.level === 1
@@ -1164,6 +1098,20 @@ export function OemAssemblyViewer3D({
               <RotateCcw className="h-3.5 w-3.5" />
               Reset
             </button>
+
+            <button
+              type="button"
+              onClick={() => setCalibrationMode((prev) => !prev)}
+              title="Calibrar Etiquetas 3D"
+              className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition ${
+                calibrationMode
+                  ? 'bg-[#6D28D9] text-white shadow-sm'
+                  : 'border border-[#E5E7EB] bg-[#FFFFFF] text-[#52525B] hover:border-[#6D28D9]/40 hover:text-[#6D28D9]'
+              }`}
+            >
+              <Wrench className="h-3.5 w-3.5" />
+              Calibrar Piezas
+            </button>
           </div>
         </div>
       )}
@@ -1232,8 +1180,10 @@ export function OemAssemblyViewer3D({
                       selectedMeshId={selectedMeshId}
                       hoveredMeshId={hoveredMeshId}
                       renderMode={renderMode}
+                      calibrationMode={calibrationMode}
+                      calibrationOverrides={calibrationOverrides}
                       cadTelemetryRef={cadTelemetryRef}
-                      onHoverMesh={setHoveredMeshId}
+                      onHoverMesh={handleHoverMesh}
                       onSelectMesh={handleGlbMeshSelect}
                       onMeshesExtracted={handleMeshesExtracted}
                       onSceneReady={() => setGlbStreaming(false)}
@@ -1308,11 +1258,141 @@ export function OemAssemblyViewer3D({
               </span>
             </div>
 
+            {/* Botón discreto Calibrar Piezas en barra superior del lienzo cuando hideHeaderBar está activo */}
+            {hideHeaderBar && (
+              <div className="absolute top-3 right-3 z-20 flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setCalibrationMode((prev) => !prev)}
+                  title="Calibrar Etiquetas 3D"
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-[11px] font-semibold shadow-sm backdrop-blur-md transition ${
+                    calibrationMode
+                      ? 'bg-[#6D28D9] text-white'
+                      : 'border border-[#E5E7EB] bg-white/90 text-[#52525B] hover:border-[#6D28D9]/45 hover:text-[#6D28D9]'
+                  }`}
+                >
+                  <Wrench className="h-3 w-3" />
+                  Calibrar Piezas
+                  {calibratedCount > 0 && (
+                    <span
+                      className={`rounded-full px-1.5 py-0.2 font-mono-tech text-[10px] ${
+                        calibrationMode
+                          ? 'bg-white/20 text-white'
+                          : 'bg-[#F3E8FF] text-[#6D28D9]'
+                      }`}
+                    >
+                      {calibratedCount}
+                    </span>
+                  )}
+                </button>
+              </div>
+            )}
+
+            {/* Panel Flotante de Calibración Manual (Calibrar Etiquetas 3D) */}
+            {calibrationMode && (
+              <div
+                className={`absolute right-3 z-20 w-72 sm:w-80 rounded-2xl border border-[#6D28D9]/30 bg-white/95 p-3 shadow-xl backdrop-blur-md space-y-2.5 ${
+                  hideHeaderBar ? 'top-12' : 'top-3'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <Wrench className="h-3.5 w-3.5 text-[#6D28D9]" />
+                    <span className="text-xs font-bold text-[#09090B]">
+                      Calibrar Etiquetas 3D
+                    </span>
+                  </div>
+                  <span className="rounded-full bg-[#F3E8FF] px-2 py-0.5 font-mono-tech text-[10px] font-semibold text-[#6D28D9]">
+                    {calibratedCount} en localStorage
+                  </span>
+                </div>
+
+                <div className="rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] px-2.5 py-2 space-y-1">
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="text-[#52525B]">ID malla (mesh.name):</span>
+                    <code className="rounded-md bg-white px-2 py-0.5 font-mono-tech font-bold text-[#6D28D9] border border-[#E5E7EB]">
+                      {selectedMeshId || 'Toca una pieza'}
+                    </code>
+                  </div>
+                  {selectedMeshMeta?.normAxes && (
+                    <div className="flex items-center justify-between text-[10px] font-mono-tech text-[#52525B]">
+                      <span>Eje Z(Frente): {selectedMeshMeta.normAxes.nf}</span>
+                      <span>Eje Y(Alt): {selectedMeshMeta.normAxes.ny}</span>
+                    </div>
+                  )}
+                </div>
+
+                <label className="block space-y-1">
+                  <span className="text-[10px] font-semibold uppercase tracking-wide text-[#52525B]">
+                    Categoría OEM real
+                  </span>
+                  <select
+                    aria-label="Selector de categoría OEM"
+                    value={activeCalibrationCategoryKey}
+                    disabled={!selectedMeshId}
+                    onChange={(e) => handleCalibrateMeshCategory(selectedMeshId, e.target.value)}
+                    className="w-full rounded-xl border border-[#E5E7EB] bg-[#FFFFFF] px-2.5 py-1.5 text-xs font-semibold text-[#09090B] focus:border-[#6D28D9] focus:outline-none disabled:opacity-50"
+                  >
+                    {OEM_ANATOMICAL_CATALOG.map((cat) => (
+                      <option key={cat.key} value={cat.key}>
+                        {cat.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={handleCopyCalibrationJson}
+                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] px-2.5 py-1.5 text-[11px] font-semibold text-[#09090B] hover:border-[#6D28D9]/40 hover:bg-[#F3E8FF] hover:text-[#6D28D9] transition"
+                  >
+                    {copiedCalibrationJson ? (
+                      <>
+                        <Check className="h-3 w-3 text-emerald-600" />
+                        <span>Copiado</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3 w-3" />
+                        <span>Copiar JSON</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleDownloadCalibrationJson}
+                    className="inline-flex items-center justify-center gap-1 rounded-xl border border-[#E5E7EB] bg-[#FFFFFF] px-2.5 py-1.5 text-[11px] font-semibold text-[#09090B] hover:bg-[#F5F5F7] transition"
+                  >
+                    <Download className="h-3 w-3" />
+                    <span>Exportar</span>
+                  </button>
+
+                  {calibratedCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleResetCalibration}
+                      title="Restaurar etiquetas automáticas"
+                      className="inline-flex items-center justify-center gap-1 rounded-xl border border-red-200 bg-red-50 px-2 py-1.5 text-[11px] font-semibold text-red-700 hover:bg-red-100 transition"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
             {/* Etiqueta discreta fija en esquina inferior izquierda SOLO cuando hay hover */}
             {hoveredMeta && (
               <div className="pointer-events-none absolute bottom-3 left-3 max-w-sm rounded-xl border border-[#E5E7EB] bg-white/95 px-3 py-1.5 shadow-sm backdrop-blur-md">
                 <div className="flex items-center gap-2 text-[11px]">
                   <span className="font-bold text-[#09090B] truncate">{hoveredMeta.name}</span>
+                  {calibrationMode && hoveredMeta.id && (
+                    <code className="shrink-0 rounded-md bg-[#F5F5F7] px-1.5 py-0.5 font-mono-tech text-[10px] font-semibold text-[#18181B]">
+                      {hoveredMeta.id}
+                    </code>
+                  )}
                   <span className="shrink-0 rounded-full bg-[#F3E8FF] px-2 py-0.5 font-mono-tech text-[10px] font-semibold text-[#6D28D9]">
                     {hoveredMeta.oemCode}
                   </span>
