@@ -145,6 +145,7 @@ function sanitizePartImageUrl(rawUrl, isMotorcycle, fallbackJpgUrl) {
   }
 
   if (clean.startsWith('/images/parts/')) {
+    if (/^\/images\/parts\/[a-z0-9-]+\/[a-z0-9._-]+\.(jpg|jpeg|png|webp)$/i.test(clean)) return clean;
     const match = clean.match(/^\/images\/parts\/([a-z0-9-]+)\.(svg|jpg|jpeg|png|webp)$/i);
     if (match && PART_IMAGE_SLUGS.has(match[1].toLowerCase())) {
       return match[2].toLowerCase() === 'svg'
