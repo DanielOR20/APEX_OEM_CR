@@ -58,6 +58,27 @@ export const authService = {
     return normalizeUser(data?.data || null);
   },
 
+  async uploadAvatar(file) {
+    const formData = new FormData();
+    formData.append('avatar', file);
+    const { data } = await apiClient.patch('/users/me/avatar', formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    });
+    const payload = data?.data || {};
+    return {
+      ...payload,
+      avatar_url: payload.avatar_url || null,
+      user: normalizeUser(payload.user),
+    };
+  },
+
+  async changePassword(payload) {
+    const { data } = await apiClient.put('/auth/change-password', payload);
+    return data?.data || { changed: true };
+  },
+
   async logout() {
     const { data } = await apiClient.post('/auth/logout');
     return data?.data || { logged_out: true };
