@@ -10,6 +10,7 @@ import { createApp } from '../app.js';
 import { models } from '../models/index.js';
 import { AVATARS_DIR, UPLOAD_POLICIES } from '../middlewares/uploadMiddleware.js';
 import { createAuthService } from '../services/authService.js';
+import { createUserController } from '../controllers/userController.js';
 import * as migUserAvatar from '../migrations/202612070001-ensure-users-avatar-url.js';
 
 describe('Foto de Perfil (avatar_url), Migración Sequelize, Upload Magic-Bytes y Cambio de Contraseña', () => {
@@ -136,5 +137,53 @@ describe('Foto de Perfil (avatar_url), Migración Sequelize, Upload Magic-Bytes 
       .send({ current_password: 'Password123', new_password: 'NewPassword456' });
 
     expect(res.statusCode).toBe(401);
+  });
+
+  test('createUserController delega uploadAvatar y endpoints de perfil con respuestas HTTP 200 y next(error)', async () => {
+    const avatarPayload = {
+      avatar_url: '/uploads/avatars/avatar-demo.png',
+      user: { id: 25, avatar_url: '/uploads/avatars/avatar-demo.png' },
+    };
+    const mockService = {
+      getProfile: jest.fn().mockResolvedValue({ user: { id: 25 } }),
+      updateDeliveryProfile: jest.fn().mockResolvedValue({ id: 25, full_name: 'Carlos MX' }),
+      updateUserAvatar: jest.fn().mockResolvedValue(avatarPayload),
+      changePassword: jest.fn().mockRejectedValue(new Error('boom')),
+    };
+    const controller = createUserController({ service: mockService });
+    const makeRes = () => ({
+      statusCode: null,
+      body: null,
+      status(code) {
+        this.statusCode = code;
+        return this;
+      },
+      json(payload) {
+        this.body = payload;
+        return this;
+      },
+    });
+
+    const next = jest.fn();
+    const resAvatar = makeRes();
+    const fakeFile = { filename: 'avatar-demo.png' };
+    await controller.uploadAvatar({ user: { id: 25 }, file: fakeFile }, resAvatar, next);
+
+    expect(mockService.updateUserAvatar).toHaveBeenCalledWith(25, fakeFile);
+    expect(resAvatar.statusCode).toBe(200);
+    expect(resAvatar.body).toEqual({ success: true, data: avatarPayload });
+    expect(next).not.toHaveBeenCalled();
+
+    const resProfile = makeRes();
+    await controller.getMyProfile({ user: { id: 25 } }, resProfile, next);
+    expect(mockService.getProfile).toHaveBeenCalledWith(25);
+    expect(resProfile.statusCode).toBe(200);
+
+    const resErr = makeRes();
+    await controller.changeMyPassword({ user: { id: 25 }, body: {} }, resErr, next);
+    expect(next).toHaveBeenCalledTimes(1);
+
+    const unauthMe = await request(app).get('/api/v1/users/me');
+    expect(unauthMe.statusCode).toBe(401);
   });
 });
