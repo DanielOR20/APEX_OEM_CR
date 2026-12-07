@@ -1,0 +1,620 @@
+{
+  "generated_at": "2026-12-07T17:54:06.486Z",
+  "source": "Wikimedia Commons (commons.wikimedia.org)",
+  "user_agent": "ApexOemCr/1.0",
+  "min_bytes": 5120,
+  "categories": {
+    "pistons": {
+      "photos": [
+        {
+          "path": "/images/parts/pistons/pistons-01.jpg",
+          "title": "File:Rear Piston Of Mario Kleff's Custom V-twin Pro Street Motorcycle Engine.jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3ARear_Piston_Of_Mario_Kleff's_Custom_V-twin_Pro_Street_Motorcycle_Engine.jpg",
+          "author": "Designer Mario Kleff",
+          "license": "CC BY-SA 4.0",
+          "mime": "image/jpeg",
+          "bytes": 500937,
+          "sha256": "f7d58756b3081055602104d4d182aef7f836901cde9435b2f8a69addff367987"
+        },
+        {
+          "path": "/images/parts/pistons/pistons-02.jpg",
+          "title": "File:Motorcycles-Honda-MVX250F-Conrod-Piston 01.JPG",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3AMotorcycles-Honda-MVX250F-Conrod-Piston_01.JPG",
+          "author": "TuckerBag",
+          "license": "Public domain",
+          "mime": "image/jpeg",
+          "bytes": 526969,
+          "sha256": "19912e1cc19b29976afdcbed66e98f124922f296d0d4df42095e153628ac9c64"
+        },
+        {
+          "path": "/images/parts/pistons/pistons-03.jpg",
+          "title": "File:Motorcycles-Honda-MVX250F-Conrod-Piston 02.JPG",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3AMotorcycles-Honda-MVX250F-Conrod-Piston_02.JPG",
+          "author": "TuckerBag",
+          "license": "Public domain",
+          "mime": "image/jpeg",
+          "bytes": 485445,
+          "sha256": "cdb6188f1021ccecc7216022b7fcaf2345d0b86051c29059f0f0c331b56ff9b5"
+        }
+      ]
+    },
+    "cylinders": {
+      "photos": [
+        {
+          "path": "/images/parts/cylinders/cylinders-01.png",
+          "title": "File:A broken Timing Chain.png",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3AA_broken_Timing_Chain.png",
+          "author": "Pomen Terengganu",
+          "license": "CC BY-SA 4.0",
+          "mime": "image/png",
+          "bytes": 163903,
+          "sha256": "eaf63127011d899451cd84b67e2862fb9c221a49215b25d1340e9ab2820baf18"
+        },
+        {
+          "path": "/images/parts/cylinders/cylinders-02.jpg",
+          "title": "File:Flickr - ronsaunders47 - HONDA CBX .1000 CC SIX CYLINDER. 1978-82.jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3AFlickr_-_ronsaunders47_-_HONDA_CBX_.1000_CC_SIX_CYLINDER._1978-82.jpg",
+          "author": "Ronald Saunders from Warrington, UK",
+          "license": "CC BY-SA 2.0",
+          "mime": "image/jpeg",
+          "bytes": 382594,
+          "sha256": "d70c60124241e3911a5eab0fa74917912842e45ef1ddb1fed3707075fc169e3a"
+        },
+        {
+          "path": "/images/parts/cylinders/cylinders-03.jpg",
+          "title": "File:Flickr - ronsaunders47 - HONDA CBX .1000 CC SIX CYLINDER. 1978-82 (1).jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3AFlickr_-_ronsaunders47_-_HONDA_CBX_.1000_CC_SIX_CYLINDER._1978-82_(1).jpg",
+          "author": "Ronald Saunders from Warrington, UK",
+          "license": "CC BY-SA 2.0",
+          "mime": "image/jpeg",
+          "bytes": 502933,
+          "sha256": "e5937d4017293665d3d0cc951814d9ad24c084a89db2d0f961d38467db90c590"
+        }
+      ]
+    },
+    "crankshafts": {
+      "photos": [
+        {
+          "path": "/images/parts/crankshafts/crankshafts-01.jpg",
+          "title": "File:Honda NSR250 Crankshaft MC18 R5k R6k.JPG",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3AHonda_NSR250_Crankshaft_MC18_R5k_R6k.JPG",
+          "author": "TuckerBag",
+          "license": "Public domain",
+          "mime": "image/jpeg",
+          "bytes": 214297,
+          "sha256": "717c1a2b6914581c5a21e3fe95cd327ab6302891714366ca4cfd029ef3571a70"
+        },
+        {
+          "path": "/images/parts/crankshafts/crankshafts-02.jpg",
+          "title": "File:XS11 Upper Half Engine.jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3AXS11_Upper_Half_Engine.jpg",
+          "author": "Farmforce",
+          "license": "CC BY-SA 4.0",
+          "mime": "image/jpeg",
+          "bytes": 631437,
+          "sha256": "60cfd1e9bd9d174487d1aa8b44ac3f41eef976c4a52120bd4a3ed0a591384905"
+        },
+        {
+          "path": "/images/parts/crankshafts/crankshafts-03.jpg",
+          "title": "File:Flickr - ronsaunders47 - RUDGE MOTORCYCLE. UK CLASSIC..jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3AFlickr_-_ronsaunders47_-_RUDGE_MOTORCYCLE._UK_CLASSIC..jpg",
+          "author": "Ronald Saunders from Warrington, UK",
+          "license": "CC BY-SA 2.0",
+          "mime": "image/jpeg",
+          "bytes": 469500,
+          "sha256": "de12fdb67f545ce0f85b737016311893674b28e0eeb9a63a4fddce9f7f0bfa95"
+        }
+      ]
+    },
+    "valves": {
+      "photos": [
+        {
+          "path": "/images/parts/valves/valves-01.jpg",
+          "title": "File:Side valves engine top.jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3ASide_valves_engine_top.jpg",
+          "author": "Gérard Delafond",
+          "license": "CC BY-SA 3.0",
+          "mime": "image/jpeg",
+          "bytes": 302994,
+          "sha256": "396cb6e0eb34ee78291588f4508de138866f37e2f493a3f11d56a93ea80ab3f8"
+        },
+        {
+          "path": "/images/parts/valves/valves-02.jpg",
+          "title": "File:Side valves engine bottom.jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3ASide_valves_engine_bottom.jpg",
+          "author": null,
+          "license": "CC BY-SA 3.0",
+          "mime": "image/jpeg",
+          "bytes": 248559,
+          "sha256": "4ec16ba44a4bc5c7afc32f5175f32fd71c2e0161014757b058c79903cb048bcb"
+        },
+        {
+          "path": "/images/parts/valves/valves-03.jpg",
+          "title": "File:1916 Triumph Model H 550cc-side valve motorcycle engine right side.jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3A1916_Triumph_Model_H_550cc-side_valve_motorcycle_engine_right_side.jpg",
+          "author": "Yesterdays Antique Motorcycles",
+          "license": "CC BY-SA 4.0",
+          "mime": "image/jpeg",
+          "bytes": 203559,
+          "sha256": "5983f5dd69d2dd770454b3f7453f349fbd157eebeb9dcfc931591f91228df0e0"
+        }
+      ]
+    },
+    "gaskets": {
+      "photos": [
+        {
+          "path": "/images/parts/gaskets/gaskets-01.jpg",
+          "title": "File:Head gasket on block.jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3AHead_gasket_on_block.jpg",
+          "author": "Lewis Collard",
+          "license": "Attribution",
+          "mime": "image/jpeg",
+          "bytes": 261586,
+          "sha256": "3d6d3623542ee9458079b61079cbf3c754a91f27846f6f25d373f8ab48b2739c"
+        },
+        {
+          "path": "/images/parts/gaskets/gaskets-02.jpg",
+          "title": "File:Head gasket.jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3AHead_gasket.jpg",
+          "author": "Honda CB77 Restoration",
+          "license": "CC BY 2.0",
+          "mime": "image/jpeg",
+          "bytes": 312662,
+          "sha256": "70441cdf0639e2f6541db5ad0050ca10e46903bde918016357e253b0c1ff667d"
+        },
+        {
+          "path": "/images/parts/gaskets/gaskets-03.jpg",
+          "title": "File:Damaged head gasket.jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3ADamaged_head_gasket.jpg",
+          "author": "Lewis Collard (Collard)",
+          "license": "CC BY-SA 3.0",
+          "mime": "image/jpeg",
+          "bytes": 278014,
+          "sha256": "dd269c7c9486ecd57fa46ddb2c0f5be0dcc0a890e65cb82c5bf959c5fdb39d91"
+        }
+      ]
+    },
+    "carburetors": {
+      "photos": [
+        {
+          "path": "/images/parts/carburetors/carburetors-01.jpg",
+          "title": "File:Keihin carburetor.jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3AKeihin_carburetor.jpg",
+          "author": "Ben Javelina from The Suburbs of Angels, USA",
+          "license": "CC BY-SA 2.0",
+          "mime": "image/jpeg",
+          "bytes": 36810,
+          "sha256": "f4a39611b3bdb08708a0c5857af70b010d763423708ce2328f1e322a3da6b43d"
+        },
+        {
+          "path": "/images/parts/carburetors/carburetors-02.jpg",
+          "title": "File:Motorcycle Engine Block.jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3AMotorcycle_Engine_Block.jpg",
+          "author": "Paul The Writer",
+          "license": "CC0",
+          "mime": "image/jpeg",
+          "bytes": 306510,
+          "sha256": "637885c9a291aac37fd67905cd99e45916ef7d65da68ded4801d3a94133b054d"
+        },
+        {
+          "path": "/images/parts/carburetors/carburetors-03.jpg",
+          "title": "File:Motorcycle Rear Wheel Assembly.jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3AMotorcycle_Rear_Wheel_Assembly.jpg",
+          "author": "Paul The Writer",
+          "license": "CC0",
+          "mime": "image/jpeg",
+          "bytes": 311481,
+          "sha256": "5ab3c3c6643cff2b3db11935dba2dcacc265cba8862550a9fe53af1e040933d5"
+        }
+      ]
+    },
+    "efi": {
+      "photos": [
+        {
+          "path": "/images/parts/efi/efi-01.jpg",
+          "title": "File:1999 Honda VFR800Fi fuel-injected sports tourer with gear-driven cams.jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3A1999_Honda_VFR800Fi_fuel-injected_sports_tourer_with_gear-driven_cams.jpg",
+          "author": "Arrivisto",
+          "license": "CC0",
+          "mime": "image/jpeg",
+          "bytes": 420940,
+          "sha256": "6933dda37bbc9592493b8d6358924bb8e2e3be3e81822dda452e69b7c022d140"
+        },
+        {
+          "path": "/images/parts/efi/efi-02.jpg",
+          "title": "File:Flickr - ronsaunders47 - THE DUCATI 996. MOTORCYCLE..jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3AFlickr_-_ronsaunders47_-_THE_DUCATI_996._MOTORCYCLE..jpg",
+          "author": "Ronald Saunders from Warrington, UK",
+          "license": "CC BY-SA 2.0",
+          "mime": "image/jpeg",
+          "bytes": 405356,
+          "sha256": "9042828e0639a882a7a47d97e9294c45e34b0f23dd6b17ccb19386a14345a09f"
+        },
+        {
+          "path": "/images/parts/efi/efi-03.jpg",
+          "title": "File:Motorcycles Came Out of Summer Vacation Retirement During the Fuel Crisis in the Pacific Northwest During the Fall of 1973. This Person Is Riding in Portland 11-1973 (4271733545).jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3AMotorcycles_Came_Out_of_Summer_Vacation_Retirement_During_the_Fuel_Crisis_in_the_Pacific_Northwest_During_the_Fall_of_1973._This_Person_Is_Riding_in_Portland_11-1973_(4271733545).jpg",
+          "author": "The U.S. National Archives",
+          "license": "No restrictions",
+          "mime": "image/jpeg",
+          "bytes": 211925,
+          "sha256": "bd8d9a68b0b866551857d47c4aa9fa261ac92cc5e1ac954d53c06ff26c6fd6df"
+        }
+      ]
+    },
+    "filters": {
+      "photos": [
+        {
+          "path": "/images/parts/filters/filters-01.jpg",
+          "title": "File:AZ Motorcycle (2443335863).jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3AAZ_Motorcycle_(2443335863).jpg",
+          "author": "André Banyai from Düsseldorf, Deutschland",
+          "license": "CC BY 2.0",
+          "mime": "image/jpeg",
+          "bytes": 385796,
+          "sha256": "08aeafea37308154fdf498e82cdd80d15952fec133510b07a17a738f66e8977e"
+        },
+        {
+          "path": "/images/parts/filters/filters-02.jpg",
+          "title": "File:Enfield Diesel 1.JPG",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3AEnfield_Diesel_1.JPG",
+          "author": "Güwy",
+          "license": "CC BY-SA 4.0",
+          "mime": "image/jpeg",
+          "bytes": 513507,
+          "sha256": "a78bb329e50fbc1910f8eedeeced6effbac529f3a599810b7892d299996f957c"
+        },
+        {
+          "path": "/images/parts/filters/filters-03.jpg",
+          "title": "File:Scott No90, pic5.JPG",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3AScott_No90%2C_pic5.JPG",
+          "author": "Alf van Beem",
+          "license": "CC0",
+          "mime": "image/jpeg",
+          "bytes": 217841,
+          "sha256": "f6daf564e9e426d2ad3a06c606c41beef805610d3a2a391c29bcd93b05d0cc7e"
+        }
+      ]
+    },
+    "clutch": {
+      "photos": [
+        {
+          "path": "/images/parts/clutch/clutch-01.jpg",
+          "title": "File:Motor Vehicles - Manufacture of - Internal grinding of clutch back plate - NARA - 45504625.jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3AMotor_Vehicles_-_Manufacture_of_-_Internal_grinding_of_clutch_back_plate_-_NARA_-_45504625.jpg",
+          "author": "Unknown authorUnknown author or not provided",
+          "license": "Public domain",
+          "mime": "image/jpeg",
+          "bytes": 147515,
+          "sha256": "4d8b11c7aa10c72976f9bd4f028c1b7eb950c00f81a97ccb935e5d64b809ff03"
+        },
+        {
+          "path": "/images/parts/clutch/clutch-02.jpg",
+          "title": "File:Organisationsbuch der NSDAP 1938 - 39 Uniformen des NSKK Nationalsozialistisches Kraftfahrkorps Oberscharführer Motor-Sturm 2 Motorstandarte 86 Uberanzug National Socialist Motor Corps motorcycle suit Nazi Party propaganda No copyrig.jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3AOrganisationsbuch_der_NSDAP_1938_-_39_Uniformen_des_NSKK_Nationalsozialistisches_Kraftfahrkorps_Oberscharf%C3%BChrer_Motor-Sturm_2_Motorstandarte_86_Uberanzug_National_Socialist_Motor_Corps_motorcycle_suit_Nazi_Party_propaganda_No_copyrig.jpg",
+          "author": "Unsigned artwork by uncredited illustrator. Handbook published by the Reichsorganisationsamt of the Nationalsozialistische Deutsche Arbeiter-Partei under its leader Ley, Robert (1890–1945). No known copyright; The United States Holocaust Memorial Museum \"is unaware of any copyright restrictions\" for the 1943 edition of the book.",
+          "license": "Public domain",
+          "mime": "image/jpeg",
+          "bytes": 337122,
+          "sha256": "6b65fb0b76c15cf842fd297ccb6878fb23e185baa8b5dbc5d3d9a7da57d7ac61"
+        },
+        {
+          "path": "/images/parts/clutch/clutch-03.jpg",
+          "title": "File:Organisationsbuch der NSDAP 1937 Tafel 39 Uniformen des NSKK Nationalsozialistisches Kraftfahrkorps Lehrsturm der Motorstandarte Ueberanzug National Socialist Motor Corps motorcycle suit Nazi Party propaganda Pinterest No known copyrigh.jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3AOrganisationsbuch_der_NSDAP_1937_Tafel_39_Uniformen_des_NSKK_Nationalsozialistisches_Kraftfahrkorps_Lehrsturm_der_Motorstandarte_Ueberanzug_National_Socialist_Motor_Corps_motorcycle_suit_Nazi_Party_propaganda_Pinterest_No_known_copyrigh.jpg",
+          "author": "Author not provided (uncredited illustrator, unsigned art work). German handbook published in the 1930s by the NSDAP, a political party forbidden in 1945. No known copyright (The United States Holocaust Memorial Museum \"is unaware of any copyright restrictions\" for the 1943 edition of the book).",
+          "license": "Public domain",
+          "mime": "image/jpeg",
+          "bytes": 346353,
+          "sha256": "ec6e4ea2d423e538727f1e719874d4ed2e79f993f74ad6cfa7f968b5567b229c"
+        }
+      ]
+    },
+    "drivetrain": {
+      "photos": [
+        {
+          "path": "/images/parts/drivetrain/drivetrain-01.jpg",
+          "title": "File:Royal Enfield Crusader Cassington rear hub left.jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3ARoyal_Enfield_Crusader_Cassington_rear_hub_left.jpg",
+          "author": "Motacilla",
+          "license": "CC BY 4.0",
+          "mime": "image/jpeg",
+          "bytes": 213593,
+          "sha256": "f5105dd2487d679e06e5bff633fc2d4511ec3a0c9c3959b568e1ebc4617a8fe1"
+        },
+        {
+          "path": "/images/parts/drivetrain/drivetrain-02.jpg",
+          "title": "File:Pignoni 50 cc.jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3APignoni_50_cc.jpg",
+          "author": "A7N8X",
+          "license": "CC BY 3.0",
+          "mime": "image/jpeg",
+          "bytes": 33228,
+          "sha256": "011eb582fb1c28feb747f5892f048cd3d7d3a9169a6220abf2ca92a1f84aff5b"
+        },
+        {
+          "path": "/images/parts/drivetrain/drivetrain-03.jpg",
+          "title": "File:Day 46 Cy365 Geared Up (61099044).jpeg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3ADay_46_Cy365_Geared_Up_(61099044).jpeg",
+          "author": "Makia Minich",
+          "license": "CC BY-SA 3.0",
+          "mime": "image/jpeg",
+          "bytes": 692605,
+          "sha256": "2d6a29fe189dcb1f1743868eb40867882c45cea3aa5b25b8a82a3651cb978303"
+        }
+      ]
+    },
+    "brakes-disc": {
+      "photos": [
+        {
+          "path": "/images/parts/brakes-disc/brakes-disc-01.png",
+          "title": "File:Motorcycle wave brake disc, 3D CAD model.png",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3AMotorcycle_wave_brake_disc%2C_3D_CAD_model.png",
+          "author": "Sebastian Hirnschall (planex2d.org)",
+          "license": "CC BY-SA 4.0",
+          "mime": "image/png",
+          "bytes": 128710,
+          "sha256": "96d97f9e2822828823c24ded1177c37e5383188ba3a6e452581603da7f643886"
+        },
+        {
+          "path": "/images/parts/brakes-disc/brakes-disc-02.jpg",
+          "title": "File:Motorcycle Disc-lock.jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3AMotorcycle_Disc-lock.jpg",
+          "author": "MichaelFrey",
+          "license": "CC BY-SA 4.0",
+          "mime": "image/jpeg",
+          "bytes": 284045,
+          "sha256": "b3cd7b7ea88490835af2e226d7bf70acfd4c47dd175d56e028eff9972262ea98"
+        },
+        {
+          "path": "/images/parts/brakes-disc/brakes-disc-03.jpg",
+          "title": "File:Disc brake of motorbike Honda CBR 1000 (2023).jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3ADisc_brake_of_motorbike_Honda_CBR_1000_(2023).jpg",
+          "author": "Pittigrilli",
+          "license": "CC BY-SA 4.0",
+          "mime": "image/jpeg",
+          "bytes": 308987,
+          "sha256": "14054adcf350d9d81f4f0a79b9405170b17a3283b12350aa0c35d48a307e0b31"
+        }
+      ]
+    },
+    "brakes-caliper": {
+      "photos": [
+        {
+          "path": "/images/parts/brakes-caliper/brakes-caliper-01.jpg",
+          "title": "File:Honda rear brake caliper.jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3AHonda_rear_brake_caliper.jpg",
+          "author": "MAbbey",
+          "license": "CC BY-SA 4.0",
+          "mime": "image/jpeg",
+          "bytes": 304438,
+          "sha256": "ce3627172e38df49a20bd9472d0ef18d1a032b07897840fab1f97443060b0761"
+        },
+        {
+          "path": "/images/parts/brakes-caliper/brakes-caliper-02.jpg",
+          "title": "File:Brembo p4-32 Caliper.jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3ABrembo_p4-32_Caliper.jpg",
+          "author": "Sinank56",
+          "license": "CC BY-SA 4.0",
+          "mime": "image/jpeg",
+          "bytes": 427049,
+          "sha256": "c49afb243fa0d9cbdf8e321cac21efb57a582e7f3b915155ac8c2bf67117d473"
+        },
+        {
+          "path": "/images/parts/brakes-caliper/brakes-caliper-03.jpg",
+          "title": "File:Brembo Caliper.jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3ABrembo_Caliper.jpg",
+          "author": "https://www.flickr.com/people/poppingseed/",
+          "license": "CC BY-SA 2.0",
+          "mime": "image/jpeg",
+          "bytes": 191361,
+          "sha256": "b5a788ce75e044815bdb86d9f5de52c23d333cd8c8f2978cde417d9bc7989c6f"
+        }
+      ]
+    },
+    "fork": {
+      "photos": [
+        {
+          "path": "/images/parts/fork/fork-01.jpg",
+          "title": "File:Chopper, long front fork motorcycle, Ginza, Tokyo - Mar 10, 2019.jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3AChopper%2C_long_front_fork_motorcycle%2C_Ginza%2C_Tokyo_-_Mar_10%2C_2019.jpg",
+          "author": "Zengame",
+          "license": "CC BY 2.0",
+          "mime": "image/jpeg",
+          "bytes": 278672,
+          "sha256": "7fc260cd0f4a5b79f037ac1e11c55b0aa077d2d191951418515ba3d142b5be2b"
+        },
+        {
+          "path": "/images/parts/fork/fork-02.jpg",
+          "title": "File:Motor-Sport-Museum am Hockenheimring, OEC motorcycle pic2.JPG",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3AMotor-Sport-Museum_am_Hockenheimring%2C_OEC_motorcycle_pic2.JPG",
+          "author": "Alf van Beem",
+          "license": "CC0",
+          "mime": "image/jpeg",
+          "bytes": 535040,
+          "sha256": "0b7a018ea91d2b31d2f3faea80fa77ce68618cf2aafdfa81b39f43eeeeb67c99"
+        },
+        {
+          "path": "/images/parts/fork/fork-03.jpg",
+          "title": "File:Motor-Sport-Museum am Hockenheimring, OEC motorcycle pic1.JPG",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3AMotor-Sport-Museum_am_Hockenheimring%2C_OEC_motorcycle_pic1.JPG",
+          "author": "Alf van Beem",
+          "license": "CC0",
+          "mime": "image/jpeg",
+          "bytes": 369085,
+          "sha256": "46dc8fb9739ceb468491949936515daac82177c8a407798912d07450771bcab1"
+        }
+      ]
+    },
+    "shock": {
+      "photos": [
+        {
+          "path": "/images/parts/shock/shock-01.jpg",
+          "title": "File:Ducati Panigale Shock absorber rear.jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3ADucati_Panigale_Shock_absorber_rear.jpg",
+          "author": "andy carter from England",
+          "license": "CC BY 2.0",
+          "mime": "image/jpeg",
+          "bytes": 171130,
+          "sha256": "e463c727c2e09778af40df2a6bacfa300cffa75fbc74950d41d8a24f30d0db7a"
+        },
+        {
+          "path": "/images/parts/shock/shock-02.jpg",
+          "title": "File:Rear shock absorber, likely for a bicycle or motorcycle.jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3ARear_shock_absorber%2C_likely_for_a_bicycle_or_motorcycle.jpg",
+          "author": "ShriniwasGajare",
+          "license": "CC BY-SA 4.0",
+          "mime": "image/jpeg",
+          "bytes": 86281,
+          "sha256": "07e62c4e2e252d10e416d92209def4bd463eb9ed978ee68950df2d1d4e580d0a"
+        },
+        {
+          "path": "/images/parts/shock/shock-03.jpg",
+          "title": "File:Triumph Bobber 2017 gray rear shock right.jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3ATriumph_Bobber_2017_gray_rear_shock_right.jpg",
+          "author": "Dennis Bratland",
+          "license": "CC BY-SA 4.0",
+          "mime": "image/jpeg",
+          "bytes": 238898,
+          "sha256": "580ec6b342c8e05dc8beded40988d6552c35b0c2b680842f2ab847269e52290b"
+        }
+      ]
+    },
+    "cooling": {
+      "photos": [
+        {
+          "path": "/images/parts/cooling/cooling-01.jpg",
+          "title": "File:Deconstructed a motorcycle.jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3ADeconstructed_a_motorcycle.jpg",
+          "author": "Pauloleong2002",
+          "license": "CC BY-SA 4.0",
+          "mime": "image/jpeg",
+          "bytes": 323625,
+          "sha256": "c2f50e196e5498b1f3f46902d8f3407c0ba49cdc4fd5c279cedb27a4f4493d5d"
+        },
+        {
+          "path": "/images/parts/cooling/cooling-02.jpg",
+          "title": "File:1920 James 225 cc Model 8 two stroke motorcycle engine right side.jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3A1920_James_225_cc_Model_8_two_stroke_motorcycle_engine_right_side.jpg",
+          "author": "Yesterdays Antique Motorcycles",
+          "license": "CC BY-SA 4.0",
+          "mime": "image/jpeg",
+          "bytes": 355053,
+          "sha256": "bcfa7953232f110535e4488d23e9a239e5c1f348f31c15474bf0efa8d2875362"
+        },
+        {
+          "path": "/images/parts/cooling/cooling-03.jpg",
+          "title": "File:BMW R100 GS particolare del radiatore dell'olio.jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3ABMW_R100_GS_particolare_del_radiatore_dell'olio.jpg",
+          "author": "Bomboliere",
+          "license": "CC BY-SA 4.0",
+          "mime": "image/jpeg",
+          "bytes": 433485,
+          "sha256": "cbc11fa54632c249f4087adb14cc0a436e09ae8b5f8e3ec56c0a9e20a03ccce6"
+        }
+      ]
+    },
+    "exhaust": {
+      "photos": [
+        {
+          "path": "/images/parts/exhaust/exhaust-01.jpg",
+          "title": "File:Exhaust pipe.jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3AExhaust_pipe.jpg",
+          "author": "Nkpelawuni",
+          "license": "CC BY-SA 4.0",
+          "mime": "image/jpeg",
+          "bytes": 174388,
+          "sha256": "4b27d8e7542fc6f86e718dcd75fc0a83f648e20d1ea2d2e7c0e947bf34702fad"
+        },
+        {
+          "path": "/images/parts/exhaust/exhaust-02.jpg",
+          "title": "File:Museum Collections Centre - 25 Dollman Street - warehouse - \"Exhaust Pipes\" (7278581202).jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3AMuseum_Collections_Centre_-_25_Dollman_Street_-_warehouse_-_%22Exhaust_Pipes%22_(7278581202).jpg",
+          "author": "Elliott Brown from Birmingham, United Kingdom",
+          "license": "CC BY-SA 2.0",
+          "mime": "image/jpeg",
+          "bytes": 313474,
+          "sha256": "4833619cacf9266fd10085e890e568a12c13af563b7ae52e3e67ab264c655f23"
+        },
+        {
+          "path": "/images/parts/exhaust/exhaust-03.jpg",
+          "title": "File:MZ-ratbike-exhaust.jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3AMZ-ratbike-exhaust.jpg",
+          "author": "User Pigeon.dyndns.org on en.wikipedia",
+          "license": "CC BY-SA 3.0",
+          "mime": "image/jpeg",
+          "bytes": 32451,
+          "sha256": "64e13b5baf2988be742ab4dc5fca9647ccf8fdfec3864706383bc2460539f88d"
+        }
+      ]
+    },
+    "electrical": {
+      "photos": [
+        {
+          "path": "/images/parts/electrical/electrical-01.jpg",
+          "title": "File:Irbit Motorcycle Museum (May 2023) - 19.jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3AIrbit_Motorcycle_Museum_(May_2023)_-_19.jpg",
+          "author": "Vyacheslav Bukharov",
+          "license": "CC BY-SA 4.0",
+          "mime": "image/jpeg",
+          "bytes": 259798,
+          "sha256": "c9705b16a4151a856629025ac7eafb85bcefeb495385fa8695a3c7d9c627925c"
+        },
+        {
+          "path": "/images/parts/electrical/electrical-02.jpg",
+          "title": "File:SLNSW 11535 Fred Loudons motorcycle shop with Francis-Barnett motorcycles corner Elizabeth and Goulburn Street.jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3ASLNSW_11535_Fred_Loudons_motorcycle_shop_with_Francis-Barnett_motorcycles_corner_Elizabeth_and_Goulburn_Street.jpg",
+          "author": "Sam Hood",
+          "license": "Public domain",
+          "mime": "image/jpeg",
+          "bytes": 407074,
+          "sha256": "14ec8ae0ad878b0c5a56ca4c8a77e574353e3da38704c70ab14399adcdc217a4"
+        },
+        {
+          "path": "/images/parts/electrical/electrical-03.jpg",
+          "title": "File:An ancient motorcycle in the Calabar Museum.jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3AAn_ancient_motorcycle_in_the_Calabar_Museum.jpg",
+          "author": "Cheese babington",
+          "license": "CC BY-SA 4.0",
+          "mime": "image/jpeg",
+          "bytes": 123353,
+          "sha256": "fa089ea84012eba8642eaa192deb4d23784ed6c04e9180a0c5fb9d673a560171"
+        }
+      ]
+    },
+    "wheels": {
+      "photos": [
+        {
+          "path": "/images/parts/wheels/wheels-01.jpg",
+          "title": "File:Flickr - ronsaunders47 - THE SUNBEAM MOTORCYCLE. UK 1920s.jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3AFlickr_-_ronsaunders47_-_THE_SUNBEAM_MOTORCYCLE._UK_1920s.jpg",
+          "author": "Ronald Saunders from Warrington, UK",
+          "license": "CC BY-SA 2.0",
+          "mime": "image/jpeg",
+          "bytes": 429345,
+          "sha256": "202129428a00d06c03660a1ad2ce293b4a09ce12697dd8347da3cdeac6f8ee4b"
+        },
+        {
+          "path": "/images/parts/wheels/wheels-02.jpg",
+          "title": "File:Roue et jante moto dans un atelier à Cotonou au Bénin.jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3ARoue_et_jante_moto_dans_un_atelier_%C3%A0_Cotonou_au_B%C3%A9nin.jpg",
+          "author": "Adoscam",
+          "license": "CC BY-SA 4.0",
+          "mime": "image/jpeg",
+          "bytes": 498868,
+          "sha256": "4bab06b6b77c229cd70964f0333cfd082875edddbf82b8e8c964860da45f73c4"
+        },
+        {
+          "path": "/images/parts/wheels/wheels-03.jpg",
+          "title": "File:DFC 4798 Classic cruisers lined up for show - close-up on a vintage front wheel and fork at a motorcycle meet in Ban Nong Hin Chon Buri.jpg",
+          "source_url": "https://commons.wikimedia.org/wiki/File%3ADFC_4798_Classic_cruisers_lined_up_for_show_-_close-up_on_a_vintage_front_wheel_and_fork_at_a_motorcycle_meet_in_Ban_Nong_Hin_Chon_Buri.jpg",
+          "author": "PattayaPatrol",
+          "license": "CC BY-SA 4.0",
+          "mime": "image/jpeg",
+          "bytes": 254133,
+          "sha256": "e9dc2da2ba5ffdbb84060ec9c84bb36d48cb190b0a52ec7f7dda9f942c137841"
+        }
+      ]
+    }
+  }
+}
