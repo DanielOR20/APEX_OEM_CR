@@ -33,9 +33,9 @@ export const catalogController = {
   async loadCatalogExplorerDependencies({ isBuyer = false, limit = ITEMS_PER_PAGE } = {}) {
     const [vehiclesRes, partsRes, kitsRes, hardwareRes, garageRes, wishlistRes] =
       await Promise.allSettled([
-        catalogService.listVehicles({ limit: 100 }),
+        catalogService.listVehicles({ limit: 500 }),
         catalogService.listParts({ limit, page: 1 }),
-        catalogService.listKits({ limit: 24 }),
+        catalogService.listKits({ limit: 50 }),
         catalogService.listCompatibleHardware(),
         isBuyer ? catalogService.listGarage() : Promise.resolve([]),
         isBuyer ? catalogService.listWishlist() : Promise.resolve([]),
@@ -81,7 +81,7 @@ export const catalogController = {
     return catalogService.listGarage();
   },
 
-  async listCatalogVehicles(params = { limit: 100 }) {
+  async listCatalogVehicles(params = { limit: 500 }) {
     return catalogService.listVehicles(params);
   },
 
