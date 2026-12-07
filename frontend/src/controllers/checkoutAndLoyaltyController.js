@@ -162,10 +162,15 @@ export const checkoutAndLoyaltyController = {
     });
   },
 
-  async askNormativeComplianceAssistant(question) {
-    return integrationService.consultAgent(8, {
-      question: String(question || '').trim(),
+  async askNormativeComplianceAssistant(question, context = {}) {
+    return integrationService.chatWithAssistant({
+      message: String(question || '').trim(),
+      ...context,
     });
+  },
+
+  async executeSpecializedAgent(payload = {}) {
+    return integrationService.executeSpecializedAgent(payload);
   },
 };
 
@@ -220,6 +225,10 @@ export function useCheckoutAndLoyaltyController() {
     checkoutAndLoyaltyController.askNormativeComplianceAssistant,
     []
   );
+  const executeSpecializedAgent = useCallback(
+    checkoutAndLoyaltyController.executeSpecializedAgent,
+    []
+  );
 
   return {
     ...checkoutAndLoyaltyController,
@@ -237,6 +246,7 @@ export function useCheckoutAndLoyaltyController() {
     loadBuyerDashboardOverview,
     redeemFreeMaintenanceVoucher,
     askNormativeComplianceAssistant,
+    executeSpecializedAgent,
     cleanCardDigits,
     isValidLuhnCard,
     detectCardBrand,
