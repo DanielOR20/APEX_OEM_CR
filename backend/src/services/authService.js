@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
@@ -11,6 +13,7 @@ import {
   WORKSHOP_APPROVAL_STATUSES,
 } from '../config/constants.js';
 import { AppError } from '../middlewares/errorHandler.js';
+import { AVATARS_DIR } from '../middlewares/uploadMiddleware.js';
 import { userRepository, sanitizeUser } from '../repositories/userRepository.js';
 import { legalRepository } from '../repositories/legalRepository.js';
 import { auditRepository } from '../repositories/auditRepository.js';
@@ -138,7 +141,14 @@ const googleLoginSchema = z.object({
   email: z.string().trim().email('Correo de Google inválido.').toLowerCase().optional(),
   full_name: z.string().trim().min(2).max(150).optional(),
   google_id: z.string().trim().min(3).max(120).optional(),
-  avatar_url: z.string().trim().url().max(500).optional().nullable(),
+  avatar_url: z.string().trim().url().max(512).optional().nullable(),
+});
+
+const changePasswordSchema = z.object({
+  current_password: z
+    .string({ message: 'La contraseña actual es requerida.' })
+    .min(1, 'Debes ingresar tu contraseña actual.'),
+  new_password: passwordSchema,
 });
 
 const phoneOtpRequestSchema = z.object({
@@ -1047,6 +1057,98 @@ export function createAuthService({
 
       return this.getProfile(userId);
     },
+
+    async updateUserAvatar(userId, uploadedFile) {
+      if (!uploadedFile?.filename) {
+        throw new AppError(
+          'Debes seleccionar una imagen válida (.jpg, .jpeg, .png o .webp, máx. 4 MB).',
+          400,
+          'AVATAR_FILE_REQUIRED'
+        );
+      }
+
+      const current = await userRepo.findById(userId);
+      if (!current) {
+        if (uploadedFile.path && fs.existsSync(uploadedFile.path)) {
+          fs.unlinkSync(uploadedFile.path);
+        }
+        throw new AppError('Usuario no encontrado.', 404, 'USER_NOT_FOUND');
+      }
+
+      const previousUrl = String(current.avatar_url || '');
+      const avatarUrl = `/uploads/avatars/${uploadedFile.filename}`;
+
+      const updated = await userRepo.updateProfileOrStatus(userId, {
+        avatar_url: avatarUrl,
+      });
+
+      if (previousUrl.startsWith('/uploads/avatars/')) {
+        const previousFilename = path.basename(previousUrl);
+        if (previousFilename && previousFilename !== uploadedFile.filename) {
+          const previousAbsPath = path.join(AVATARS_DIR, previousFilename);
+          if (fs.existsSync(previousAbsPath)) {
+            try {
+              fs.unlinkSync(previousAbsPath);
+            } catch {
+              // Ignora si el archivo previo ya no existe
+            }
+          }
+        }
+      }
+
+      await auditRepo.logAction({
+        actor_id: userId,
+        actor_role: updated.role,
+        action: 'USER_AVATAR_UPDATED',
+        entity_type: 'User',
+        entity_id: userId,
+        details: { avatar_url: avatarUrl },
+      });
+
+      const refreshed = await this.getProfile(userId);
+      return {
+        avatar_url: avatarUrl,
+        user: refreshed,
+      };
+    },
+
+    async changePassword(userId, payload) {
+      const data = parseOrThrowValidationError(changePasswordSchema, payload || {});
+      const user = await userRepo.findById(userId, { includePassword: true });
+      if (!user) {
+        throw new AppError('Usuario no encontrado.', 404, 'USER_NOT_FOUND');
+      }
+
+      const matches = await bcrypt.compare(data.current_password, user.password_hash);
+      if (!matches) {
+        throw new AppError(
+          'La contraseña actual es incorrecta.',
+          401,
+          'INVALID_CURRENT_PASSWORD'
+        );
+      }
+
+      const newPasswordHash = await bcrypt.hash(data.new_password, BCRYPT_SALT_ROUNDS);
+      await runInTransaction(async (transaction) => {
+        await userRepo.updatePasswordHash(user.id, newPasswordHash, { transaction });
+        await auditRepo.logAction(
+          {
+            actor_id: user.id,
+            actor_role: user.role,
+            action: 'USER_PASSWORD_CHANGED',
+            entity_type: 'User',
+            entity_id: user.id,
+            details: { changed_via: 'authenticated_profile' },
+          },
+          { transaction }
+        );
+      });
+
+      return {
+        changed: true,
+        message: 'Contraseña actualizada de forma segura.',
+      };
+    },
   };
 }
 
@@ -1063,3 +1165,5 @@ export const authenticateWithGoogle = (...args) => authService.authenticateWithG
 export const requestPhoneOtp = (...args) => authService.requestPhoneOtp(...args);
 export const verifyPhoneOtp = (...args) => authService.verifyPhoneOtp(...args);
 export const updateDeliveryProfile = (...args) => authService.updateDeliveryProfile(...args);
+export const updateUserAvatar = (...args) => authService.updateUserAvatar(...args);
+export const changePassword = (...args) => authService.changePassword(...args);
