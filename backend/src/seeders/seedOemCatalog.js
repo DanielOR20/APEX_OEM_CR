@@ -20,6 +20,7 @@ import {
   WorkshopInventory,
 } from '../models/index.js';
 import { getMotoImageUrl, getPartImageUrl } from './imageManifest.js';
+import { resolveExactPartImage } from '../utils/partImageMapper.js';
 
 const BATCH_SIZE = 400;
 const SEED_EXCHANGE_RATE = 512.8;
@@ -787,8 +788,15 @@ export async function seedOemCatalog({ sync = false, verbose = true } = {}) {
   }
 
   for (let i = 0; i < partsToInsert.length; i += BATCH_SIZE) {
-    await OemPart.bulkCreate(partsToInsert.slice(i, i + BATCH_SIZE), {
-      ignoreDuplicates: true,
+    const batch = partsToInsert.slice(i, i + BATCH_SIZE).map((row) => ({
+      ...row,
+      // Foto real sincronizada (scripts/syncRealPartPhotos.mjs); si no hay, conserva la imagen local previa.
+      image_url:
+        resolveExactPartImage({ oem_code: row.oem_code, name: row.name, system: row.system_name }) ??
+        row.image_url,
+    }));
+    await OemPart.bulkCreate(batch, {
+      updateOnDuplicate: ['image_url'],
     });
   }
 
