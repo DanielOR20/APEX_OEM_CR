@@ -11,8 +11,11 @@ import {
   requestPhoneOtp,
   verifyPhoneOtp,
   updateProfile,
+  uploadAvatar,
+  changePassword,
 } from '../controllers/authController.js';
 import { authenticateJWT } from '../middlewares/authMiddleware.js';
+import { uploadAvatarMiddleware } from '../middlewares/uploadMiddleware.js';
 import { authLimiter } from '../middlewares/rateLimitMiddleware.js';
 import {
   authEndpointLimiter,
@@ -34,5 +37,12 @@ router.post('/reset-password', authLimiter, resetPassword);
 router.post('/logout', authenticateJWT, logout);
 router.get('/me', authenticateJWT, me);
 router.put('/profile', authenticateJWT, guardServerComputedFieldsMiddleware, updateProfile);
+router.patch('/profile/avatar', authenticateJWT, uploadAvatarMiddleware, uploadAvatar);
+router.put(
+  '/change-password',
+  authenticateJWT,
+  guardServerComputedFieldsMiddleware,
+  changePassword
+);
 
 export default router;
