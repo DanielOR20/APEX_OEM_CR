@@ -13,6 +13,7 @@ export const EVIDENCES_DIR = path.join(UPLOADS_ROOT, 'evidences');
 export const MODELS3D_DIR = path.join(UPLOADS_ROOT, 'models3d');
 export const GARAGE_DIR = path.join(UPLOADS_ROOT, 'garage');
 export const IDENTIFICATIONS_DIR = path.join(UPLOADS_ROOT, 'identifications');
+export const AVATARS_DIR = path.join(UPLOADS_ROOT, 'avatars');
 
 const BLOCKED_EXTENSIONS = new Set([
   '.exe',
@@ -70,6 +71,13 @@ export const UPLOAD_POLICIES = Object.freeze({
     folder: 'identifications',
     directory: IDENTIFICATIONS_DIR,
     maxBytes: 6 * 1024 * 1024,
+    allowedExtensions: new Set(['.jpg', '.jpeg', '.png', '.webp']),
+    allowedMimeTypes: new Set(['image/jpeg', 'image/png', 'image/webp']),
+  }),
+  avatar: Object.freeze({
+    folder: 'avatars',
+    directory: AVATARS_DIR,
+    maxBytes: 4 * 1024 * 1024,
     allowedExtensions: new Set(['.jpg', '.jpeg', '.png', '.webp']),
     allowedMimeTypes: new Set(['image/jpeg', 'image/png', 'image/webp']),
   }),
@@ -319,3 +327,8 @@ export const uploadIdentificationImageMiddleware = createOptionalImageFieldsMidd
   'identificationImage',
   ['image', 'photo', 'file']
 );
+export const uploadAvatarMiddleware = createOptionalImageFieldsMiddleware('avatar', [
+  'avatar',
+  'file',
+  'photo',
+]);
