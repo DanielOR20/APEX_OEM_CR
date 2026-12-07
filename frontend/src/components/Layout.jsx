@@ -4,6 +4,7 @@ import { AlertCircle, Compass, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { Navbar } from './Navbar.jsx';
 import { Footer } from './Footer.jsx';
+import { MotoKineticBackground } from './MotoKineticBackground.jsx';
 import { BuyerAssistantWidget } from './BuyerAssistantWidget.jsx';
 
 export function Layout({ children }) {
@@ -40,11 +41,12 @@ export function Layout({ children }) {
   }, [httpBanner]);
 
   return (
-    <div className="h-full w-full overflow-hidden flex flex-col bg-[#F5F5F7] text-[#18181B]">
+    <div className="relative h-full w-full overflow-hidden flex flex-col text-[#18181B]">
+      <MotoKineticBackground />
       <Navbar />
 
       {httpBanner && (
-        <div className="mx-auto w-full max-w-7xl px-4 pb-2 shrink-0">
+        <div className="relative z-20 mx-auto w-full max-w-7xl px-4 pb-2 shrink-0">
           <div
             role="alert"
             className={`flex items-start justify-between gap-3 rounded-2xl border px-4 py-2.5 text-xs shadow-sm ${
@@ -99,7 +101,7 @@ export function Layout({ children }) {
         </div>
       )}
 
-      <main className="flex-1 min-h-0 pb-11 overflow-hidden flex flex-col">
+      <main className="relative z-10 flex-1 min-h-0 pb-11 overflow-hidden flex flex-col">
         <div className="mx-auto flex w-full max-w-7xl flex-1 min-h-0 flex-col overflow-hidden px-4 pb-2">
           {children}
         </div>
