@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { API_BASE_URL, extractApiError, httpClient } from '../api/httpClient';
 import {
+  DEFAULT_YZ450F_MESH_CATEGORY_MAP,
   OEM_ANATOMICAL_CATALOG,
   build3DCalibrationExportJson,
   classifyCompositeHitZone,
@@ -387,6 +388,7 @@ function ExternalGlbAssembly({
         sceneFocusPos: item.sceneFocusPos,
         normAxes: techMeta.normAxes,
         isComposite: techMeta.isComposite,
+        isFixedDefault: Boolean(techMeta.isFixedDefault),
         isCalibrated: techMeta.isCalibrated,
       });
     }
@@ -411,7 +413,13 @@ function ExternalGlbAssembly({
   const resolveInteractionMeta = (entry, worldHitPoint) => {
     if (!entry?.techMeta) return entry?.techMeta;
     const hasManualOverride = Boolean(calibrationOverrides?.[entry.id]);
-    if (calibrationMode || hasManualOverride || !entry.techMeta.isComposite || !worldHitPoint) {
+    if (
+      calibrationMode ||
+      hasManualOverride ||
+      entry.techMeta.isFixedDefault ||
+      !entry.techMeta.isComposite ||
+      !worldHitPoint
+    ) {
       return entry.techMeta;
     }
 
@@ -1023,7 +1031,11 @@ export function OemAssemblyViewer3D({
     if (selectedMeshId && calibrationOverrides?.[selectedMeshId]) {
       return calibrationOverrides[selectedMeshId];
     }
-    return selectedMeshMeta?.categoryKey || 'engine_cylinder';
+    return (
+      selectedMeshMeta?.categoryKey ||
+      (selectedMeshId ? DEFAULT_YZ450F_MESH_CATEGORY_MAP[selectedMeshId] : null) ||
+      'engine_cylinder'
+    );
   }, [selectedMeshId, calibrationOverrides, selectedMeshMeta]);
 
   const calibratedCount = Object.keys(calibrationOverrides || {}).length;
@@ -1303,7 +1315,7 @@ export function OemAssemblyViewer3D({
                     </span>
                   </div>
                   <span className="rounded-full bg-[#F3E8FF] px-2 py-0.5 font-mono-tech text-[10px] font-semibold text-[#6D28D9]">
-                    {calibratedCount} en localStorage
+                    {calibratedCount > 0 ? `${calibratedCount} en localStorage` : 'Mapeo base activo'}
                   </span>
                 </div>
 
