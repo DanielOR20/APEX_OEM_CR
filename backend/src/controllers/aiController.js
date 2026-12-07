@@ -1,4 +1,5 @@
 import { agentOrchestrator } from '../agents/agentOrchestrator.js';
+import { aiAgentService } from '../services/aiAgentService.js';
 
 export async function listAgents(req, res, next) {
   try {
@@ -55,6 +56,45 @@ export async function getExecutionLogs(req, res, next) {
     return res.status(200).json({
       success: true,
       data: logs,
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function listSpecializedAgents(_req, res, next) {
+  try {
+    const agents = aiAgentService.listSpecializedAgents();
+    return res.status(200).json({
+      success: true,
+      data: {
+        total: agents.length,
+        agents,
+      },
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function executeSpecializedAgent(req, res, next) {
+  try {
+    const result = await aiAgentService.executeSpecializedAgent(req.user, req.body ?? {});
+    return res.status(200).json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function assistantChat(req, res, next) {
+  try {
+    const result = await aiAgentService.handleAssistantChat(req.user, req.body ?? {});
+    return res.status(200).json({
+      success: true,
+      data: result,
     });
   } catch (error) {
     return next(error);
