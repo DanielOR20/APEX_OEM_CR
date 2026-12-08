@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { workshopAndAdminController } from '../../controllers/workshopAndAdminController';
 import { IosSegmentedTabs } from '../../components/ui/IosUiControls';
+import { AdminCrmTab } from './AdminCrmTab';
 
 const GOVERNANCE_CHECKS = [
   {
@@ -128,6 +129,7 @@ export function AdminDashboardPage() {
               onChange={setActiveTab}
               tabs={[
                 { id: 'resumen', label: 'Resumen Ejecutivo' },
+                { id: 'crm', label: 'CRM & Postventa' },
                 { id: 'controles', label: 'Controles Automáticos (4)' },
               ]}
             />
@@ -287,6 +289,8 @@ export function AdminDashboardPage() {
           </section>
         </div>
       )}
+
+      {activeTab === 'crm' && <AdminCrmTab />}
 
       {activeTab === 'controles' && (
         <section className="ios-card-lg flex flex-1 min-h-0 flex-col justify-between gap-3 overflow-hidden p-5">
