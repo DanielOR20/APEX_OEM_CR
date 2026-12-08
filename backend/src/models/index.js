@@ -31,6 +31,7 @@ import { MotorHourReading } from './MotorHourReading.js';
 import { MotorcycleMaintenancePlan } from './MotorcycleMaintenancePlan.js';
 import { CompatibleHardwareItem } from './CompatibleHardwareItem.js';
 import { ExternalSupplierSource } from './ExternalSupplierSource.js';
+import { CrmLead } from './CrmLead.js';
 
 // --- Privacidad, Consentimientos, Sesiones y Derechos ARCO ---
 User.hasMany(UserConsent, { foreignKey: 'user_id', as: 'consents', onDelete: 'CASCADE' });
@@ -170,6 +171,10 @@ MotorHourReading.belongsTo(HourMeterDevice, { foreignKey: 'device_id', as: 'devi
 MotorcycleCatalog.hasMany(MotorcycleMaintenancePlan, { foreignKey: 'motorcycle_id', as: 'maintenancePlans', onDelete: 'CASCADE' });
 MotorcycleMaintenancePlan.belongsTo(MotorcycleCatalog, { foreignKey: 'motorcycle_id', as: 'motorcycle' });
 
+// --- CRM y Postventa MX/Enduro ---
+User.hasMany(CrmLead, { foreignKey: 'user_id', as: 'crmLeads', onDelete: 'SET NULL' });
+CrmLead.belongsTo(User, { foreignKey: 'user_id', as: 'user', onDelete: 'SET NULL' });
+
 export const models = {
   User,
   LegalPolicy,
@@ -203,6 +208,7 @@ export const models = {
   MotorcycleMaintenancePlan,
   CompatibleHardwareItem,
   ExternalSupplierSource,
+  CrmLead,
 };
 
 export {
@@ -239,6 +245,7 @@ export {
   MotorcycleMaintenancePlan,
   CompatibleHardwareItem,
   ExternalSupplierSource,
+  CrmLead,
 };
 
 export default models;
