@@ -38,6 +38,7 @@ import {
   ExchangeRateLog,
   AiExecutionLog,
   AuditLog,
+  CrmLead,
 } from '../models/index.js';
 import { seedMassiveOemCatalog } from './massiveOemCatalogSeeder.js';
 import { seedSealAndOringCatalog } from './sealAndOringCatalogSeeder.js';
@@ -1661,6 +1662,239 @@ async function seedInitialExchangeRate() {
   return rate;
 }
 
+export async function seedCrmLeads(existingUsersMap = null) {
+  const existingCount = await CrmLead.count();
+  if (existingCount > 0) {
+    return {
+      seeded: false,
+      totalCrmLeads: existingCount,
+    };
+  }
+
+  let usersByEmail = existingUsersMap;
+  if (!usersByEmail) {
+    const dbUsers = await User.findAll({
+      attributes: ['id', 'email', 'full_name', 'phone', 'role'],
+    });
+    usersByEmail = dbUsers.reduce((acc, u) => {
+      acc[u.email] = u;
+      return acc;
+    }, {});
+  }
+
+  const daniel = usersByEmail['daniel@apexcr.com'] || null;
+  const motoAsap = usersByEmail['taller@motoasap.cr'] || null;
+  const enduroEscazu = usersByEmail['ventas@endurocr.cr'] || null;
+  const herediaWorkshop = usersByEmail['solicitud@tallerheredia.cr'] || null;
+
+  const daysFromNow = (days) => new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+
+  const leadsSpec = [
+    {
+      user_id: daniel?.id ?? null,
+      contact_name: daniel?.full_name || 'Daniel Ortega',
+      contact_email: daniel?.email || 'daniel@apexcr.com',
+      contact_phone: '+506 8845-2210',
+      customer_type: 'rider',
+      motorcycle_summary: 'Yamaha YZ450F (2024) · 48h motor',
+      pipeline_stage: 'postventa_horometro',
+      priority: 'alta',
+      estimated_value_usd: 465.0,
+      next_action: 'Ofrecer Kit Top-End 40h (Pistón B2W-11631 + Empaques OEM)',
+      next_contact_at: daysFromNow(1),
+      notes: 'Horómetro BLE reportó 48h tras fecha nacional en La Olla, Sabanilla.',
+    },
+    {
+      user_id: daniel?.id ?? null,
+      contact_name: daniel?.full_name || 'Daniel Ortega',
+      contact_email: daniel?.email || 'daniel@apexcr.com',
+      contact_phone: '+506 8845-2210',
+      customer_type: 'rider',
+      motorcycle_summary: 'KTM 300 EXC TPI (2023) · 52h motor',
+      pipeline_stage: 'postventa_horometro',
+      priority: 'alta',
+      estimated_value_usd: 215.0,
+      next_action: 'Programar Kit Retenedores WP Xplor + Aceite Horquilla 5W',
+      next_contact_at: daysFromNow(2),
+      notes: 'Solicitó mantenimiento preventivo de barras antes de enduro en Turrialba.',
+    },
+    {
+      user_id: motoAsap?.id ?? null,
+      contact_name: 'MotoASAP Performance CR',
+      contact_email: motoAsap?.email || 'taller@motoasap.cr',
+      contact_phone: '+506 2272-4500',
+      customer_type: 'workshop',
+      motorcycle_summary: 'Flota Taller YZ250F / 350 EXC-F · Programa 4+1',
+      pipeline_stage: 'seguimiento_whatsapp',
+      priority: 'alta',
+      estimated_value_usd: 890.0,
+      next_action: 'Validar cupón 4+1 taller y reposición de kits de lubricación OEM',
+      next_contact_at: daysFromNow(1),
+      notes: 'Taller aliado en Curridabat con 3 canjes 4+1 pendientes de conciliación.',
+    },
+    {
+      user_id: enduroEscazu?.id ?? null,
+      contact_name: 'Enduro & MX Parts Escazú',
+      contact_email: enduroEscazu?.email || 'ventas@endurocr.cr',
+      contact_phone: '+506 2289-7100',
+      customer_type: 'workshop',
+      motorcycle_summary: 'Convenio B2B Escazú · KTM / Husqvarna / GasGas',
+      pipeline_stage: 'cotizado',
+      priority: 'alta',
+      estimated_value_usd: 1340.0,
+      next_action: 'Cerrar orden mensual de arrastre DID Gold + piñones OEM',
+      next_contact_at: daysFromNow(2),
+      notes: 'Cotización formal enviada con descuento de taller certificado CR.',
+    },
+    {
+      user_id: herediaWorkshop?.id ?? null,
+      contact_name: 'Precision Moto Heredia',
+      contact_email: herediaWorkshop?.email || 'solicitud@tallerheredia.cr',
+      contact_phone: '+506 2239-8420',
+      customer_type: 'workshop',
+      motorcycle_summary: 'Taller Heredia · Honda CRF / Kawasaki KX',
+      pipeline_stage: 'nuevo',
+      priority: 'media',
+      estimated_value_usd: 640.0,
+      next_action: 'Confirmar validación Hacienda CR y activar convenio 4+1 taller',
+      next_contact_at: daysFromNow(3),
+      notes: 'Pendiente revisión de cédula jurídica 3-101 y firma de convenio digital.',
+    },
+    {
+      user_id: null,
+      contact_name: 'Carlos Valverde Mora',
+      contact_email: 'c.valverde.mx@gmail.com',
+      contact_phone: '+506 8714-3902',
+      customer_type: 'rider',
+      motorcycle_summary: 'Honda CRF450R (2024) · 36h motor',
+      pipeline_stage: 'cotizado',
+      priority: 'alta',
+      estimated_value_usd: 580.0,
+      next_action: 'Enviar desglose válvulas titanio admisión OEM + juntas de culata',
+      next_contact_at: daysFromNow(1),
+      notes: 'Consultó por holgura de válvulas tras entrenamiento en Jacó.',
+    },
+    {
+      user_id: null,
+      contact_name: 'Esteban Quirós Arias',
+      contact_email: 'esteban.quiros@endurocr.net',
+      contact_phone: '+506 8620-5518',
+      customer_type: 'rider',
+      motorcycle_summary: 'Kawasaki KX450 (2023) · 41h motor',
+      pipeline_stage: 'seguimiento_whatsapp',
+      priority: 'media',
+      estimated_value_usd: 310.0,
+      next_action: 'Confirmar kit discos de embrague OEM 13088-0591 por WhatsApp',
+      next_contact_at: daysFromNow(2),
+      notes: 'Pidió entrega vía Correos CR hacia Pérez Zeledón.',
+    },
+    {
+      user_id: null,
+      contact_name: 'Andrés Chacón Vega',
+      contact_email: 'achacon.beta@outlook.com',
+      contact_phone: '+506 8991-4470',
+      customer_type: 'rider',
+      motorcycle_summary: 'Beta RR 300 Racing (2024) · 18h motor',
+      pipeline_stage: 'nuevo',
+      priority: 'media',
+      estimated_value_usd: 245.0,
+      next_action: 'Verificar stock OEM de impulsor bomba de agua y selector',
+      next_contact_at: daysFromNow(3),
+      notes: 'Lead ingresado por ficha técnica del catálogo Beta 2024.',
+    },
+    {
+      user_id: null,
+      contact_name: 'Mariana Solís Quesada',
+      contact_email: 'mariana.solis.mx@gmail.com',
+      contact_phone: '+506 8340-7712',
+      customer_type: 'rider',
+      motorcycle_summary: 'GasGas EC 350F (2024) · 29h motor',
+      pipeline_stage: 'nuevo',
+      priority: 'alta',
+      estimated_value_usd: 290.0,
+      next_action: 'Cotizar inyector OEM + kit microfiltros de combustible',
+      next_contact_at: daysFromNow(1),
+      notes: 'Reportó caída de presión en subida técnica de San Gerardo de Dota.',
+    },
+    {
+      user_id: null,
+      contact_name: 'Randall Jiménez Brenes',
+      contact_email: 'rjimenez.rmz@gmail.com',
+      contact_phone: '+506 8552-1809',
+      customer_type: 'rider',
+      motorcycle_summary: 'Suzuki RM-Z450 (2022) · 78h motor',
+      pipeline_stage: 'postventa_horometro',
+      priority: 'alta',
+      estimated_value_usd: 740.0,
+      next_action: 'Ofrecer Kit Bottom-End biela + rodamientos cigüeñal OEM 80h',
+      next_contact_at: daysFromNow(1),
+      notes: 'Superó umbral crítico de 75h; requiere revisión mayor programada.',
+    },
+    {
+      user_id: null,
+      contact_name: 'Sofía Méndez Rojas',
+      contact_email: 'sofia.mendez.cr@gmail.com',
+      contact_phone: '+506 8419-6321',
+      customer_type: 'rider',
+      motorcycle_summary: 'Kayo K6-R 250 (2025) · 26h motor',
+      pipeline_stage: 'postventa_horometro',
+      priority: 'baja',
+      estimated_value_usd: 115.0,
+      next_action: 'Recordar cambio preventivo aceite 10W-50 + filtro + bujía iridio',
+      next_contact_at: daysFromNow(4),
+      notes: 'Segunda moto de entrenamiento; ciclo de 25h recién cumplido.',
+    },
+    {
+      user_id: null,
+      contact_name: 'Mauricio Bolaños Cordero',
+      contact_email: 'mbolanos.husky@gmail.com',
+      contact_phone: '+506 8832-9045',
+      customer_type: 'rider',
+      motorcycle_summary: 'Husqvarna FE 350 (2024) · 30h motor',
+      pipeline_stage: 'cerrado_ganado',
+      priority: 'media',
+      estimated_value_usd: 495.0,
+      next_action: 'Activar recordatorio postventa a las 50h para revisión de válvulas',
+      next_contact_at: daysFromNow(14),
+      notes: 'Compra cerrada de kit transmisión + pastillas sinterizadas Brembo OEM.',
+    },
+    {
+      user_id: motoAsap?.id ?? null,
+      contact_name: 'MotoASAP Performance CR',
+      contact_email: motoAsap?.email || 'taller@motoasap.cr',
+      contact_phone: '+506 2272-4500',
+      customer_type: 'workshop',
+      motorcycle_summary: 'Lote Frenos & Retenedores SKF/OEM · Curridabat',
+      pipeline_stage: 'cerrado_ganado',
+      priority: 'baja',
+      estimated_value_usd: 780.0,
+      next_action: 'Validar recepción de paquete y encuesta de satisfacción B2B',
+      next_contact_at: daysFromNow(10),
+      notes: 'Orden mayorista despachada y liquidada vía SINPE/Tarjeta.',
+    },
+    {
+      user_id: null,
+      contact_name: 'Kenneth Alvarado Matarrita',
+      contact_email: 'kalvarado.sherco@gmail.com',
+      contact_phone: '+506 8705-1184',
+      customer_type: 'rider',
+      motorcycle_summary: 'Sherco 300 SE Factory (2024) · 22h motor',
+      pipeline_stage: 'cerrado_ganado',
+      priority: 'media',
+      estimated_value_usd: 360.0,
+      next_action: 'Programar seguimiento 40h en zona Liberia / Guanacaste',
+      next_contact_at: daysFromNow(15),
+      notes: 'Adquirió kit empaques completos OEM 6894 y bujía competición.',
+    },
+  ];
+
+  const created = await CrmLead.bulkCreate(leadsSpec);
+  return {
+    seeded: true,
+    totalCrmLeads: created.length,
+  };
+}
+
 export async function runInitialSeed({ sync = true } = {}) {
   await connectDatabase({ sync });
 
@@ -1686,6 +1920,7 @@ export async function runInitialSeed({ sync = true } = {}) {
 
   const sealSummary = await seedSealAndOringCatalog({ sync: false, verbose: false });
   const oemCatalogSummary = await seedOemCatalog({ sync: false, verbose: false });
+  const crmSummary = await seedCrmLeads(usersMap);
   finalPartsCount = await OemPart.count();
   finalOffersCount +=
     (sealSummary.insertedOffers || 0) + (oemCatalogSummary.insertedOffers || 0);
@@ -1698,6 +1933,7 @@ export async function runInitialSeed({ sync = true } = {}) {
     partsCount: finalPartsCount,
     inventoryOffersCount: finalOffersCount,
     maintenanceKitsCount: oemCatalogSummary.totalKits || 18,
+    crmLeadsCount: crmSummary.totalCrmLeads || 14,
     exchangeRate: {
       buy: Number(exchangeRate.buy_rate),
       sell: Number(exchangeRate.sell_rate),
@@ -1717,6 +1953,7 @@ export async function ensureInitialCatalogSeeded({ minOemParts = 3000 } = {}) {
     shercoPart,
     kayoBike,
     kitsCount,
+    crmLeadsCount,
   ] = await Promise.all([
     OemPart.count(),
     OemPart.findOne({ where: { oem_code: 'B2W-11311-00-00' } }),
@@ -1727,6 +1964,7 @@ export async function ensureInitialCatalogSeeded({ minOemParts = 3000 } = {}) {
     OemPart.findOne({ where: { oem_code: '6894' } }),
     MotorcycleCatalog.findOne({ where: { brand: 'Kayo' } }),
     MaintenanceKit.count({ where: { is_active: true } }),
+    CrmLead.count(),
   ]);
 
   if (
@@ -1738,13 +1976,15 @@ export async function ensureInitialCatalogSeeded({ minOemParts = 3000 } = {}) {
     betaPart &&
     shercoPart &&
     kayoBike &&
-    kitsCount >= 18
+    kitsCount >= 18 &&
+    crmLeadsCount > 0
   ) {
     return {
       seeded: false,
       reason: 'already_populated',
       partsCount,
       kitsCount,
+      crmLeadsCount,
     };
   }
 
@@ -1778,11 +2018,16 @@ export async function ensureInitialCatalogSeeded({ minOemParts = 3000 } = {}) {
     totalPartsCount = oemSummary.totalParts;
     totalOffersCount += oemSummary.insertedOffers || 0;
   }
+  let crmSummary = { totalCrmLeads: crmLeadsCount };
+  if (crmLeadsCount === 0) {
+    crmSummary = await seedCrmLeads();
+  }
 
   return {
     seeded: true,
     partsCount: totalPartsCount,
     inventoryOffersCount: totalOffersCount,
+    crmLeadsCount: crmSummary.totalCrmLeads,
   };
 }
 
