@@ -15,6 +15,7 @@ import {
   requestSanitizer,
 } from './middlewares/requestSanitizer.js';
 import apiRoutes from './routes/index.js';
+import crmRoutes from './routes/crmRoutes.js';
 import { AppError, notFoundHandler, errorHandler } from './middlewares/errorHandler.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -118,6 +119,7 @@ export function createApp() {
     });
   });
 
+  app.use(`${API_PREFIX}/admin/crm`, apiLimiter, crmRoutes);
   app.use(API_PREFIX, apiLimiter, apiRoutes);
 
   app.use(notFoundHandler);
