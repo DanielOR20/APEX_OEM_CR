@@ -45,9 +45,10 @@ describe('Sequelize Models and Associations', () => {
       'MotorcycleMaintenancePlan',
       'CompatibleHardwareItem',
       'ExternalSupplierSource',
+      'CrmLead',
     ];
 
-    expect(Object.keys(models)).toHaveLength(32);
+    expect(Object.keys(models)).toHaveLength(33);
     for (const modelName of expectedModels) {
       expect(models[modelName]).toBeDefined();
       expect(sequelize.models[modelName]).toBeDefined();
@@ -83,5 +84,7 @@ describe('Sequelize Models and Associations', () => {
     expect(models.Order.associations.items).toBeDefined();
     expect(models.Order.associations.trackingEvents).toBeDefined();
     expect(models.Order.associations.warrantyClaims).toBeDefined();
+    expect(models.User.associations.crmLeads).toBeDefined();
+    expect(models.CrmLead.associations.user).toBeDefined();
   });
 });
