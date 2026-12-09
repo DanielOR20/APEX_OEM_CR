@@ -13,6 +13,7 @@ import {
   resolveMotoSlug,
   resolvePartSlug,
 } from './imageManifest.js';
+import { resolveExactPartImage } from '../utils/partImageMapper.js';
 
 const CURATED_PART_SUBFOLDER_REGEX =
   /^\/images\/parts\/[a-z0-9-]+\/[a-z0-9._/-]+\.(jpg|jpeg|png|webp)$/i;
@@ -437,9 +438,20 @@ function resolveCatalogMotoTargetUrl(moto, frontendDirAvailable) {
 
 function resolveCatalogPartTargetUrl(part, frontendDirAvailable) {
   const existing = String(part.image_url || '').trim();
-  if (CURATED_PART_SUBFOLDER_REGEX.test(existing) || existing.startsWith('/uploads/')) {
+  if (existing.startsWith('/uploads/') || CURATED_PART_SUBFOLDER_REGEX.test(existing)) {
     return existing;
   }
+
+  const curatedUrl = resolveExactPartImage({
+    oem_code: part.oem_code,
+    name: part.name,
+    system: part.system_name,
+    brand: part.brand || part.motorcycle?.brand || '',
+  });
+  if (curatedUrl) {
+    return curatedUrl;
+  }
+
   if (frontendDirAvailable) {
     return getPartImageUrl(part.system_name, part.name);
   }
@@ -501,8 +513,17 @@ export async function generateAndSyncCatalogImages({
     }
 
     const allParts = await OemPart.findAll({
-      attributes: ['id', 'system_name', 'name', 'image_url'],
+      attributes: ['id', 'oem_code', 'system_name', 'name', 'image_url'],
+      include: [
+        {
+          model: MotorcycleCatalog,
+          as: 'motorcycle',
+          attributes: ['brand'],
+          required: false,
+        },
+      ],
       raw: true,
+      nest: true,
     });
 
     const idsByTargetUrl = new Map();
