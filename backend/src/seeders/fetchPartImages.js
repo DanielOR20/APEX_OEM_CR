@@ -446,7 +446,6 @@ function resolveCatalogPartTargetUrl(part, frontendDirAvailable) {
     oem_code: part.oem_code,
     name: part.name,
     system: part.system_name,
-    brand: part.brand || part.motorcycle?.brand || '',
   });
   if (curatedUrl) {
     return curatedUrl;
@@ -514,16 +513,7 @@ export async function generateAndSyncCatalogImages({
 
     const allParts = await OemPart.findAll({
       attributes: ['id', 'oem_code', 'system_name', 'name', 'image_url'],
-      include: [
-        {
-          model: MotorcycleCatalog,
-          as: 'motorcycle',
-          attributes: ['brand'],
-          required: false,
-        },
-      ],
       raw: true,
-      nest: true,
     });
 
     const idsByTargetUrl = new Map();
