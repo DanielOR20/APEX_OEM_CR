@@ -538,8 +538,9 @@ describe('Arquitectura 4 Capas y Lógica Enriquecida de los 16 Agentes', () => {
         },
       },
       catalogSvc: {
-        async searchOemParts() {
-          return { items: partsDb, total: partsDb.length };
+        async searchOemParts({ oem_code } = {}) {
+          const items = oem_code ? partsDb.filter((p) => p.oem_code === oem_code) : partsDb;
+          return { items, total: items.length };
         },
         async getPartDetailAndOffers(partId) {
           return {
