@@ -13,12 +13,13 @@ import {
   Wrench,
   DollarSign,
   Clock,
+  Layers,
+  AlertTriangle,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { extractApiError } from '../../api/httpClient';
+import { extractApiError, httpClient } from '../../api/httpClient';
 import { catalogService } from '../../services/catalogService.js';
 import { integrationService } from '../../services/integrationService.js';
-import { httpClient } from '../../api/httpClient';
 import {
   IosPagination,
   IosSegmentedTabs,
@@ -28,32 +29,76 @@ import {
 const SPECIALIZED_META = [
   {
     key: 'compatibility',
-    title: 'Agente 1 — Compatibilidad y Garaje OEM',
+    title: 'Compatibilidad y Garaje OEM',
     subtitle: 'Valida encaje contra UserGarage y OemPart, torque de montaje y equivalentes.',
     icon: Wrench,
   },
   {
     key: 'customs_quote',
-    title: 'Agente 2 — Cotizador y Logística Aduanal CR',
+    title: 'Cotizador y Logística Aduanal CR',
     subtitle: 'Consulta WorkshopInventory y BCCR para desglose USD/CRC, IVA 13%, arancel y entrega.',
     icon: DollarSign,
   },
   {
     key: 'motor_hours_diagnosis',
-    title: 'Agente 3 — Diagnóstico de Horómetro y Mantenimiento',
+    title: 'Diagnóstico de Horómetro y Mantenimiento',
     subtitle: 'Cruza MotorHourReading y MotorcycleMaintenancePlan para recomendar servicio y OEM.',
     icon: Clock,
   },
 ];
 
+const ARCHITECTURE_LAYERS = [
+  {
+    layer: 1,
+    key: 'discovery_compatibility',
+    shortLabel: 'Capa 1 · OEM & 3D',
+    title: 'Capa 1 · Descubrimiento, Compatibilidad y Visor 3D',
+    summary: 'Agentes #1, #2, #3 y #5 · Reemplazos OEM, garaje, nodos 3D y solicitudes.',
+  },
+  {
+    layer: 2,
+    key: 'quoting_workshops_warranty',
+    shortLabel: 'Capa 2 · Cotización & RAG',
+    title: 'Capa 2 · Cotización BCCR, Talleres y Garantías',
+    summary: 'Agentes #4, #6, #7, #8 y #9 · Matriz local/import, kits, pre-moderación y RAG.',
+  },
+  {
+    layer: 3,
+    key: 'executive_finance_compliance',
+    shortLabel: 'Capa 3 · Dirección & Ley 8968',
+    title: 'Capa 3 · Dirección, Finanzas BCCR y Ley N.° 8968',
+    summary: 'Agentes #10, #11 y #12 · Cobertura, liquidación talleres/plataforma y score ARCO.',
+  },
+  {
+    layer: 4,
+    key: 'autonomous_supervision_ops',
+    shortLabel: 'Capa 4 · Autónomos CR',
+    title: 'Capa 4 · Motores Autónomos de Riesgo, CRM y Logística',
+    summary: 'Agentes #13, #14, #15 y #16 · Autenticidad OEM, mediana, horómetro CRM y SLA 24h/72h.',
+  },
+];
+
+function inferAgentLayer(agent) {
+  if (agent?.architecture_layer) {
+    return (
+      ARCHITECTURE_LAYERS.find((l) => l.layer === Number(agent.architecture_layer)) ||
+      ARCHITECTURE_LAYERS[0]
+    );
+  }
+  const num = Number(agent?.agent_number || 1);
+  if ([1, 2, 3, 5].includes(num)) return ARCHITECTURE_LAYERS[0];
+  if ([4, 6, 7, 8, 9].includes(num)) return ARCHITECTURE_LAYERS[1];
+  if ([10, 11, 12].includes(num)) return ARCHITECTURE_LAYERS[2];
+  return ARCHITECTURE_LAYERS[3];
+}
+
 function formatModuleTitle(rawName) {
   return String(rawName || 'Módulo Operativo')
     .replace(/^Agente\s*\d+\s*[-·:]?\s*/i, '')
-    .replace(/\bRAG\b/gi, 'Normativo')
     .trim();
 }
 
-function buildAgentPayload(agentNumber, rawText, selectedMotoId, selectedPartId) {
+function buildAgentPayload(agentNumber, rawText, selectedMotoId, selectedPartId, deliveryZone) {
   const text = String(rawText || '').trim();
   const motoIdNum = Number.parseInt(String(selectedMotoId || ''), 10) || undefined;
   const partIdNum = Number.parseInt(String(selectedPartId || ''), 10) || undefined;
@@ -70,22 +115,239 @@ function buildAgentPayload(agentNumber, rawText, selectedMotoId, selectedPartId)
     case 3:
       return { ...(text ? { oem_code: text, mesh_node_id: text } : {}) };
     case 4:
-      return { ...(partIdNum ? { part_id: partIdNum } : {}), query: text };
+      return {
+        ...(partIdNum ? { part_id: partIdNum } : {}),
+        delivery_zone: deliveryZone || 'gam',
+        query: text,
+      };
     case 5:
-      return { part_name: text, ...(motoIdNum ? { motorcycle_id: motoIdNum } : {}) };
+      return { part_name: text || 'Kit OEM MX', ...(motoIdNum ? { motorcycle_id: motoIdNum } : {}) };
     case 6:
-      return { ...(motoIdNum ? { motorcycle_id: motoIdNum } : {}), delivery_zone: 'gam' };
+      return { ...(motoIdNum ? { motorcycle_id: motoIdNum } : {}), delivery_zone: deliveryZone || 'gam' };
     case 7:
       return { oem_code: text };
     case 8:
       return { question: text };
     case 9:
       return Number.parseInt(text, 10) ? { claim_id: Number.parseInt(text, 10) } : {};
-    case 16:
-      return { stale_hours: Number.parseInt(text, 10) || 48 };
+    case 16: {
+      const customHours = Number.parseInt(text, 10);
+      return customHours > 0 ? { stale_hours: customHours } : {};
+    }
     default:
       return text ? { query: text } : {};
   }
+}
+
+function StructuredOrchestratorInsights({ data }) {
+  if (!data || typeof data !== 'object') return null;
+
+  const verdictStyles = {
+    compatible_exacto: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    compatible_por_reemplazo_oem: 'bg-[#F3E8FF] text-[#6D28D9] border-[#6D28D9]/25',
+    no_compatible: 'bg-rose-50 text-rose-700 border-rose-200',
+    evidencia_insuficiente: 'bg-amber-50 text-amber-800 border-amber-200',
+  };
+
+  return (
+    <div className="space-y-2.5">
+      {/* Dictamen 4 estados (Agente #2) o Criticidad (#5) */}
+      {(data.verdict || data.criticality) && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#E5E7EB] bg-white p-2.5">
+          {data.verdict && (
+            <span
+              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
+                verdictStyles[data.verdict] || verdictStyles.evidencia_insuficiente
+              }`}
+            >
+              Dictamen: {data.verdict}
+            </span>
+          )}
+          {data.evaluated_vehicle?.motorcycle_id && (
+            <span className="font-mono-tech text-[11px] text-[#52525B]">
+              Vehículo evaluado: {data.evaluated_vehicle.brand || 'Moto'}{' '}
+              {data.evaluated_vehicle.model || `#${data.evaluated_vehicle.motorcycle_id}`}
+              {data.evaluated_vehicle.year ? ` (${data.evaluated_vehicle.year})` : ''}
+            </span>
+          )}
+          {data.criticality && (
+            <span className="rounded-full bg-[#F3E8FF] px-2.5 py-0.5 text-[11px] font-bold text-[#6D28D9]">
+              Criticidad: {data.criticality}
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* Matriz comparativa (#4) o Kit (#6) */}
+      {data.comparison_matrix && (
+        <div className="grid gap-2 sm:grid-cols-3 rounded-xl border border-[#DDD6FE] bg-white p-3 text-[11px]">
+          <div>
+            <span className="text-[#52525B] block">Oferta más económica</span>
+            <strong className="font-mono-tech text-[#09090B]">
+              {data.comparison_matrix.cheapest_offer
+                ? `₡${Number(data.comparison_matrix.cheapest_offer.comparable_total_crc).toLocaleString('es-CR')}`
+                : 'Sin ofertas'}
+            </strong>
+          </div>
+          <div>
+            <span className="text-[#52525B] block">Entrega más rápida</span>
+            <strong className="font-mono-tech text-[#09090B]">
+              {data.comparison_matrix.fastest_offer
+                ? `${data.comparison_matrix.fastest_offer.delivery_days} días (${data.comparison_matrix.fastest_offer.channel_type})`
+                : 'N/D'}
+            </strong>
+          </div>
+          <div>
+            <span className="text-[#52525B] block">Ahorro / Tiempo</span>
+            <strong className="font-mono-tech text-emerald-700">
+              ₡{Number(data.comparison_matrix.savings_crc || 0).toLocaleString('es-CR')} · -
+              {data.comparison_matrix.days_saved || 0}d
+            </strong>
+          </div>
+        </div>
+      )}
+
+      {/* Escalamiento RAG (#8) */}
+      {data.escalation_suggestion && (
+        <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-[11px] text-amber-900">
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+          <span>{data.escalation_suggestion.reason}</span>
+        </div>
+      )}
+
+      {/* KPIs Ejecutivos (#10), Contables (#11) y Cumplimiento (#12) */}
+      {(data.catalog_coverage_pct !== undefined ||
+        data.reconciliation ||
+        data.compliance_score !== undefined) && (
+        <div className="grid gap-2 sm:grid-cols-3 rounded-xl border border-[#DDD6FE] bg-white p-3 font-mono-tech text-[11px]">
+          {data.catalog_coverage_pct !== undefined && (
+            <>
+              <div>
+                <span className="text-[#52525B] block">Cobertura Catálogo</span>
+                <strong>{data.catalog_coverage_pct}%</strong>
+              </div>
+              <div>
+                <span className="text-[#52525B] block">Aprobación Talleres</span>
+                <strong>{data.workshop_approval_rate_pct}%</strong>
+              </div>
+              <div>
+                <span className="text-[#52525B] block">Cuello de Botella</span>
+                <strong className="text-[#6D28D9]">{data.operational_bottleneck}</strong>
+              </div>
+            </>
+          )}
+          {data.reconciliation && (
+            <>
+              <div>
+                <span className="text-[#52525B] block">Liquidación Talleres</span>
+                <strong>${data.reconciliation.workshop_settlement_usd} USD</strong>
+              </div>
+              <div>
+                <span className="text-[#52525B] block">Margen Plataforma</span>
+                <strong className="text-[#6D28D9]">
+                  ${data.reconciliation.estimated_platform_margin_usd} USD
+                </strong>
+              </div>
+              <div>
+                <span className="text-[#52525B] block">Varianza BCCR</span>
+                <strong>₡{data.reconciliation.bccr_variance_crc}</strong>
+              </div>
+            </>
+          )}
+          {data.compliance_score !== undefined && (
+            <>
+              <div>
+                <span className="text-[#52525B] block">Score Ley N.° 8968</span>
+                <strong className="text-[#6D28D9]">{data.compliance_score} / 100</strong>
+              </div>
+              <div>
+                <span className="text-[#52525B] block">Consentimientos</span>
+                <strong>{data.totalConsents}</strong>
+              </div>
+              <div>
+                <span className="text-[#52525B] block">ARCO Pend. / Reten.</span>
+                <strong>
+                  {data.pendingDeletionRequests} / {data.retainedDeletionRequests}
+                </strong>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Capa 4: Moderación #13, Precios #14, Horómetro CRM #15 y SLA #16 */}
+      {(data.evaluations || data.anomalies || data.garage_maintenance_opportunities || data.sla_policy) && (
+        <div className="grid gap-2 sm:grid-cols-3 rounded-xl border border-[#DDD6FE] bg-white p-3 font-mono-tech text-[11px]">
+          {Array.isArray(data.evaluations) && (
+            <>
+              <div>
+                <span className="text-[#52525B] block">En Cola Moderación</span>
+                <strong>{data.evaluated_count} ítems</strong>
+              </div>
+              <div>
+                <span className="text-[#52525B] block">Riesgo Alto</span>
+                <strong className="text-rose-700">{data.high_risk_count}</strong>
+              </div>
+              <div>
+                <span className="text-[#52525B] block">OEM Reemplazados</span>
+                <strong className="text-[#6D28D9]">{data.obsolete_oem_count ?? 0}</strong>
+              </div>
+            </>
+          )}
+          {Array.isArray(data.anomalies) && (
+            <>
+              <div>
+                <span className="text-[#52525B] block">Ofertas Analizadas</span>
+                <strong>{data.analyzed_count}</strong>
+              </div>
+              <div>
+                <span className="text-[#52525B] block">Sobreprecio (&gt;40%)</span>
+                <strong className="text-rose-700">{data.overpriced_count ?? 0}</strong>
+              </div>
+              <div>
+                <span className="text-[#52525B] block">Dumping (&lt;-40%)</span>
+                <strong className="text-amber-700">{data.dumping_count ?? 0}</strong>
+              </div>
+            </>
+          )}
+          {Array.isArray(data.garage_maintenance_opportunities) && (
+            <>
+              <div>
+                <span className="text-[#52525B] block">Alertas Stock / Precio</span>
+                <strong>{data.alerts_count}</strong>
+              </div>
+              <div>
+                <span className="text-[#52525B] block">Oportunidades Horómetro</span>
+                <strong className="text-[#6D28D9]">{data.garage_alerts_count}</strong>
+              </div>
+              <div>
+                <span className="text-[#52525B] block">Destino CRM</span>
+                <strong>postventa_horometro</strong>
+              </div>
+            </>
+          )}
+          {data.sla_policy && (
+            <>
+              <div>
+                <span className="text-[#52525B] block">SLA Local / Import</span>
+                <strong>
+                  {data.sla_policy.local_cr_hours}h / {data.sla_policy.importacion_hours}h
+                </strong>
+              </div>
+              <div>
+                <span className="text-[#52525B] block">Riesgo Moderado</span>
+                <strong className="text-amber-700">{data.moderate_risk_count ?? 0}</strong>
+              </div>
+              <div>
+                <span className="text-[#52525B] block">Crítico Estancado</span>
+                <strong className="text-rose-700">{data.critical_stalled_count ?? 0}</strong>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function AiAgentsCenterPage() {
@@ -96,7 +358,8 @@ export function AiAgentsCenterPage() {
   const [vehicles, setVehicles] = useState([]);
   const [parts, setParts] = useState([]);
 
-  const [agentGroupTab, setAgentGroupTab] = useState('specialized'); // 'specialized' | 'interactive' | 'background'
+  const [agentGroupTab, setAgentGroupTab] = useState('layers'); // 'layers' | 'specialized'
+  const [selectedLayerFilter, setSelectedLayerFilter] = useState(0); // 0 = todas las 4 capas
   const [selectedSpecializedKey, setSelectedSpecializedKey] = useState('compatibility');
   const [selectedAgentNum, setSelectedAgentNum] = useState(1);
 
@@ -130,8 +393,7 @@ export function AiAgentsCenterPage() {
           ? agentsRes.value.data.data.agents
           : [];
         setAgents(list);
-        const defaultEnabled =
-          list.find((a) => a.enabled_for_user) || list[0];
+        const defaultEnabled = list.find((a) => a.enabled_for_user) || list[0];
         if (defaultEnabled) {
           setSelectedAgentNum(defaultEnabled.agent_number);
         }
@@ -205,7 +467,8 @@ export function AiAgentsCenterPage() {
           selectedAgent.agent_number,
           promptInput,
           selectedMotoId,
-          selectedPartId
+          selectedPartId,
+          deliveryZone
         );
         const { data } = await httpClient.post(
           `/ai/agents/${selectedAgent.agent_number}/execute`,
@@ -226,9 +489,10 @@ export function AiAgentsCenterPage() {
     }
   };
 
-  const interactiveAgents = agents.filter((a) => a.visibility === 'visible');
-  const backgroundAgents = agents.filter((a) => a.visibility !== 'visible');
-  const shownAgents = agentGroupTab === 'interactive' ? interactiveAgents : backgroundAgents;
+  const shownAgents =
+    selectedLayerFilter === 0
+      ? agents
+      : agents.filter((a) => inferAgentLayer(a).layer === selectedLayerFilter);
 
   const {
     pageItems: pagedAgents,
@@ -246,6 +510,7 @@ export function AiAgentsCenterPage() {
 
   const activeSpecializedMeta =
     SPECIALIZED_META.find((m) => m.key === selectedSpecializedKey) || SPECIALIZED_META[0];
+  const activeLayerMeta = inferAgentLayer(selectedAgent);
 
   return (
     <div className="flex h-full flex-1 min-h-0 flex-col gap-3 overflow-hidden">
@@ -256,11 +521,11 @@ export function AiAgentsCenterPage() {
             <div className="flex flex-wrap items-center gap-2">
               <span className="ios-pill bg-[#F3E8FF] text-[#6D28D9]">
                 <Sparkles className="h-3.5 w-3.5 text-[#9D00FF]" />
-                Agentes Técnicos Reales · Sequelize ORM + BCCR
+                4 Capas de Arquitectura · {agents.length || 16} Agentes Sequelize + BCCR
               </span>
               <span className="inline-flex items-center gap-1 rounded-full bg-[#F5F5F7] px-2.5 py-0.5 text-[11px] text-[#52525B]">
                 <ShieldCheck className="h-3 w-3 text-[#6D28D9]" />
-                Datos Protegidos · Perfil: {user?.role}
+                RBAC + Anti-Inyección · Rol: {user?.role}
               </span>
             </div>
             <h1 className="mt-1.5 text-xl font-bold tracking-tight text-[#09090B]">
@@ -285,9 +550,9 @@ export function AiAgentsCenterPage() {
 
       {/* Consola Principal con Scroll Interno Exclusivo */}
       <div className="grid flex-1 min-h-0 gap-4 lg:grid-cols-12 overflow-hidden">
-        {/* Columna Izquierda: Selector de Agentes */}
-        <div className="ios-card-lg lg:col-span-5 flex h-full min-h-0 flex-col justify-between gap-3 overflow-hidden p-4">
-          <div className="shrink-0">
+        {/* Columna Izquierda: 4 Capas + 16 Agentes */}
+        <div className="ios-card-lg lg:col-span-5 flex h-full min-h-0 flex-col justify-between gap-2.5 overflow-hidden p-4">
+          <div className="shrink-0 space-y-2.5">
             <IosSegmentedTabs
               value={agentGroupTab}
               onChange={(val) => {
@@ -296,11 +561,52 @@ export function AiAgentsCenterPage() {
                 setExecError('');
               }}
               tabs={[
-                { id: 'specialized', label: '3 Agentes Reales' },
-                { id: 'interactive', label: `Operativos (${interactiveAgents.length})` },
-                { id: 'background', label: `Autónomos (${backgroundAgents.length})` },
+                { id: 'layers', label: `4 Capas (${agents.length || 16} Agentes)` },
+                { id: 'specialized', label: 'Consultas Rápidas (3)' },
               ]}
             />
+
+            {agentGroupTab === 'layers' && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedLayerFilter(0);
+                    setAgentPage(1);
+                  }}
+                  className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                    selectedLayerFilter === 0
+                      ? 'bg-[#6D28D9] text-white'
+                      : 'bg-[#F5F5F7] text-[#52525B] hover:text-[#09090B]'
+                  }`}
+                >
+                  Todas ({agents.length})
+                </button>
+                {ARCHITECTURE_LAYERS.map((layer) => {
+                  const countInLayer = agents.filter(
+                    (a) => inferAgentLayer(a).layer === layer.layer
+                  ).length;
+                  return (
+                    <button
+                      key={layer.layer}
+                      type="button"
+                      onClick={() => {
+                        setSelectedLayerFilter(layer.layer);
+                        setAgentPage(1);
+                      }}
+                      className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                        selectedLayerFilter === layer.layer
+                          ? 'bg-[#6D28D9] text-white'
+                          : 'bg-[#F5F5F7] text-[#52525B] hover:text-[#09090B]'
+                      }`}
+                      title={layer.summary}
+                    >
+                      {layer.shortLabel} ({countInLayer})
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {agentGroupTab === 'specialized' ? (
@@ -339,10 +645,20 @@ export function AiAgentsCenterPage() {
             </div>
           ) : (
             <>
-              <div className="flex-1 min-h-0 apple-scroll pb-6 pr-1">
+              <div className="flex-1 min-h-0 apple-scroll pb-6 pr-1 space-y-2">
+                {selectedLayerFilter > 0 && (
+                  <div className="rounded-xl border border-[#DDD6FE] bg-[#F3E8FF]/60 px-3 py-2 text-[11px] text-[#52525B]">
+                    <strong className="text-[#6D28D9]">
+                      {ARCHITECTURE_LAYERS.find((l) => l.layer === selectedLayerFilter)?.title}:
+                    </strong>{' '}
+                    {ARCHITECTURE_LAYERS.find((l) => l.layer === selectedLayerFilter)?.summary}
+                  </div>
+                )}
+
                 <div className="grid gap-2.5 sm:grid-cols-2 items-start content-start">
                   {pagedAgents.map((agent) => {
                     const isSelected = Number(agent.agent_number) === Number(selectedAgentNum);
+                    const layerInfo = inferAgentLayer(agent);
                     return (
                       <button
                         key={agent.agent_number}
@@ -356,8 +672,9 @@ export function AiAgentsCenterPage() {
                       >
                         <div>
                           <div className="flex items-center justify-between gap-1.5">
-                            <span className="font-mono-tech text-[11px] font-bold text-[#6D28D9]">
-                              {agent.visibility === 'visible' ? 'OPERATIVO' : 'CONTROL'}
+                            <span className="inline-flex items-center gap-1 font-mono-tech text-[10px] font-bold text-[#6D28D9]">
+                              <Layers className="h-3 w-3" />#{agent.agent_number} ·{' '}
+                              {layerInfo.shortLabel}
                             </span>
                             {agent.enabled_for_user ? (
                               <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
@@ -387,7 +704,7 @@ export function AiAgentsCenterPage() {
                 currentPage={safeAgentPage}
                 totalPages={totalAgentPages}
                 totalItems={totalAgentItems}
-                itemLabel="módulos"
+                itemLabel="agentes"
                 onPageChange={setAgentPage}
               />
             </>
@@ -398,9 +715,11 @@ export function AiAgentsCenterPage() {
         <div className="ios-card-lg lg:col-span-7 flex h-full min-h-0 flex-col justify-between gap-2.5 overflow-hidden p-4">
           <div className="shrink-0 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="ios-pill bg-[#F3E8FF] font-mono-tech text-[11px] text-[#6D28D9]">
-                  {agentGroupTab === 'specialized' ? 'Consulta Real ORM' : 'Módulo Auditable'}
+                  {agentGroupTab === 'specialized'
+                    ? 'Consulta Real ORM'
+                    : `#${selectedAgent?.agent_number || ''} · ${activeLayerMeta.shortLabel}`}
                 </span>
                 <h2 className="text-sm font-bold text-[#09090B]">
                   {agentGroupTab === 'specialized'
@@ -498,7 +817,7 @@ export function AiAgentsCenterPage() {
                   if (val === 'logs') loadLogs();
                 }}
                 tabs={[
-                  { id: 'response', label: 'Resultado ORM y BCCR' },
+                  { id: 'response', label: 'Resultado ORM y Capas' },
                   ...(canViewAiLogs
                     ? [{ id: 'logs', label: `Bitácora IA (${aiLogs.length})`, icon: History }]
                     : []),
@@ -513,7 +832,9 @@ export function AiAgentsCenterPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1 font-bold text-[#6D28D9]">
                     <Cpu className="h-3.5 w-3.5" />
-                    {execResult.agent_name || execResult.engine}
+                    {execResult.layer_name
+                      ? `${execResult.layer_name} · ${execResult.agent_name}`
+                      : execResult.agent_name || execResult.engine}
                   </span>
                   <span className="font-mono-tech rounded-full bg-white px-2.5 py-0.5 text-[10px] font-bold text-[#09090B]">
                     {execResult.latency_ms ?? 0} ms
@@ -537,6 +858,8 @@ export function AiAgentsCenterPage() {
                     ))}
                   </div>
                 )}
+
+                <StructuredOrchestratorInsights data={execResult.data} />
 
                 {execResult.data?.torque_specs && (
                   <div className="rounded-xl border border-[#DDD6FE] bg-white p-3 space-y-1">
@@ -586,7 +909,7 @@ export function AiAgentsCenterPage() {
               </div>
             ) : (
               <div className="flex flex-1 items-center justify-center rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-6 text-center text-xs text-[#52525B]">
-                Selecciona una motocicleta o repuesto real y ejecuta la consulta para inspeccionar compatibilidad OEM, cotización BCCR con IVA 13% o diagnóstico por horómetro.
+                Selecciona una de las 4 capas arquitectónicas (16 agentes) o una consulta especializada para analizar compatibilidad, precios, cumplimiento Ley N.° 8968 o SLA logístico.
               </div>
             )
           ) : (
