@@ -4,6 +4,7 @@ import { connectDatabase, sequelize } from './config/database.js';
 import './models/index.js';
 import { runPendingMigrations } from './migrations/runMigrations.js';
 import { ensureInitialCatalogSeeded } from './seeders/initialSeed.js';
+import { generateAndSyncCatalogImages } from './seeders/fetchPartImages.js';
 import { app } from './app.js';
 
 let server;
@@ -23,6 +24,15 @@ async function startServer() {
     if (seedResult.seeded) {
       console.log(
         `[Seed] Catálogo OEM enriquecido automáticamente al iniciar (${seedResult.partsCount} repuestos OEM disponibles).`
+      );
+    }
+    const imageSyncResult = await generateAndSyncCatalogImages({
+      skipRemote: true,
+      syncDb: true,
+    });
+    if (imageSyncResult.updatedMotos > 0 || imageSyncResult.updatedParts > 0) {
+      console.log(
+        `[Images] Imágenes OEM sincronizadas en BD (${imageSyncResult.updatedMotos} motos, ${imageSyncResult.updatedParts} repuestos).`
       );
     }
   } catch (error) {
