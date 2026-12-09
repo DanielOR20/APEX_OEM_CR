@@ -3,11 +3,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   AI_EXECUTION_STATUSES,
+  AVAILABILITY_TYPES,
   MODERATION_STATUSES,
   USER_ROLES,
 } from '../config/constants.js';
 import { env } from '../config/env.js';
-import { AGENT_REGISTRY } from '../agents/agentRegistry.js';
+import { AGENT_REGISTRY, ARCHITECTURE_LAYERS } from '../agents/agentRegistry.js';
 import { createAgentOrchestrator } from '../agents/agentOrchestrator.js';
 import {
   createN8nController,
@@ -297,5 +298,346 @@ describe('Paso 5: 16 AI Agents, RAG Grounding, AiExecutionLog & n8n Webhooks', (
       expect(parsed.nodes.length).toBeGreaterThanOrEqual(3);
       expect(parsed.connections).toBeDefined();
     }
+  });
+});
+
+describe('Arquitectura 4 Capas y Lógica Enriquecida de los 16 Agentes', () => {
+  test('expone exactamente 4 capas arquitectónicas y cubre los 16 agentes con metadata de capa', () => {
+    expect(ARCHITECTURE_LAYERS).toHaveLength(4);
+    for (const agent of AGENT_REGISTRY) {
+      expect([1, 2, 3, 4]).toContain(agent.architecture_layer);
+      expect(agent.layer_name).toBeTruthy();
+      expect(agent.layer_key).toBeTruthy();
+    }
+  });
+
+  test('Agentes 1-16 ejecutan dominio enriquecido (cadenas OEM, 4 dictámenes, mediana/dumping, horómetro CRM y SLA 24h/72h)', async () => {
+    const nowMs = Date.now();
+    const hoursAgoIso = (h) => new Date(nowMs - h * 60 * 60 * 1000).toISOString();
+
+    const partsDb = [
+      {
+        id: 1,
+        motorcycle_id: 10,
+        oem_code: 'B2W-11311-00-00',
+        superseded_by_code: 'B2W-11311-10-00',
+        name: 'Cilindro OEM YZ450F (Antiguo)',
+        system_name: 'Motor y Cilindro',
+        mesh_node_id: 'Part1',
+        verification_level: 'verificado',
+        reference_usd: 420.0,
+        reference_crc: 215376.0,
+        approved_offers_count: 1,
+      },
+      {
+        id: 2,
+        motorcycle_id: 20,
+        oem_code: 'B2W-11311-10-00',
+        superseded_by_code: null,
+        name: 'Cilindro OEM YZ450F Actualizado',
+        system_name: 'Motor y Cilindro',
+        mesh_node_id: 'Part1',
+        verification_level: 'verificado',
+        reference_usd: 430.0,
+        reference_crc: 220504.0,
+        approved_offers_count: 2,
+      },
+      {
+        id: 3,
+        motorcycle_id: 10,
+        oem_code: '5TA-13440-00-00',
+        superseded_by_code: null,
+        name: 'Filtro Aceite OEM YZ450F',
+        system_name: 'Lubricación y Motor',
+        mesh_node_id: 'Part1_Filter',
+        verification_level: 'verificado',
+        reference_usd: 14.0,
+        reference_crc: 7179.2,
+        approved_offers_count: 3,
+      },
+    ];
+
+    const pendingItems = [
+      {
+        id: 101,
+        workshop_id: 1,
+        oem_part_id: 1,
+        price_usd: 425.0,
+        availability_type: AVAILABILITY_TYPES.INMEDIATO_CR,
+        delivery_days: 9, // incoherente para inmediato_cr (>5 días)
+        evidence_url: '/uploads/evidences/factura-101.jpg',
+        moderation_status: MODERATION_STATUSES.PENDIENTE_APROBACION,
+        oemPart: partsDb[0],
+      },
+    ];
+
+    const allInventory = [
+      {
+        id: 201,
+        workshop_id: 1,
+        oem_part_id: 2,
+        price_usd: 430.0,
+        stock_qty: 4,
+        availability_type: AVAILABILITY_TYPES.INMEDIATO_CR,
+        moderation_status: MODERATION_STATUSES.APROBADO_PRODUCCION,
+        oemPart: partsDb[1],
+      },
+      {
+        id: 202,
+        workshop_id: 2,
+        oem_part_id: 2,
+        price_usd: 440.0,
+        stock_qty: 2,
+        availability_type: AVAILABILITY_TYPES.INMEDIATO_CR,
+        moderation_status: MODERATION_STATUSES.APROBADO_PRODUCCION,
+        oemPart: partsDb[1],
+      },
+      {
+        id: 203,
+        workshop_id: 3,
+        oem_part_id: 2,
+        price_usd: 710.0, // >40% sobreprecio
+        stock_qty: 1,
+        availability_type: AVAILABILITY_TYPES.IMPORTACION,
+        moderation_status: MODERATION_STATUSES.APROBADO_PRODUCCION,
+        oemPart: partsDb[1],
+      },
+      {
+        id: 204,
+        workshop_id: 4,
+        oem_part_id: 2,
+        price_usd: 190.0, // <-40% dumping_subvaloracion
+        stock_qty: 3,
+        availability_type: AVAILABILITY_TYPES.INMEDIATO_CR,
+        moderation_status: MODERATION_STATUSES.APROBADO_PRODUCCION,
+        oemPart: partsDb[1],
+      },
+    ];
+
+    const aiLogs = [];
+    const orchestrator = createAgentOrchestrator({
+      aiRepo: {
+        async logExecution(entry) {
+          const rec = { id: aiLogs.length + 1, ...entry };
+          aiLogs.push(rec);
+          return rec;
+        },
+        async getUserGarageWithVehicles() {
+          return [
+            {
+              id: 5,
+              motorcycle_id: 20,
+              nickname: 'YZ Pro',
+              total_engine_hours: 44,
+              motorcycle: { id: 20, brand: 'Yamaha', model: 'YZ450F', year: 2025 },
+            },
+          ];
+        },
+        async getOpenWarrantyClaims() {
+          return [
+            {
+              id: 31,
+              order_id: 77,
+              evidence_url: '/uploads/evidences/claim-31.jpg',
+              description: 'Falla prematura en sello mecánico después de 4 horas de uso.',
+              created_at: hoursAgoIso(12),
+              order: { created_at: hoursAgoIso(120) },
+            },
+          ];
+        },
+        async getExecutiveMetricsSummary() {
+          return {
+            totalVehicles: 10,
+            totalParts: 60,
+            approvedWorkshops: 8,
+            pendingWorkshops: 2,
+            totalOrders: 24,
+            pendingInventory: 5,
+            openClaims: 1,
+          };
+        },
+        async getOrdersForReconciliation() {
+          return [
+            {
+              part_price_usd: 100,
+              freight_usd: 18,
+              customs_usd: 29,
+              delivery_usd: 8,
+              total_usd: 155,
+              total_crc: 79484,
+            },
+          ];
+        },
+        async getComplianceAuditSnapshot() {
+          return {
+            activeUsers: 10,
+            anonymizedUsers: 1,
+            activePolicies: 4,
+            totalConsents: 40,
+            pendingDeletionRequests: 0,
+            retainedDeletionRequests: 1,
+          };
+        },
+        async getPendingModerationItems() {
+          return pendingItems;
+        },
+        async getAllInventoryWithParts() {
+          return allInventory;
+        },
+        async getHighHourGarageEntries() {
+          return {
+            garageEntries: [
+              {
+                id: 9,
+                user_id: 4,
+                total_engine_hours: 46,
+                user: { full_name: 'Daniel Ortega' },
+                motorcycle: { brand: 'Yamaha', model: 'YZ450F', year: 2024 },
+              },
+            ],
+            activeCrmLeads: [],
+          };
+        },
+        async getInTransitOrdersWithEvents() {
+          return [
+            {
+              id: 501,
+              order_code: 'ORD-LOCAL-24',
+              acquisition_mode: 'contacto_directo',
+              status: 'en_transito',
+              trackingEvents: [{ event_date: hoursAgoIso(30) }], // >= 24h y < 36h => riesgo_moderado
+            },
+            {
+              id: 502,
+              order_code: 'ORD-IMP-72',
+              acquisition_mode: 'logistica_integral',
+              status: 'en_transito',
+              trackingEvents: [{ event_date: hoursAgoIso(120) }], // >= 72*1.5 => critico_estancado
+            },
+          ];
+        },
+      },
+      catalogRepo: {
+        async findOemPartById(id) {
+          return partsDb.find((p) => p.id === Number(id)) || null;
+        },
+        async searchParts({ oem_code, q, motorcycle_id } = {}) {
+          let filtered = partsDb;
+          if (oem_code) {
+            filtered = filtered.filter((p) => p.oem_code === oem_code);
+          } else if (motorcycle_id) {
+            filtered = filtered.filter((p) => p.motorcycle_id === Number(motorcycle_id));
+          } else if (q) {
+            const term = q.toLowerCase();
+            filtered = filtered.filter(
+              (p) =>
+                p.name.toLowerCase().includes(term) || p.oem_code.toLowerCase().includes(term)
+            );
+          }
+          return { items: filtered, total: filtered.length };
+        },
+      },
+      catalogSvc: {
+        async searchOemParts() {
+          return { items: partsDb, total: partsDb.length };
+        },
+        async getPartDetailAndOffers(partId) {
+          return {
+            part: partsDb.find((p) => p.id === Number(partId)) || partsDb[1],
+            offers_summary: {
+              all_offers_sorted: [
+                {
+                  id: 1,
+                  channel_type: 'local_cr',
+                  comparable_total_crc: 220000,
+                  comparable_total_usd: 429,
+                  delivery_days: 1,
+                },
+                {
+                  id: 2,
+                  channel_type: 'importacion',
+                  comparable_total_crc: 275000,
+                  comparable_total_usd: 536,
+                  delivery_days: 8,
+                },
+              ],
+            },
+          };
+        },
+      },
+    });
+
+    const buyer = { id: 4, role: USER_ROLES.COMPRADOR };
+    const workshop = { id: 2, role: USER_ROLES.COLABORADOR };
+    const admin = { id: 1, role: USER_ROLES.ADMIN };
+
+    const a1 = await orchestrator.executeAgent(1, buyer, { query: 'Cilindro' });
+    expect(a1.data.candidates[0].replacement_chain).toEqual(['B2W-11311-10-00']);
+    expect(a1.data.availability_summary.with_superseded_chain).toBe(1);
+
+    const a2 = await orchestrator.executeAgent(2, buyer, { oem_part_id: 1 });
+    expect(a2.data.verdict).toBe('compatible_por_reemplazo_oem');
+
+    const a3 = await orchestrator.executeAgent(3, buyer, { oem_code: '5TA-13440-00-00' });
+    expect(a3.data.local_stock_summary.selected_approved_offers).toBe(3);
+
+    const a4 = await orchestrator.executeAgent(4, buyer, { part_id: 2 });
+    expect(a4.data.comparison_matrix.savings_crc).toBe(55000);
+    expect(a4.data.comparison_matrix.days_saved).toBe(7);
+
+    const a5 = await orchestrator.executeAgent(5, buyer, {
+      part_name: 'Pistón forjado',
+      motorcycle_id: 10,
+    });
+    expect(a5.data.criticality).toBe('inmoviliza_moto');
+
+    const a6 = await orchestrator.executeAgent(6, buyer, { motorcycle_id: 10 });
+    expect(a6.data.kit_parts).toHaveLength(2);
+    expect(a6.data.estimated_savings_crc).toBeGreaterThan(0);
+
+    const a7 = await orchestrator.executeAgent(7, workshop, {
+      oem_code: 'B2W-11311-00-00',
+      price_usd: 700,
+      availability_type: AVAILABILITY_TYPES.INMEDIATO_CR,
+      delivery_days: 8,
+    });
+    expect(a7.data.price_warning_over_40pct).toBe(true);
+    expect(a7.data.delivery_coherent).toBe(false);
+    expect(a7.data.ready_for_moderation).toBe(false);
+
+    const a8 = await orchestrator.executeAgent(8, buyer, {
+      question: 'Cómo presento un reclamo por garantía de pieza dañada?',
+    });
+    expect(a8.data.escalation_suggestion?.target_agent).toBe(9);
+
+    const a9 = await orchestrator.executeAgent(9, buyer, { claim_id: 31 });
+    expect(a9.data.auto_closed).toBe(false);
+    expect(a9.data.analyzed_claims[0].within_warranty_window).toBe(true);
+
+    const a10 = await orchestrator.executeAgent(10, admin, {});
+    expect(a10.data.workshop_approval_rate_pct).toBe(80);
+    expect(a10.data.operational_bottleneck).toBe('moderacion_inventario');
+
+    const a11 = await orchestrator.executeAgent(11, admin, {});
+    expect(a11.data.reconciliation.estimated_platform_margin_usd).toBe(8);
+    expect(a11.data.reconciliation.workshop_settlement_usd).toBe(92);
+
+    const cycle = await orchestrator.runBackgroundCycle(admin, {});
+    expect(cycle.executed_count).toBe(5);
+    const byNum = Object.fromEntries(cycle.results.map((r) => [r.agent_number, r]));
+
+    expect(byNum[12].data.compliance_score).toBe(100);
+    expect(byNum[13].data.evaluations[0].obsolete_oem_warning).toBe(true);
+    expect(byNum[13].data.evaluations[0].delivery_coherent).toBe(false);
+    expect(byNum[14].data.overpriced_count).toBe(1);
+    expect(byNum[14].data.dumping_count).toBe(1);
+    expect(byNum[14].data.part_medians[2]).toBe(435);
+    expect(byNum[15].data.garage_alerts_count).toBe(1);
+    expect(byNum[15].data.garage_maintenance_opportunities[0].target_pipeline_stage).toBe(
+      'postventa_horometro'
+    );
+    expect(byNum[16].data.moderate_risk_count).toBe(1);
+    expect(byNum[16].data.critical_stalled_count).toBe(1);
+    expect(byNum[16].data.sla_policy).toEqual({ local_cr_hours: 24, importacion_hours: 72 });
   });
 });
