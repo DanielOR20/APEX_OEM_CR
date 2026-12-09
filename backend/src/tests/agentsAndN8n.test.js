@@ -10,6 +10,7 @@ import {
 import { env } from '../config/env.js';
 import { AGENT_REGISTRY, ARCHITECTURE_LAYERS } from '../agents/agentRegistry.js';
 import { createAgentOrchestrator } from '../agents/agentOrchestrator.js';
+import { createPricingService } from '../services/pricingService.js';
 import {
   createN8nController,
   verifyN8nSecret,
@@ -415,7 +416,20 @@ describe('Arquitectura 4 Capas y Lógica Enriquecida de los 16 Agentes', () => {
     ];
 
     const aiLogs = [];
+    const mockRateSvc = {
+      async getCurrentRate() {
+        return {
+          sell_rate: 512.8,
+          buy_rate: 506.4,
+          effective_date: '2026-12-09',
+          source: 'BCCR',
+          is_fallback: true,
+        };
+      },
+    };
     const orchestrator = createAgentOrchestrator({
+      rateService: mockRateSvc,
+      pricingSvc: createPricingService({ rateService: mockRateSvc }),
       aiRepo: {
         async logExecution(entry) {
           const rec = { id: aiLogs.length + 1, ...entry };
