@@ -5,12 +5,17 @@ import { Op } from 'sequelize';
 import { connectDatabase, sequelize } from '../config/database.js';
 import { MotorcycleCatalog, OemPart } from '../models/index.js';
 import {
+  FRONTEND_IMAGES_DIR,
   MOTOS_IMAGES_DIR,
   PARTS_IMAGES_DIR,
   getMotoImageUrl,
   getPartImageUrl,
+  resolveMotoSlug,
   resolvePartSlug,
 } from './imageManifest.js';
+
+const CURATED_PART_SUBFOLDER_REGEX =
+  /^\/images\/parts\/[a-z0-9-]+\/[a-z0-9._/-]+\.(jpg|jpeg|png|webp)$/i;
 
 const WIKIMEDIA_API = 'https://commons.wikimedia.org/w/api.php';
 const FETCH_TIMEOUT_MS = 6000;
@@ -418,38 +423,78 @@ async function tryDownloadWikimediaPhoto(targetDir, slug, searchQueries = []) {
   return { downloaded: false, file: `${slug}.svg` };
 }
 
-export async function generateAndSyncCatalogImages({ skipRemote = false, syncDb = true } = {}) {
-  fs.mkdirSync(MOTOS_IMAGES_DIR, { recursive: true });
-  fs.mkdirSync(PARTS_IMAGES_DIR, { recursive: true });
+function hasFrontendImagesDirectory() {
+  return fs.existsSync(FRONTEND_IMAGES_DIR);
+}
 
-  const motoResults = [];
-  for (const moto of MOTO_ASSET_SPECS) {
-    fs.writeFileSync(path.join(MOTOS_IMAGES_DIR, `${moto.slug}.svg`), renderMotoSvg(moto), 'utf8');
-    const remote = skipRemote
-      ? { downloaded: false, file: `${moto.slug}.svg` }
-      : await tryDownloadWikimediaPhoto(MOTOS_IMAGES_DIR, moto.slug, moto.searchQueries);
-    motoResults.push({ slug: moto.slug, ...remote });
+function resolveCatalogMotoTargetUrl(moto, frontendDirAvailable) {
+  if (frontendDirAvailable) {
+    return getMotoImageUrl(moto.brand, moto.model);
   }
+  const slug = resolveMotoSlug(moto.brand, moto.model);
+  return `/images/motos/${slug}.jpg`;
+}
 
+function resolveCatalogPartTargetUrl(part, frontendDirAvailable) {
+  const existing = String(part.image_url || '').trim();
+  if (CURATED_PART_SUBFOLDER_REGEX.test(existing) || existing.startsWith('/uploads/')) {
+    return existing;
+  }
+  if (frontendDirAvailable) {
+    return getPartImageUrl(part.system_name, part.name);
+  }
+  const slug = resolvePartSlug(part.system_name, part.name);
+  return slug ? `/images/parts/${slug}.jpg` : null;
+}
+
+export async function generateAndSyncCatalogImages({
+  skipRemote = false,
+  syncDb = true,
+  syncSchema = false,
+} = {}) {
+  const frontendDirAvailable = hasFrontendImagesDirectory();
+  const canWriteDiskAssets = frontendDirAvailable || !skipRemote;
+  const motoResults = [];
   const partResults = [];
-  for (const part of PART_ASSET_SPECS) {
-    fs.writeFileSync(path.join(PARTS_IMAGES_DIR, `${part.slug}.svg`), renderPartSvg(part), 'utf8');
-    const remote = skipRemote
-      ? { downloaded: false, file: `${part.slug}.svg` }
-      : await tryDownloadWikimediaPhoto(PARTS_IMAGES_DIR, part.slug, part.searchQueries);
-    partResults.push({ slug: part.slug, ...remote });
+
+  if (canWriteDiskAssets) {
+    fs.mkdirSync(MOTOS_IMAGES_DIR, { recursive: true });
+    fs.mkdirSync(PARTS_IMAGES_DIR, { recursive: true });
+
+    for (const moto of MOTO_ASSET_SPECS) {
+      fs.writeFileSync(path.join(MOTOS_IMAGES_DIR, `${moto.slug}.svg`), renderMotoSvg(moto), 'utf8');
+      const remote = skipRemote
+        ? { downloaded: false, file: `${moto.slug}.svg` }
+        : await tryDownloadWikimediaPhoto(MOTOS_IMAGES_DIR, moto.slug, moto.searchQueries);
+      motoResults.push({ slug: moto.slug, ...remote });
+    }
+
+    for (const part of PART_ASSET_SPECS) {
+      fs.writeFileSync(path.join(PARTS_IMAGES_DIR, `${part.slug}.svg`), renderPartSvg(part), 'utf8');
+      const remote = skipRemote
+        ? { downloaded: false, file: `${part.slug}.svg` }
+        : await tryDownloadWikimediaPhoto(PARTS_IMAGES_DIR, part.slug, part.searchQueries);
+      partResults.push({ slug: part.slug, ...remote });
+    }
+  } else {
+    for (const moto of MOTO_ASSET_SPECS) {
+      motoResults.push({ slug: moto.slug, downloaded: false, skippedDiskWrite: true, file: `${moto.slug}.jpg` });
+    }
+    for (const part of PART_ASSET_SPECS) {
+      partResults.push({ slug: part.slug, downloaded: false, skippedDiskWrite: true, file: `${part.slug}.jpg` });
+    }
   }
 
   let updatedMotos = 0;
   let updatedParts = 0;
 
   if (syncDb) {
-    await connectDatabase({ sync: true });
+    await connectDatabase({ sync: Boolean(syncSchema) });
 
     const allMotos = await MotorcycleCatalog.findAll();
     for (const moto of allMotos) {
-      const targetUrl = getMotoImageUrl(moto.brand, moto.model);
-      if (moto.image_url !== targetUrl) {
+      const targetUrl = resolveCatalogMotoTargetUrl(moto, frontendDirAvailable);
+      if (targetUrl && moto.image_url !== targetUrl) {
         await moto.update({ image_url: targetUrl });
         updatedMotos += 1;
       }
@@ -462,9 +507,8 @@ export async function generateAndSyncCatalogImages({ skipRemote = false, syncDb 
 
     const idsByTargetUrl = new Map();
     for (const part of allParts) {
-      const slug = resolvePartSlug(part.system_name, part.name);
-      const targetUrl = getPartImageUrl(part.system_name, part.name);
-      if (!targetUrl || !slug) continue;
+      const targetUrl = resolveCatalogPartTargetUrl(part, frontendDirAvailable);
+      if (!targetUrl) continue;
       if (part.image_url === targetUrl) continue;
       if (!idsByTargetUrl.has(targetUrl)) idsByTargetUrl.set(targetUrl, []);
       idsByTargetUrl.get(targetUrl).push(part.id);
@@ -483,6 +527,7 @@ export async function generateAndSyncCatalogImages({ skipRemote = false, syncDb 
   }
 
   return {
+    diskSyncSkipped: !canWriteDiskAssets,
     motosAssets: motoResults,
     partsAssets: partResults,
     updatedMotos,
