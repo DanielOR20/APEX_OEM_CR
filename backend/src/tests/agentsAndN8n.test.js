@@ -607,7 +607,8 @@ describe('Arquitectura 4 Capas y Lógica Enriquecida de los 16 Agentes', () => {
     expect(a5.data.criticality).toBe('inmoviliza_moto');
 
     const a6 = await orchestrator.executeAgent(6, buyer, { motorcycle_id: 10 });
-    expect(a6.data.kit_parts).toHaveLength(2);
+    expect(a6.data.kit_parts).toHaveLength(1);
+    expect(a6.data.used_fallback_catalog).toBe(false);
     expect(a6.data.estimated_savings_crc).toBeGreaterThan(0);
 
     const a7 = await orchestrator.executeAgent(7, workshop, {
