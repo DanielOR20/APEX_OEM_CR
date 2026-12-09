@@ -96,17 +96,20 @@ function buildWhatsAppUrl(lead) {
   return `https://wa.me/${waNumber}?text=${encodeURIComponent(text)}`;
 }
 
+const DEFAULT_KPI = {
+  pipeline_total_usd: 0,
+  active_leads_count: 0,
+  hourmeter_alerts_count: 0,
+  closed_won_count: 0,
+  closed_won_usd: 0,
+  closing_rate_pct: 0,
+  total_leads: 0,
+  stage_counts: {},
+};
+
 export function AdminCrmTab() {
   const [leads, setLeads] = useState([]);
-  const [kpi, setKpi] = useState({
-    pipeline_total_usd: 0,
-    active_leads_count: 0,
-    hourmeter_alerts_count: 0,
-    closed_won_count: 0,
-    closed_won_usd: 0,
-    closing_rate_pct: 0,
-    stage_counts: {},
-  });
+  const [kpi, setKpi] = useState(DEFAULT_KPI);
 
   const [stageFilter, setStageFilter] = useState('todos');
   const [searchTerm, setSearchTerm] = useState('');
@@ -146,11 +149,14 @@ export function AdminCrmTab() {
         params.q = debouncedSearch;
       }
       const { data } = await httpClient.get('/admin/crm', { params });
-      const payload = data?.data || {};
-      setLeads(Array.isArray(payload.items) ? payload.items : []);
-      if (payload.kpi) {
-        setKpi(payload.kpi);
-      }
+      const payload = data?.data ?? data;
+      const nextLeads = Array.isArray(payload?.leads)
+        ? payload.leads
+        : Array.isArray(payload?.items)
+          ? payload.items
+          : [];
+      setLeads(nextLeads);
+      setKpi({ ...DEFAULT_KPI, ...(payload?.kpi ?? {}) });
     } catch (err) {
       const parsed = extractApiError(err);
       setErrorMsg(parsed.message || 'No se pudo cargar el embudo CRM y Postventa.');
@@ -169,9 +175,18 @@ export function AdminCrmTab() {
     setFeedbackMsg('');
     try {
       const { data } = await httpClient.post('/admin/crm/sync-from-garage');
-      const result = data?.data || {};
-      const createdCount = Number(result.created_count || 0);
-      const skippedCount = Number(result.skipped_duplicates || 0);
+      const payload = data?.data ?? data;
+      const syncedLeads = Array.isArray(payload?.leads)
+        ? payload.leads
+        : Array.isArray(payload?.created_leads)
+          ? payload.created_leads
+          : [];
+      const syncedKpi = payload?.kpi ?? {};
+      if (Object.keys(syncedKpi).length > 0) {
+        setKpi((prev) => ({ ...DEFAULT_KPI, ...prev, ...syncedKpi }));
+      }
+      const createdCount = Number(payload?.created_count ?? syncedLeads?.length ?? 0);
+      const skippedCount = Number(payload?.skipped_duplicates ?? 0);
       setFeedbackMsg(
         createdCount > 0
           ? `Sincronización completada: ${createdCount} nuevas alertas CRM detectadas desde garaje/órdenes (${skippedCount} ya registradas).`
@@ -246,7 +261,16 @@ export function AdminCrmTab() {
     }
   };
 
-  const paged = paginateItems(leads, currentPage, 6);
+  const safeLeads = Array.isArray(leads) ? leads : [];
+  const pagination = paginateItems(safeLeads, currentPage, 6);
+  const paged = {
+    ...pagination,
+    items: Array.isArray(pagination?.items)
+      ? pagination.items
+      : Array.isArray(pagination?.pageItems)
+        ? pagination.pageItems
+        : [],
+  };
 
   return (
     <div className="flex flex-1 min-h-0 flex-col gap-3 apple-scroll pb-14 pr-1">
@@ -258,10 +282,10 @@ export function AdminCrmTab() {
             <DollarSign className="h-4 w-4 text-[#6D28D9]" />
           </div>
           <div className="mt-1.5 font-mono-tech text-2xl font-bold text-[#09090B]">
-            {loading ? '—' : formatUsdCurrency(kpi.pipeline_total_usd)}
+            {loading ? '—' : formatUsdCurrency(kpi?.pipeline_total_usd)}
           </div>
           <p className="mt-0.5 text-[11px] text-[#52525B]">
-            Tasa de cierre: <strong className="font-mono-tech text-[#6D28D9]">{kpi.closing_rate_pct ?? 0}%</strong>
+            Tasa de cierre: <strong className="font-mono-tech text-[#6D28D9]">{kpi?.closing_rate_pct ?? 0}%</strong>
           </p>
         </div>
 
@@ -271,10 +295,10 @@ export function AdminCrmTab() {
             <Users className="h-4 w-4 text-[#6D28D9]" />
           </div>
           <div className="mt-1.5 font-mono-tech text-2xl font-bold text-[#09090B]">
-            {loading ? '—' : kpi.active_leads_count ?? 0}
+            {loading ? '—' : kpi?.active_leads_count ?? 0}
           </div>
           <p className="mt-0.5 text-[11px] text-[#52525B]">
-            Total en cartera: <strong className="font-mono-tech">{kpi.total_leads ?? leads.length}</strong> registros
+            Total en cartera: <strong className="font-mono-tech">{kpi?.total_leads ?? leads?.length ?? 0}</strong> registros
           </p>
         </div>
 
@@ -284,7 +308,7 @@ export function AdminCrmTab() {
             <Clock className="h-4 w-4 text-[#6D28D9]" />
           </div>
           <div className="mt-1.5 font-mono-tech text-2xl font-bold text-[#6D28D9]">
-            {loading ? '—' : kpi.hourmeter_alerts_count ?? 0}
+            {loading ? '—' : kpi?.hourmeter_alerts_count ?? 0}
           </div>
           <p className="mt-0.5 text-[11px] text-[#52525B]">
             Motos próximas a servicio 25h / 40h+
@@ -297,10 +321,10 @@ export function AdminCrmTab() {
             <TrendingUp className="h-4 w-4 text-emerald-600" />
           </div>
           <div className="mt-1.5 font-mono-tech text-2xl font-bold text-[#09090B]">
-            {loading ? '—' : kpi.closed_won_count ?? 0}
+            {loading ? '—' : kpi?.closed_won_count ?? 0}
           </div>
           <p className="mt-0.5 text-[11px] text-emerald-700 font-medium">
-            {formatUsdCurrency(kpi.closed_won_usd)} facturados OEM
+            {formatUsdCurrency(kpi?.closed_won_usd)} facturados OEM
           </p>
         </div>
       </section>
@@ -356,7 +380,7 @@ export function AdminCrmTab() {
                   : 'bg-[#F5F5F7] text-[#52525B] hover:text-[#09090B]'
               }`}
             >
-              Todos ({kpi.total_leads ?? leads.length})
+              Todos ({kpi?.total_leads ?? leads?.length ?? 0})
             </button>
             {STAGE_OPTIONS.map((st) => (
               <button
@@ -372,7 +396,7 @@ export function AdminCrmTab() {
                     : 'bg-[#F5F5F7] text-[#52525B] hover:text-[#09090B]'
                 }`}
               >
-                {st.label} ({kpi.stage_counts?.[st.value] ?? 0})
+                {st.label} ({kpi?.stage_counts?.[st.value] ?? 0})
               </button>
             ))}
           </div>
@@ -411,7 +435,7 @@ export function AdminCrmTab() {
             <Loader2 className="mr-2 h-4 w-4 animate-spin text-[#6D28D9]" />
             Cargando cartera CRM y telemetría MX/Enduro...
           </div>
-        ) : paged.items.length === 0 ? (
+        ) : (paged?.items?.length ?? 0) === 0 ? (
           <div className="rounded-xl border border-dashed border-zinc-200 bg-[#F5F5F7]/70 p-8 text-center">
             <p className="text-sm font-semibold text-[#09090B]">
               Sin oportunidades para este filtro
@@ -434,7 +458,7 @@ export function AdminCrmTab() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100">
-                {paged.items.map((lead) => {
+                {(paged?.items || []).map((lead) => {
                   const stageMeta =
                     STAGE_OPTIONS.find((s) => s.value === lead.pipeline_stage) ||
                     STAGE_OPTIONS[0];
@@ -566,12 +590,13 @@ export function AdminCrmTab() {
           </div>
         )}
 
-        {paged.totalPages > 1 && (
+        {(paged?.totalPages ?? 1) > 1 && (
           <div className="mt-4 border-t border-zinc-100 pt-3">
             <IosPagination
-              page={paged.page}
-              totalPages={paged.totalPages}
-              totalItems={paged.totalItems}
+              currentPage={paged?.currentPage ?? currentPage}
+              totalPages={paged?.totalPages ?? 1}
+              totalItems={paged?.totalItems ?? safeLeads?.length ?? 0}
+              itemLabel="seguimientos"
               onPageChange={setCurrentPage}
             />
           </div>
