@@ -5,6 +5,7 @@
       "parameters": {
         "httpMethod": "POST",
         "path": "apex-oem-events",
+        "authentication": "headerAuth",
         "responseMode": "responseNode",
         "options": {}
       },
@@ -12,7 +13,13 @@
       "name": "Webhook Evento APEX",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [220, 300]
+      "position": [220, 300],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "apex-n8n-header-auth",
+          "name": "x-n8n-secret"
+        }
+      }
     },
     {
       "parameters": {
