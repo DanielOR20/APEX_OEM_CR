@@ -1175,16 +1175,16 @@ export function createAgentOrchestrator({
           }
         }
 
-        const recommendationPayload = await wishlistSvc.getAmazonStyleRecommendations(targetUserId, {
+        const recommendationPayload = await wishlistSvc.getComplementaryRecommendations(targetUserId, {
           limit: Number(input.limit || 6),
         });
 
         const discountText = recommendationPayload.discountEligible
-          ? `12% de descuento estilo Amazon DESBLOQUEADO por ${recommendationPayload.totalOrders} pedidos.`
+          ? `12% de descuento automático por cliente frecuente (3+ pedidos) desbloqueado por ${recommendationPayload.totalOrders} pedidos.`
           : `Lleva ${recommendationPayload.totalOrders}/3 pedidos (${recommendationPayload.ordersRemainingForDiscount} restante(s) para 12% OFF).`;
 
         return {
-          summary: `Recomendador Amazon-Style (Agente #17): ${recommendationPayload.recommendations.length} repuesto(s) complementario(s) en MySQL para usuario #${targetUserId}. ${discountText}`,
+          summary: `Recomendador de Deseos y Compra Complementaria: ${recommendationPayload.recommendations.length} repuesto(s) complementario(s) en MySQL para usuario #${targetUserId}. ${discountText}`,
           sources_cited: recommendationPayload.sources_cited,
           data: recommendationPayload,
         };
