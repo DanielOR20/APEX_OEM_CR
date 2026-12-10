@@ -15,6 +15,7 @@ export function createOrderService({
     createPartRequest: (...args) => logisticsSvc.createPartRequest(...args),
     createOrder: (...args) => logisticsSvc.createOrder(...args),
     getBuyerOrders: (...args) => logisticsSvc.getBuyerOrders(...args),
+    getBuyerDashboard: (...args) => logisticsSvc.getBuyerDashboard(...args),
     getBuyerPartRequests: (...args) => logisticsSvc.getBuyerPartRequests(...args),
     getBuyerClaims: (...args) => logisticsSvc.getBuyerClaims(...args),
     acceptWorkshopQuote: (...args) => logisticsSvc.acceptWorkshopQuote(...args),
