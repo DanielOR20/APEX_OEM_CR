@@ -1,16 +1,22 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import jwt from 'jsonwebtoken';
+import request from 'supertest';
+import { jest } from '@jest/globals';
 import {
   AI_EXECUTION_STATUSES,
   AVAILABILITY_TYPES,
   MODERATION_STATUSES,
   USER_ROLES,
+  USER_STATUSES,
 } from '../config/constants.js';
 import { env } from '../config/env.js';
+import { createApp } from '../app.js';
 import { AGENT_REGISTRY, ARCHITECTURE_LAYERS } from '../agents/agentRegistry.js';
 import { createAgentOrchestrator } from '../agents/agentOrchestrator.js';
 import { createPricingService } from '../services/pricingService.js';
+import { createWishlistService } from '../services/wishlistService.js';
 import {
   createN8nController,
   verifyN8nSecret,
@@ -123,20 +129,23 @@ function createAgentTestOrchestrator() {
   return { orchestrator, aiLogs };
 }
 
-describe('Paso 5: 16 AI Agents, RAG Grounding, AiExecutionLog & n8n Webhooks', () => {
-  test('registers all 16 official agents (1-11 visible, 12-16 segundo_plano) with role filtering', () => {
+describe('Paso 5: 17 AI Agents, RAG Grounding, AiExecutionLog & n8n Webhooks', () => {
+  test('registers all 17 official agents (1-11 and 17 visible, 12-16 segundo_plano) with role filtering', () => {
     const { orchestrator } = createAgentTestOrchestrator();
-    expect(AGENT_REGISTRY).toHaveLength(16);
+    expect(AGENT_REGISTRY).toHaveLength(17);
 
     const buyerCatalog = orchestrator.listAgents(USER_ROLES.COMPRADOR);
-    expect(buyerCatalog).toHaveLength(16);
-    expect(buyerCatalog.filter((a) => a.visibility === 'visible')).toHaveLength(11);
+    expect(buyerCatalog).toHaveLength(17);
+    expect(buyerCatalog.filter((a) => a.visibility === 'visible')).toHaveLength(12);
     expect(buyerCatalog.filter((a) => a.visibility === 'segundo_plano')).toHaveLength(5);
 
     const agent1 = buyerCatalog.find((a) => a.agent_number === 1);
     const agent13 = buyerCatalog.find((a) => a.agent_number === 13);
+    const agent17 = buyerCatalog.find((a) => a.agent_number === 17);
     expect(agent1.enabled_for_user).toBe(true);
     expect(agent13.enabled_for_user).toBe(false);
+    expect(agent17.enabled_for_user).toBe(true);
+    expect(agent17.architecture_layer).toBe(1);
   });
 
   test('executes Agent 01 (OEM Search), redacts PII in AiExecutionLog, and records latency', async () => {
@@ -655,5 +664,153 @@ describe('Arquitectura 4 Capas y Lógica Enriquecida de los 16 Agentes', () => {
     expect(byNum[16].data.moderate_risk_count).toBe(1);
     expect(byNum[16].data.critical_stalled_count).toBe(1);
     expect(byNum[16].data.sla_policy).toEqual({ local_cr_hours: 24, importacion_hours: 72 });
+  });
+
+  test('Agente #17 (Amazon-Style): calcula recomendaciones complementarias en MySQL, descuento 12% >= 3 pedidos y RBAC /wishlist/recommendations', async () => {
+    const catalogPool = [
+      {
+        id: 301,
+        motorcycle_id: 10,
+        oem_code: 'B2W-11311-00-00',
+        name: 'Cilindro Nikasil YZ450F',
+        system_name: 'Motor, Cilindro y Pistón',
+        reference_usd: 420.0,
+        image_url: '/images/parts/cylinders/cylinders-01.png',
+        motorcycle: { id: 10, brand: 'Yamaha', model: 'YZ450F', year: 2024 },
+        workshopOffers: [],
+      },
+      {
+        id: 302,
+        motorcycle_id: 10,
+        oem_code: 'B2W-11181-00-00',
+        name: 'Empaque de Culata y Cilindro OEM',
+        system_name: 'Empaques y Sellado',
+        reference_usd: 50.0,
+        image_url: '/images/parts/gaskets/gaskets-01.jpg',
+        motorcycle: { id: 10, brand: 'Yamaha', model: 'YZ450F', year: 2024 },
+        workshopOffers: [
+          {
+            id: 901,
+            price_usd: 50.0,
+            stock_qty: 3,
+            availability_type: AVAILABILITY_TYPES.INMEDIATO_CR,
+            moderation_status: MODERATION_STATUSES.APROBADO_PRODUCCION,
+            workshop: { id: 1, business_name: 'MotoASAP' },
+          },
+        ],
+      },
+      {
+        id: 303,
+        motorcycle_id: 10,
+        oem_code: '5TA-13440-00-00',
+        name: 'Filtro de Aceite OEM Racing',
+        system_name: 'Lubricación y Filtro OEM',
+        reference_usd: 20.0,
+        image_url: '/images/parts/filters/filters-01.jpg',
+        motorcycle: { id: 10, brand: 'Yamaha', model: 'YZ450F', year: 2024 },
+        workshopOffers: [],
+      },
+    ];
+
+    const buildWishlistSvcForOrdersCount = (ordersCount) => {
+      const orders = Array.from({ length: ordersCount }, (_, i) => ({
+        id: i + 1,
+        buyer_id: 4,
+        status: 'entregada',
+        oem_part_id: 301,
+        oemPart: catalogPool[0],
+        items: [{ oem_part_id: 301, oemPart: catalogPool[0] }],
+      }));
+
+      return createWishlistService({
+        wishlistRepo: {
+          listByUser: jest.fn(async () => [
+            {
+              id: 77,
+              user_id: 4,
+              oem_part_id: 301,
+              oemPart: catalogPool[0],
+            },
+          ]),
+        },
+        rateService: {
+          getCurrentRate: jest.fn(async () => ({ sell_rate: 500.0, buy_rate: 492.0, source: 'BCCR' })),
+        },
+        models: {
+          Order: { findAll: jest.fn(async () => orders) },
+          OrderItem: {},
+          WishlistAlert: {},
+          UserGarage: {
+            findAll: jest.fn(async () => [
+              {
+                id: 5,
+                user_id: 4,
+                motorcycle_id: 10,
+                motorcycle: { id: 10, brand: 'Yamaha', model: 'YZ450F', year: 2024 },
+              },
+            ]),
+          },
+          OemPart: {
+            findAll: jest.fn(async () => catalogPool.filter((p) => p.id !== 301)),
+          },
+          WorkshopInventory: {},
+          MotorcycleCatalog: {},
+          Workshop: {},
+        },
+      });
+    };
+
+    const twoOrdersSvc = buildWishlistSvcForOrdersCount(2);
+    const recTwo = await twoOrdersSvc.getAmazonStyleRecommendations(4, { limit: 4 });
+    expect(recTwo.totalOrders).toBe(2);
+    expect(recTwo.discountEligible).toBe(false);
+    expect(recTwo.discountPercent).toBe(0);
+    expect(recTwo.ordersRemainingForDiscount).toBe(1);
+    expect(recTwo.recommendations.length).toBeGreaterThan(0);
+    expect(recTwo.recommendations.every((r) => r.oem_part_id !== 301)).toBe(true);
+    expect(recTwo.recommendations[0].discounted_usd).toBe(50);
+
+    const fourOrdersSvc = buildWishlistSvcForOrdersCount(4);
+    const recFour = await fourOrdersSvc.getAmazonStyleRecommendations(4, { limit: 4 });
+    expect(recFour.totalOrders).toBe(4);
+    expect(recFour.discountEligible).toBe(true);
+    expect(recFour.discountPercent).toBe(12);
+    expect(recFour.recommendations[0].reference_usd).toBe(50);
+    expect(recFour.recommendations[0].discounted_usd).toBe(44);
+    expect(recFour.recommendations[0].savings_usd).toBe(6);
+    expect(recFour.recommendations[0].savings_crc).toBe(3000);
+    expect(recFour.sources_cited).toContain('oem_parts');
+
+    const aiLogs = [];
+    const orchestrator = createAgentOrchestrator({
+      wishlistSvc: fourOrdersSvc,
+      aiRepo: {
+        logExecution: jest.fn(async (e) => {
+          const rec = { id: aiLogs.length + 1, ...e };
+          aiLogs.push(rec);
+          return rec;
+        }),
+        findDemoBuyerUser: jest.fn(async () => ({ id: 4 })),
+      },
+    });
+
+    const a17Admin = await orchestrator.executeAgent(17, { id: 1, role: USER_ROLES.ADMIN }, {});
+    expect(a17Admin.agent_number).toBe(17);
+    expect(a17Admin.data.discountEligible).toBe(true);
+    expect(a17Admin.data.totalOrders).toBe(4);
+
+    const app = createApp();
+    const unauth = await request(app).get('/api/v1/wishlist/recommendations');
+    expect(unauth.statusCode).toBe(401);
+
+    const adminToken = jwt.sign(
+      { id: 1, email: 'admin@apexcr.com', role: USER_ROLES.ADMIN, status: USER_STATUSES.ACTIVO },
+      env.jwt.secret,
+      { expiresIn: '1h' }
+    );
+    const forbidden = await request(app)
+      .get('/api/v1/wishlist/recommendations')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(forbidden.statusCode).toBe(403);
   });
 });
