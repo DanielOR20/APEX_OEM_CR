@@ -65,18 +65,32 @@ describe('Mapeo Curado de Fotos OEM (36 Primeras Piezas), Seed Aiven y Selector 
     ).toBe('/images/parts/expo/pieza-01.jpg');
   });
 
-  test('resolveCatalogPartTargetUrl fuerza rutas exactas de las 36 piezas sobre rutas viejas pero respeta /uploads/', () => {
+  test('resolveCatalogPartTargetUrl blinda rutas curadas existentes y /uploads/ pero asigna CURATED_EXACT_PART_IMAGES sobre rutas viejas o vacías', () => {
+    // Si tiene ruta genérica antigua (/images/parts/<slug>.jpg), aplica el mapeo curado exacto
     expect(
       resolveCatalogPartTargetUrl(
         {
           oem_code: '55435001000',
           name: 'Bomba de Agua Completa',
           system_name: 'Motor y Cilindro',
-          image_url: '/images/parts/cylinders/cylinders-01.png',
+          image_url: '/images/parts/cylinder-head.jpg',
         },
         false
       )
     ).toBe('/images/parts/cooling/cooling-01.jpg');
+
+    // Si Admin ya eligió una foto curada distinta en subcarpeta, debe preservarse intacta aunque esté en CURATED_EXACT_PART_IMAGES
+    expect(
+      resolveCatalogPartTargetUrl(
+        {
+          oem_code: '55435001000',
+          name: 'Bomba de Agua Completa',
+          system_name: 'Motor y Cilindro',
+          image_url: '/images/parts/expo/pieza-09.jpg',
+        },
+        false
+      )
+    ).toBe('/images/parts/expo/pieza-09.jpg');
 
     // Conserva fotos subidas por usuarios
     expect(
