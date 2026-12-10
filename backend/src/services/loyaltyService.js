@@ -301,9 +301,13 @@ export function createLoyaltyService({
           authorized_brands: w.authorized_brands,
           agreement_status: w.agreement_status,
           agreement_code: w.agreement_code,
-          commission_rate: Number(w.commission_rate || 8),
-          loyalty_reimbursement_crc: Number(w.loyalty_reimbursement_crc || 25000),
-          rating: Number(w.rating || 4.8),
+          commission_rate:
+            w.commission_rate !== null && w.commission_rate !== undefined ? Number(w.commission_rate) : 0,
+          loyalty_reimbursement_crc:
+            w.loyalty_reimbursement_crc !== null && w.loyalty_reimbursement_crc !== undefined
+              ? Number(w.loyalty_reimbursement_crc)
+              : 0,
+          rating: w.rating !== null && w.rating !== undefined ? Number(w.rating) : 0,
         })),
       };
     },
