@@ -3,6 +3,7 @@ import {
   AI_EXECUTION_STATUSES,
   MODERATION_STATUSES,
   ORDER_STATUSES,
+  USER_ROLES,
 } from '../config/constants.js';
 import { env } from '../config/env.js';
 import { AppError } from '../middlewares/errorHandler.js';
@@ -13,11 +14,13 @@ import {
   MotorHourReading,
   OemPart,
   Order,
+  User,
   UserGarage,
   Workshop,
   WorkshopInventory,
 } from '../models/index.js';
 import { exchangeRateService, roundCurrency } from './exchangeRateService.js';
+import { wishlistService } from './wishlistService.js';
 import { evaluateMaintenancePlansWear } from './motorHours/motorHoursValidationService.js';
 import {
   calculateAirFreightUsd,
@@ -113,6 +116,12 @@ export const SPECIALIZED_AI_AGENTS = Object.freeze([
     name: 'Agente 3 — Diagnóstico de Horómetro y Mantenimiento',
     subtitle: 'Cruza MotorHourReading y MotorcycleMaintenancePlan para recomendar servicio y OEM',
   },
+  {
+    key: 'amazon_recommendations',
+    agent_number: 17,
+    name: 'Agente 17 — Recomendador Estilo Amazon (Wishlist & 12% OFF)',
+    subtitle: 'Sugiere repuestos complementarios en MySQL según pedidos, deseos y garaje (12% OFF con 3+ pedidos)',
+  },
 ]);
 
 function toPlain(record) {
@@ -170,11 +179,22 @@ function extractSearchTokens(rawText = '') {
 
 function detectAssistantIntent(messageText = '', explicitKey = '') {
   const key = String(explicitKey || '').trim().toLowerCase();
-  if (['compatibility', 'customs_quote', 'motor_hours_diagnosis'].includes(key)) {
+  if (
+    ['compatibility', 'customs_quote', 'motor_hours_diagnosis', 'amazon_recommendations'].includes(
+      key
+    )
+  ) {
     return key;
   }
 
   const lower = String(messageText || '').toLowerCase();
+  if (
+    /\b(recomienda|recomendaci|amazon|comprados\s+juntos|complement|descuento.*pedido|lista\s+de\s+deseos)\b/.test(
+      lower
+    )
+  ) {
+    return 'amazon_recommendations';
+  }
   if (
     /\b(hor[oó]metro|horas|mantenimiento|intervalo|servicio|desgaste|aceite|cambiar ahora|toca cambio)\b/.test(
       lower
@@ -212,9 +232,11 @@ export function createAiAgentService({
     MotorHourReading,
     MotorcycleMaintenancePlan,
     AiExecutionLog,
+    User,
   },
   rateService = exchangeRateService,
   pricingSvc = pricingService,
+  wishlistSvc = wishlistService,
   ragRetriever = retrieveAuthorizedChunks,
   llmService = llmClient,
 } = {}) {
@@ -761,6 +783,44 @@ export function createAiAgentService({
     };
   }
 
+  async function runAmazonRecommendationsAgent(actorUser, payload = {}) {
+    const startedAt = performance.now();
+    let targetUserId = payload.user_id ? Number(payload.user_id) : null;
+    if (!targetUserId) {
+      if (actorUser?.role === USER_ROLES.COMPRADOR && actorUser?.id) {
+        targetUserId = Number(actorUser.id);
+      } else if (models.User && typeof models.User.findOne === 'function') {
+        const demoBuyer =
+          (await models.User.findOne({ where: { email: 'daniel@apexcr.com' }, attributes: ['id'] })) ||
+          (await models.User.findOne({
+            where: { role: USER_ROLES.COMPRADOR },
+            attributes: ['id'],
+            order: [['id', 'ASC']],
+          }));
+        targetUserId = Number(demoBuyer?.id || actorUser?.id || 0);
+      } else {
+        targetUserId = Number(actorUser?.id || 0);
+      }
+    }
+
+    const recPayload = await wishlistSvc.getAmazonStyleRecommendations(targetUserId, {
+      limit: Number(payload.limit || 6),
+    });
+
+    const summary = `Recomendaciones estilo Amazon (Agente #17) para usuario #${targetUserId}: ${recPayload.recommendations.length} repuesto(s) complementarios reales en MySQL (${recPayload.totalOrders} pedidos válidos). ${recPayload.progressMessage}`;
+
+    return {
+      agent_key: 'amazon_recommendations',
+      agent_number: 17,
+      agent_name: 'Agente 17 — Recomendador Estilo Amazon (Wishlist & Post-Compra)',
+      engine: 'sequelize_recommendations_amazon_style',
+      latency_ms: Math.max(1, Math.round(performance.now() - startedAt)),
+      sources_cited: recPayload.sources_cited || [],
+      summary,
+      data: recPayload,
+    };
+  }
+
   return {
     listSpecializedAgents() {
       return SPECIALIZED_AI_AGENTS;
@@ -769,13 +829,21 @@ export function createAiAgentService({
     runCompatibilityAndGarageAgent,
     runCustomsAndBccrQuoteAgent,
     runMotorHoursMaintenanceAgent,
+    runAmazonRecommendationsAgent,
 
     async executeSpecializedAgent(actorUser, payload = {}) {
       const startedAt = performance.now();
       const agentKey = String(payload.agent_key || '').trim();
-      if (!['compatibility', 'customs_quote', 'motor_hours_diagnosis'].includes(agentKey)) {
+      if (
+        ![
+          'compatibility',
+          'customs_quote',
+          'motor_hours_diagnosis',
+          'amazon_recommendations',
+        ].includes(agentKey)
+      ) {
         throw new AppError(
-          'agent_key inválido. Usa compatibility, customs_quote o motor_hours_diagnosis.',
+          'agent_key inválido. Usa compatibility, customs_quote, motor_hours_diagnosis o amazon_recommendations.',
           400,
           'INVALID_SPECIALIZED_AGENT'
         );
@@ -800,7 +868,9 @@ export function createAiAgentService({
           ? await runCompatibilityAndGarageAgent(actorUser, payload)
           : agentKey === 'customs_quote'
             ? await runCustomsAndBccrQuoteAgent(actorUser, payload)
-            : await runMotorHoursMaintenanceAgent(actorUser, payload);
+            : agentKey === 'amazon_recommendations'
+              ? await runAmazonRecommendationsAgent(actorUser, payload)
+              : await runMotorHoursMaintenanceAgent(actorUser, payload);
 
       await logSafeExecution({
         agentNumber: result.agent_number,
@@ -888,6 +958,8 @@ export function createAiAgentService({
           ...payload,
           query: message,
         });
+      } else if (intent === 'amazon_recommendations') {
+        coreResult = await runAmazonRecommendationsAgent(actorUser, payload);
       } else if (intent === 'orders_status') {
         const summary =
           allOrders.length === 0
