@@ -324,7 +324,10 @@ export function createAiAgentService({
 
   async function runCompatibilityAndGarageAgent(actorUser, input = {}) {
     const startedAt = performance.now();
-    const userId = Number(actorUser?.id || input.user_id || 0);
+    const isPrivilegedActor =
+      actorUser?.role === USER_ROLES.ADMIN || actorUser?.role === USER_ROLES.AUDITOR;
+    const userId =
+      isPrivilegedActor && input.user_id ? Number(input.user_id) : Number(actorUser?.id || 0);
 
     const garageRows =
       userId > 0
@@ -785,11 +788,16 @@ export function createAiAgentService({
 
   async function runComplementaryRecommendationsAgent(actorUser, payload = {}) {
     const startedAt = performance.now();
-    let targetUserId = payload.user_id ? Number(payload.user_id) : null;
-    if (!targetUserId) {
-      if (actorUser?.role === USER_ROLES.COMPRADOR && actorUser?.id) {
-        targetUserId = Number(actorUser.id);
-      } else if (models.User && typeof models.User.findOne === 'function') {
+    const isPrivilegedActor =
+      actorUser?.role === USER_ROLES.ADMIN || actorUser?.role === USER_ROLES.AUDITOR;
+
+    let targetUserId = null;
+    if (actorUser?.role === USER_ROLES.COMPRADOR) {
+      targetUserId = Number(actorUser?.id || 0);
+    } else if (isPrivilegedActor && payload.user_id) {
+      targetUserId = Number(payload.user_id);
+    } else if (isPrivilegedActor) {
+      if (models.User && typeof models.User.findOne === 'function') {
         const firstBuyer = await models.User.findOne({
           where: { role: USER_ROLES.COMPRADOR },
           attributes: ['id'],
@@ -799,6 +807,8 @@ export function createAiAgentService({
       } else {
         targetUserId = Number(actorUser?.id || 0);
       }
+    } else {
+      targetUserId = Number(actorUser?.id || 0);
     }
 
     const recPayload = await wishlistSvc.getComplementaryRecommendations(targetUserId, {
