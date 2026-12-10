@@ -790,14 +790,12 @@ export function createAiAgentService({
       if (actorUser?.role === USER_ROLES.COMPRADOR && actorUser?.id) {
         targetUserId = Number(actorUser.id);
       } else if (models.User && typeof models.User.findOne === 'function') {
-        const demoBuyer =
-          (await models.User.findOne({ where: { email: 'daniel@apexcr.com' }, attributes: ['id'] })) ||
-          (await models.User.findOne({
-            where: { role: USER_ROLES.COMPRADOR },
-            attributes: ['id'],
-            order: [['id', 'ASC']],
-          }));
-        targetUserId = Number(demoBuyer?.id || actorUser?.id || 0);
+        const firstBuyer = await models.User.findOne({
+          where: { role: USER_ROLES.COMPRADOR },
+          attributes: ['id'],
+          order: [['id', 'ASC']],
+        });
+        targetUserId = Number(firstBuyer?.id || actorUser?.id || 0);
       } else {
         targetUserId = Number(actorUser?.id || 0);
       }
