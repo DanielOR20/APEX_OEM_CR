@@ -140,7 +140,7 @@ export function BuyerWishlistPage() {
           <div>
             <div className="ios-pill bg-[#F3E8FF] text-[#6D28D9]">
               <Heart className="h-3.5 w-3.5" />
-              Lista de Deseos y Recomendaciones IA
+              Lista de Deseos y Seguimiento OEM
             </div>
             <h1 className="mt-1.5 text-xl font-bold tracking-tight text-[#09090B]">
               Monitoreo de Repuestos OEM Guardados ({items.length})
@@ -311,16 +311,16 @@ export function BuyerWishlistPage() {
           </div>
         )}
 
-        {/* Sección Estilo Amazon: Recomendaciones Complementarias y Descuento >= 3 Pedidos */}
+        {/* Recomendaciones Complementarias y Descuento por Cliente Frecuente >= 3 Pedidos */}
         <section className="ios-card-lg p-4 sm:p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="inline-flex items-center gap-1.5 rounded-full bg-[#F3E8FF] px-3 py-1 text-[11px] font-bold text-[#6D28D9]">
                 <Sparkles className="h-3.5 w-3.5" />
-                Agente #17 · Frecuentemente comprados juntos
+                Frecuentemente comprados juntos
               </div>
               <h2 className="mt-1.5 text-lg font-bold text-[#09090B]">
-                Recomendaciones IA para complementar tus pedidos
+                Repuestos recomendados para complementar tus pedidos
               </h2>
             </div>
 
@@ -347,9 +347,9 @@ export function BuyerWishlistPage() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-semibold">
                 {recData.discountEligible
-                  ? `Beneficio activo sobre ${recData.totalOrders} pedido(s) válido(s) en MySQL: 12% de descuento aplicado automáticamente en estas recomendaciones complementarias.`
+                  ? `Beneficio activo sobre ${recData.totalOrders} pedido(s) válido(s): 12% de descuento automático por cliente frecuente aplicado en estas recomendaciones complementarias.`
                   : recData.progressMessage ||
-                    `Completa ${recData.ordersRemainingForDiscount} pedido(s) más para desbloquear 12% de descuento automático estilo Amazon.`}
+                    `Completa ${recData.ordersRemainingForDiscount} pedido(s) más para desbloquear 12% de descuento automático por cliente frecuente.`}
               </span>
               <span className="font-mono-tech font-bold text-[#6D28D9]">
                 {recData.totalOrders} / 3 pedidos
