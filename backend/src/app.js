@@ -14,6 +14,7 @@ import {
   guardServerComputedFieldsMiddleware,
   requestSanitizer,
 } from './middlewares/requestSanitizer.js';
+import { authenticateJWT } from './middlewares/authMiddleware.js';
 import apiRoutes from './routes/index.js';
 import crmRoutes from './routes/crmRoutes.js';
 import { AppError, notFoundHandler, errorHandler } from './middlewares/errorHandler.js';
@@ -86,6 +87,24 @@ export function createApp() {
   if (env.nodeEnv !== 'test') {
     app.use(morgan(env.nodeEnv === 'production' ? 'combined' : 'dev'));
   }
+
+  const privateUploadFolders = new Set(['evidences', 'warranties', 'identifications']);
+  app.use('/uploads', (req, res, next) => {
+    let decodedPath = req.path || '';
+    try {
+      decodedPath = decodeURIComponent(decodedPath);
+    } catch {
+      return next(new AppError('Ruta de archivo inválida.', 400, 'INVALID_PATH'));
+    }
+    const normalizedRel = path.posix
+      .normalize(decodedPath.replace(/\\/g, '/'))
+      .replace(/^\/+/, '');
+    const topFolder = normalizedRel.split('/')[0]?.toLowerCase() || '';
+    if (privateUploadFolders.has(topFolder)) {
+      return authenticateJWT(req, res, next);
+    }
+    return next();
+  });
 
   app.use(
     '/uploads',
