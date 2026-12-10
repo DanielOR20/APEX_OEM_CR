@@ -21,12 +21,12 @@ export function verifyWebhookAuth(req, _res, next) {
   const authHeader = req.headers?.authorization;
 
   if (signature) {
-    const appSecret = env.integrations.whatsapp.appSecret;
+    const appSecret = process.env.WHATSAPP_APP_SECRET || env.integrations.whatsapp.appSecret;
     if (!appSecret) {
       return next(
         new AppError(
           'WHATSAPP_APP_SECRET no configurado para validar firmas Meta.',
-          503,
+          401,
           'WEBHOOK_SECRET_NOT_CONFIGURED'
         )
       );
@@ -54,7 +54,8 @@ export function verifyWebhookAuth(req, _res, next) {
   }
 
   if (n8nSecret) {
-    if (!env.n8n.webhookSecret || !timingSafeEqualStr(n8nSecret, env.n8n.webhookSecret)) {
+    const expectedN8nSecret = process.env.N8N_WEBHOOK_SECRET || env.n8n.webhookSecret;
+    if (!expectedN8nSecret || !timingSafeEqualStr(n8nSecret, expectedN8nSecret)) {
       return next(
         new AppError(
           'Acceso denegado: cabecera x-n8n-secret inválida.',
@@ -85,19 +86,20 @@ export function verifyWebhookAuth(req, _res, next) {
     }
   }
 
-  // En producción estricto con secreto configurado exige autenticación
-  if (env.nodeEnv === 'production' && env.integrations.whatsapp.appSecret) {
-    return next(
-      new AppError(
-        'Autenticación requerida para el webhook de WhatsApp.',
-        401,
-        'WEBHOOK_AUTH_REQUIRED'
-      )
-    );
+  const activeNodeEnv = process.env.NODE_ENV || env.nodeEnv;
+  if (activeNodeEnv === 'test' && req.headers?.['x-test-whatsapp-webhook'] === 'true') {
+    req.webhookChannel = 'test_webhook';
+    return next();
   }
 
-  req.webhookChannel = 'direct_webhook';
-  return next();
+  // Fail-closed en todos los entornos si falta firma HMAC, secreto n8n o sesión válida
+  return next(
+    new AppError(
+      'Autenticación requerida para el webhook de WhatsApp (firma HMAC X-Hub-Signature-256 o token autorizado).',
+      401,
+      'WEBHOOK_AUTH_REQUIRED'
+    )
+  );
 }
 
 export default {
