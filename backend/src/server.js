@@ -1,4 +1,4 @@
-import { env } from './config/env.js';
+import { env, validateProductionSecrets } from './config/env.js';
 import { API_PREFIX } from './config/constants.js';
 import { connectDatabase, sequelize } from './config/database.js';
 import './models/index.js';
@@ -10,6 +10,7 @@ import { app } from './app.js';
 let server;
 
 async function startServer() {
+  validateProductionSecrets();
   let dbStatus;
   try {
     dbStatus = await connectDatabase({ sync: env.db.sync });
@@ -20,7 +21,14 @@ async function startServer() {
     if (migResult.executed?.length > 0) {
       console.log(`[Migrations] Aplicadas automáticamente: ${migResult.executed.join(', ')}`);
     }
-    const seedResult = await ensureInitialCatalogSeeded();
+    const seedResult = await ensureInitialCatalogSeeded({
+      seedPasswords: {
+        admin: process.env.SEED_ADMIN_PASSWORD,
+        auditor: process.env.SEED_AUDITOR_PASSWORD,
+        workshop: process.env.SEED_WORKSHOP_PASSWORD,
+        buyer: process.env.SEED_BUYER_PASSWORD,
+      },
+    });
     if (seedResult.seeded) {
       console.log(
         `[Seed] Catálogo OEM enriquecido automáticamente al iniciar (${seedResult.partsCount} repuestos OEM disponibles).`
