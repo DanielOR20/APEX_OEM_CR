@@ -9,6 +9,16 @@ export async function getWishlist(req, res, next) {
   }
 }
 
+export async function getWishlistRecommendations(req, res, next) {
+  try {
+    const limit = Number(req.query?.limit || 6);
+    const data = await wishlistService.getAmazonStyleRecommendations(req.user.id, { limit });
+    return res.status(200).json({ success: true, data });
+  } catch (error) {
+    return next(error);
+  }
+}
+
 export async function addWishlistAlert(req, res, next) {
   try {
     const created = await wishlistService.saveWishlistAlert(req.user.id, req.body);
