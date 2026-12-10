@@ -218,8 +218,17 @@ export function createAdminModerationService({
         rateService.getCurrentRate(),
       ]);
 
+      const rawCharts = metrics?.charts || {};
       return {
         ...metrics,
+        charts: {
+          ordersByStatus: Array.isArray(rawCharts.ordersByStatus) ? rawCharts.ordersByStatus : [],
+          partsBySystem: Array.isArray(rawCharts.partsBySystem) ? rawCharts.partsBySystem : [],
+          usersByRole: Array.isArray(rawCharts.usersByRole) ? rawCharts.usersByRole : [],
+          recentOrdersTrend: Array.isArray(rawCharts.recentOrdersTrend)
+            ? rawCharts.recentOrdersTrend
+            : [],
+        },
         exchange_rate: exchangeRate,
       };
     },
