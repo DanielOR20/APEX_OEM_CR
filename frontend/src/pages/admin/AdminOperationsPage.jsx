@@ -10,6 +10,7 @@ import {
   Loader2,
   Handshake,
   Ticket,
+  FileSearch,
 } from 'lucide-react';
 import {
   workshopAndAdminController,
@@ -29,6 +30,7 @@ import {
   ApexBarChartCard,
   ApexDonutChartCard,
 } from '../../components/ui/ApexCharts';
+import { PartsTraceabilityReportPanel } from '../../components/PartsTraceabilityReportPanel';
 
 const MILESTONE_OPTIONS = [
   { value: 'despacho_origen', label: 'En Preparación / Listo para Envío' },
@@ -321,6 +323,7 @@ export function AdminOperationsPage() {
                 },
                 { id: 'orders', label: `Órdenes (${orders.length})`, icon: Truck },
                 { id: 'claims', label: `Reclamos (${claims.length})`, icon: ShieldAlert },
+                { id: 'traceability', label: 'Trazabilidad Repuestos OEM', icon: FileSearch },
               ]}
             />
             <button
@@ -351,32 +354,36 @@ export function AdminOperationsPage() {
       </section>
 
       <div className="flex flex-1 min-h-0 flex-col gap-3 apple-scroll pb-6 pr-1">
-        <section className="grid shrink-0 gap-3 lg:grid-cols-2">
-          <ApexBarChartCard
-            title="Distribución de Hitos Operativos"
-            subtitle="Eventos logísticos reales registrados en órdenes activas e históricas"
-            badge={`${orders.length} órdenes`}
-            data={milestonesDistributionData}
-            labelKey="label"
-            valueKey="count"
-            valueLabel="Hitos"
-            orientation="horizontal"
-            loading={loading}
-            emptyMessage="Sin hitos logísticos registrados todavía."
-          />
+        {activeTab !== 'traceability' && (
+          <section className="grid shrink-0 gap-3 lg:grid-cols-2 print:hidden">
+            <ApexBarChartCard
+              title="Distribución de Hitos Operativos"
+              subtitle="Eventos logísticos reales registrados en órdenes activas e históricas"
+              badge={`${orders.length} órdenes`}
+              data={milestonesDistributionData}
+              labelKey="label"
+              valueKey="count"
+              valueLabel="Hitos"
+              orientation="horizontal"
+              loading={loading}
+              emptyMessage="Sin hitos logísticos registrados todavía."
+            />
 
-          <ApexDonutChartCard
-            title="Resolución de Reclamos y Garantías"
-            subtitle="Estado real de casos de garantía reportados por compradores"
-            badge={`${claims.length} reclamos`}
-            data={claimsResolutionData}
-            labelKey="label"
-            valueKey="count"
-            centerLabel="Reclamos"
-            loading={loading}
-            emptyMessage="Sin reclamos de garantía registrados todavía."
-          />
-        </section>
+            <ApexDonutChartCard
+              title="Resolución de Reclamos y Garantías"
+              subtitle="Estado real de casos de garantía reportados por compradores"
+              badge={`${claims.length} reclamos`}
+              data={claimsResolutionData}
+              labelKey="label"
+              valueKey="count"
+              centerLabel="Reclamos"
+              loading={loading}
+              emptyMessage="Sin reclamos de garantía registrados todavía."
+            />
+          </section>
+        )}
+
+      {activeTab === 'traceability' && <PartsTraceabilityReportPanel />}
 
       {activeTab === 'orders' && (
         <div className="grid shrink-0 min-h-[420px] gap-4 lg:grid-cols-12 overflow-hidden">
