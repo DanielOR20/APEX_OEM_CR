@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Truck,
   ShieldAlert,
@@ -25,6 +25,10 @@ import {
   IosSegmentedTabs,
   paginateItems,
 } from '../../components/ui/IosUiControls';
+import {
+  ApexBarChartCard,
+  ApexDonutChartCard,
+} from '../../components/ui/ApexCharts';
 
 const MILESTONE_OPTIONS = [
   { value: 'despacho_origen', label: 'En Preparación / Listo para Envío' },
@@ -210,6 +214,59 @@ export function AdminOperationsPage() {
 
   const activeOrder = orders.find((o) => Number(o.id) === Number(selectedOrderId)) || null;
 
+  const milestonesDistributionData = useMemo(() => {
+    if (!Array.isArray(orders) || orders.length === 0) return [];
+    const buckets = new Map();
+    for (const order of orders) {
+      const events = Array.isArray(order.trackingEvents) ? order.trackingEvents : [];
+      if (events.length > 0) {
+        for (const ev of events) {
+          const key = String(ev.milestone || order.status || 'confirmada');
+          const cur = buckets.get(key) || {
+            milestone: key,
+            label: getFriendlyOrderStatus(key),
+            count: 0,
+          };
+          cur.count += 1;
+          buckets.set(key, cur);
+        }
+      } else {
+        const key = String(order.status || 'confirmada');
+        const cur = buckets.get(key) || {
+          milestone: key,
+          label: getFriendlyOrderStatus(key),
+          count: 0,
+        };
+        cur.count += 1;
+        buckets.set(key, cur);
+      }
+    }
+    return Array.from(buckets.values()).sort((a, b) => b.count - a.count);
+  }, [orders]);
+
+  const claimsResolutionData = useMemo(() => {
+    if (!Array.isArray(claims) || claims.length === 0) return [];
+    const CLAIM_STATUS_LABELS = {
+      abierto: 'Abierto',
+      en_revision: 'En Revisión',
+      aprobado_reposicion: 'Aprobado Reposición',
+      reembolsado: 'Reembolsado',
+      cerrado: 'Cerrado',
+    };
+    const buckets = new Map();
+    for (const claim of claims) {
+      const key = String(claim.status || 'abierto');
+      const cur = buckets.get(key) || {
+        status: key,
+        label: CLAIM_STATUS_LABELS[key] || key,
+        count: 0,
+      };
+      cur.count += 1;
+      buckets.set(key, cur);
+    }
+    return Array.from(buckets.values()).sort((a, b) => b.count - a.count);
+  }, [claims]);
+
   const {
     pageItems: pagedOrders,
     currentPage: safeOrdersPage,
@@ -293,8 +350,36 @@ export function AdminOperationsPage() {
         )}
       </section>
 
+      <div className="flex flex-1 min-h-0 flex-col gap-3 apple-scroll pb-6 pr-1">
+        <section className="grid shrink-0 gap-3 lg:grid-cols-2">
+          <ApexBarChartCard
+            title="Distribución de Hitos Operativos"
+            subtitle="Eventos logísticos reales registrados en órdenes activas e históricas"
+            badge={`${orders.length} órdenes`}
+            data={milestonesDistributionData}
+            labelKey="label"
+            valueKey="count"
+            valueLabel="Hitos"
+            orientation="horizontal"
+            loading={loading}
+            emptyMessage="Sin hitos logísticos registrados todavía."
+          />
+
+          <ApexDonutChartCard
+            title="Resolución de Reclamos y Garantías"
+            subtitle="Estado real de casos de garantía reportados por compradores"
+            badge={`${claims.length} reclamos`}
+            data={claimsResolutionData}
+            labelKey="label"
+            valueKey="count"
+            centerLabel="Reclamos"
+            loading={loading}
+            emptyMessage="Sin reclamos de garantía registrados todavía."
+          />
+        </section>
+
       {activeTab === 'orders' && (
-        <div className="grid flex-1 min-h-0 gap-4 lg:grid-cols-12 overflow-hidden">
+        <div className="grid shrink-0 min-h-[420px] gap-4 lg:grid-cols-12 overflow-hidden">
           <div className="ios-card-lg lg:col-span-5 flex h-full min-h-0 flex-col justify-between gap-2 overflow-hidden p-3.5">
             <div className="flex-1 min-h-0 space-y-2 apple-scroll pb-6 pr-1">
               {pagedOrders.map((order) => (
@@ -466,7 +551,7 @@ export function AdminOperationsPage() {
       )}
 
       {activeTab === 'claims' && (
-        <section className="flex flex-1 min-h-0 flex-col justify-between gap-2.5 overflow-hidden">
+        <section className="flex shrink-0 min-h-[420px] flex-col justify-between gap-2.5 overflow-hidden">
           {claims.length === 0 ? (
             <div className="ios-card-lg flex flex-1 items-center justify-center p-10 text-center text-sm text-[#52525B]">
               No hay reclamos ni casos de garantía registrados.
@@ -563,7 +648,7 @@ export function AdminOperationsPage() {
       )}
 
       {activeTab === 'agreements' && (
-        <div className="grid flex-1 min-h-0 gap-4 lg:grid-cols-12 overflow-hidden">
+        <div className="grid shrink-0 min-h-[420px] gap-4 lg:grid-cols-12 overflow-hidden">
           <div className="ios-card-lg lg:col-span-7 flex h-full min-h-0 flex-col justify-between gap-2.5 overflow-hidden p-4">
             <div className="flex shrink-0 items-center justify-between">
               <h2 className="text-sm font-bold text-[#09090B]">
@@ -577,8 +662,8 @@ export function AdminOperationsPage() {
             <div className="flex-1 min-h-0 space-y-2.5 apple-scroll pb-6 pr-1">
               {pagedWorkshops.map((ws) => {
                 const form = agreementForms[ws.id] || {
-                  commission_rate: Number(ws.commission_rate || 8),
-                  loyalty_reimbursement_crc: Number(ws.loyalty_reimbursement_crc || 25000),
+                  commission_rate: Number(ws.commission_rate ?? 0),
+                  loyalty_reimbursement_crc: Number(ws.loyalty_reimbursement_crc ?? 0),
                   agreement_code: ws.agreement_code || `APEX-CONV-${String(ws.id).padStart(3, '0')}`,
                 };
                 return (
@@ -722,7 +807,7 @@ export function AdminOperationsPage() {
 
                     <div className="flex items-center justify-between pt-1">
                       <span className="font-mono-tech font-bold text-[#09090B]">
-                        {formatCrc(v.settlement_amount_crc || 25000)}
+                        {formatCrc(v.settlement_amount_crc ?? 0)}
                       </span>
                       {v.voucher_status === 'validated' && (
                         <button
@@ -750,6 +835,7 @@ export function AdminOperationsPage() {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }
