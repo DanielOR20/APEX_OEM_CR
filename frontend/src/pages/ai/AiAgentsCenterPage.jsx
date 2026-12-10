@@ -55,7 +55,7 @@ const ARCHITECTURE_LAYERS = [
     key: 'discovery_compatibility',
     shortLabel: 'Capa 1 · OEM, 3D & Recomendador',
     title: 'Capa 1 · Descubrimiento, Compatibilidad, Visor 3D y Recomendador',
-    summary: 'Agentes #1, #2, #3, #5 y #17 · Reemplazos OEM, garaje, visor 3D, solicitudes y combos Amazon.',
+    summary: 'Agentes 1, 2, 3, 5 y 17 · Reemplazos OEM, garaje, visor 3D, solicitudes y compra complementaria.',
   },
   {
     layer: 2,
@@ -468,7 +468,7 @@ function StructuredOrchestratorInsights({ data }) {
         </div>
       )}
 
-      {/* Agente #17: Recomendador Estilo Amazon */}
+      {/* Recomendador de Deseos y Compra Complementaria */}
       {Array.isArray(data.recommendations) && (
         <div className="rounded-xl border border-[#DDD6FE] bg-white p-3 space-y-2 text-[11px]">
           <div className="flex flex-wrap items-center justify-between gap-2 font-mono-tech">
@@ -1193,7 +1193,7 @@ export function AiAgentsCenterPage() {
               </div>
             ) : (
               <div className="flex flex-1 items-center justify-center rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-6 text-center text-xs text-[#52525B]">
-                Selecciona una de las 4 capas arquitectónicas (17 agentes), pulsa &quot;Probar en Vivo (1 Clic)&quot; o ejecuta una consulta especializada para analizar compatibilidad, precios, recomendaciones Amazon, Ley N.° 8968 o SLA logístico.
+                Selecciona una de las 4 capas arquitectónicas (17 agentes), pulsa &quot;Probar en Vivo (1 Clic)&quot; o ejecuta una consulta especializada para analizar compatibilidad, precios, compra complementaria OEM, Ley N.° 8968 o SLA logístico.
               </div>
             )
           ) : (
