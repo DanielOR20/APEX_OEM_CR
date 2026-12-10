@@ -33,6 +33,7 @@ import {
   ApexBarChartCard,
   ApexTrendLineChartCard,
 } from '../../components/ui/ApexCharts';
+import { PartsTraceabilityReportPanel } from '../../components/PartsTraceabilityReportPanel';
 
 export function AuditorDashboardPage() {
   const [activeTab, setActiveTab] = useState('audit');
@@ -240,6 +241,7 @@ export function AuditorDashboardPage() {
             onChange={setActiveTab}
             tabs={[
               { id: 'audit', label: `Bitácora (${auditTotal})`, icon: ShieldCheck },
+              { id: 'traceability', label: 'Trazabilidad Repuestos OEM', icon: FileSearch },
               { id: 'payments', label: `Pagos (${paymentTransactions.length})`, icon: CreditCard },
               { id: 'telemetry', label: `Horómetro (${telemetryAnomalies.length})`, icon: Activity },
               { id: 'loyalty', label: `Lealtad (${loyaltyRedemptions.length})`, icon: Award },
@@ -252,51 +254,55 @@ export function AuditorDashboardPage() {
       </section>
 
       <div className="flex flex-1 min-h-0 flex-col gap-3 apple-scroll pb-6 pr-1">
-        <section className="grid shrink-0 gap-3 lg:grid-cols-3">
-          <ApexBarChartCard
-            title="Eventos por Tipo de Acción"
-            subtitle="Acciones más frecuentes en la bitácora inmutable"
-            badge={`${auditTotal} totales`}
-            data={auditCharts.eventsByAction}
-            labelKey="label"
-            valueKey="count"
-            valueLabel="Eventos"
-            orientation="horizontal"
-            loading={loading}
-            emptyMessage="Sin eventos registrados en AuditLog todavía."
-          />
+        {activeTab !== 'traceability' && (
+          <section className="grid shrink-0 gap-3 lg:grid-cols-3 print:hidden">
+            <ApexBarChartCard
+              title="Eventos por Tipo de Acción"
+              subtitle="Acciones más frecuentes en la bitácora inmutable"
+              badge={`${auditTotal} totales`}
+              data={auditCharts.eventsByAction}
+              labelKey="label"
+              valueKey="count"
+              valueLabel="Eventos"
+              orientation="horizontal"
+              loading={loading}
+              emptyMessage="Sin eventos registrados en AuditLog todavía."
+            />
 
-          <ApexTrendLineChartCard
-            title="Tendencia Diaria de Trazabilidad"
-            subtitle="Volumen de auditoría por fecha en MySQL"
-            badge="Últimos 14 días activos"
-            data={auditCharts.dailyActivityTrend}
-            labelKey="label"
-            valueKey="count"
-            valueLabel="Registros"
-            loading={loading}
-            emptyMessage="Sin actividad diaria registrada en AuditLog."
-          />
+            <ApexTrendLineChartCard
+              title="Tendencia Diaria de Trazabilidad"
+              subtitle="Volumen de auditoría por fecha en MySQL"
+              badge="Últimos 14 días activos"
+              data={auditCharts.dailyActivityTrend}
+              labelKey="label"
+              valueKey="count"
+              valueLabel="Registros"
+              loading={loading}
+              emptyMessage="Sin actividad diaria registrada en AuditLog."
+            />
 
-          <ApexBarChartCard
-            title="Efectividad de Agentes IA"
-            subtitle="Porcentaje de ejecuciones exitosas sobre logs reales"
-            badge={`${(auditCharts.aiExecutionsByAgent || []).length} agentes`}
-            data={auditCharts.aiExecutionsByAgent}
-            labelKey="label"
-            valueKey="success_rate_pct"
-            valueLabel="Efectividad"
-            valueFormat="pct"
-            maxValue={100}
-            secondaryKey="total"
-            secondaryLabel="Ejecuciones"
-            secondaryFormat="number"
-            orientation="horizontal"
-            colorByItem={(item) => (Number(item?.error || 0) > Number(item?.success || 0) ? '#D97706' : '#059669')}
-            loading={loading}
-            emptyMessage="Sin ejecuciones de agentes IA registradas en MySQL."
-          />
-        </section>
+            <ApexBarChartCard
+              title="Efectividad de Agentes IA"
+              subtitle="Porcentaje de ejecuciones exitosas sobre logs reales"
+              badge={`${(auditCharts.aiExecutionsByAgent || []).length} agentes`}
+              data={auditCharts.aiExecutionsByAgent}
+              labelKey="label"
+              valueKey="success_rate_pct"
+              valueLabel="Efectividad"
+              valueFormat="pct"
+              maxValue={100}
+              secondaryKey="total"
+              secondaryLabel="Ejecuciones"
+              secondaryFormat="number"
+              orientation="horizontal"
+              colorByItem={(item) => (Number(item?.error || 0) > Number(item?.success || 0) ? '#D97706' : '#059669')}
+              loading={loading}
+              emptyMessage="Sin ejecuciones de agentes IA registradas en MySQL."
+            />
+          </section>
+        )}
+
+      {activeTab === 'traceability' && <PartsTraceabilityReportPanel />}
 
       {activeTab === 'audit' && (
         <section className="ios-card-lg flex shrink-0 min-h-[380px] flex-col justify-between gap-2.5 overflow-hidden p-4">
