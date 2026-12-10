@@ -7,6 +7,7 @@ const AUTH_TAG_LENGTH_BYTES = 16;
 const AES_KEY_BYTES = 32;
 
 function resolveEncryptionKey(explicitSecret = null) {
+  const activeNodeEnv = process.env.NODE_ENV || env.nodeEnv;
   const rawKey =
     explicitSecret ??
     process.env.DATA_ENCRYPTION_KEY ??
@@ -14,6 +15,13 @@ function resolveEncryptionKey(explicitSecret = null) {
     '';
 
   const trimmed = String(rawKey || '').trim();
+  if (activeNodeEnv === 'production' && (!trimmed || trimmed.length < AES_KEY_BYTES)) {
+    const fatalMsg =
+      '[SECURITY FATAL] DATA_ENCRYPTION_KEY obligatoria en producción (mínimo 32 caracteres).';
+    console.error(fatalMsg);
+    throw new Error(fatalMsg);
+  }
+
   if (trimmed) {
     if (/^[0-9a-f]{64}$/i.test(trimmed)) {
       return Buffer.from(trimmed, 'hex');
@@ -42,15 +50,15 @@ function resolveEncryptionKey(explicitSecret = null) {
     );
   }
 
-  const jwtFallbackSecret =
-    process.env.JWT_SECRET ||
-    env.jwt?.secret ||
-    'apex_oem_cr_dev_fallback_secret';
+  const devFallbackSecret = process.env.JWT_SECRET || env.jwt?.secret;
+  if (!devFallbackSecret) {
+    throw new Error('No hay clave disponible para derivar cifrado PII.');
+  }
 
   return Buffer.from(
     crypto.hkdfSync(
       'sha256',
-      Buffer.from(String(jwtFallbackSecret), 'utf8'),
+      Buffer.from(String(devFallbackSecret), 'utf8'),
       Buffer.from('apex-oem-cr-dev-jwt-pii-salt', 'utf8'),
       Buffer.from('aes-256-gcm-pii-v1', 'utf8'),
       AES_KEY_BYTES
