@@ -27,7 +27,12 @@ import { USER_ROLES } from '../config/constants.js';
 const router = Router();
 
 router.get('/bccr/current', getCurrentBccrRate);
-router.get('/civil-registry/:cedula', integrationRateLimiter, lookupCivilRegistryByCedula);
+router.get(
+  '/civil-registry/:cedula',
+  integrationRateLimiter,
+  authenticateJWT,
+  lookupCivilRegistryByCedula
+);
 router.get('/vehicles/models', integrationRateLimiter, getVehicleModelsByMakeYear);
 router.get('/vehicles/vin/:vin', integrationRateLimiter, decodeVehicleVin);
 router.get('/youtube/tutorials', integrationRateLimiter, getYoutubeTutorials);
