@@ -41,6 +41,11 @@ export const paymentAndLoyaltyService = {
     return Array.isArray(data?.data) ? data.data : [];
   },
 
+  async getBuyerDashboard() {
+    const { data } = await apiClient.get('/orders/my-dashboard');
+    return data?.data || null;
+  },
+
   async getOrderTracking(orderId) {
     const { data } = await apiClient.get(`/orders/${orderId}/tracking`);
     return data?.data || null;
