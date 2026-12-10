@@ -25,8 +25,11 @@ function parseCorsOrigins(rawValue) {
   );
 }
 
+const nodeEnv = process.env.NODE_ENV || 'development';
+const isProduction = nodeEnv === 'production';
+
 export const env = Object.freeze({
-  nodeEnv: process.env.NODE_ENV || 'development',
+  nodeEnv,
   port: parsePositiveInt(process.env.PORT, 4000),
   corsOrigins: parseCorsOrigins(process.env.CORS_ORIGIN || process.env.CORS_ORIGINS),
   db: Object.freeze({
@@ -41,7 +44,9 @@ export const env = Object.freeze({
     logging: process.env.DB_LOGGING === 'true',
   }),
   jwt: Object.freeze({
-    secret: process.env.JWT_SECRET || 'apex_oem_cr_dev_fallback_secret',
+    secret: isProduction
+      ? process.env.JWT_SECRET || ''
+      : process.env.JWT_SECRET || 'apex_oem_cr_dev_fallback_secret',
     expiresIn: process.env.JWT_EXPIRES_IN || '8h',
   }),
   security: Object.freeze({
@@ -64,7 +69,9 @@ export const env = Object.freeze({
     whatsapp: Object.freeze({
       accessToken: process.env.WHATSAPP_ACCESS_TOKEN || '',
       phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID || '',
-      verifyToken: process.env.WHATSAPP_VERIFY_TOKEN || 'apex_oem_cr_wa_verify_2026',
+      verifyToken: isProduction
+        ? process.env.WHATSAPP_VERIFY_TOKEN || ''
+        : process.env.WHATSAPP_VERIFY_TOKEN || 'apex_oem_cr_wa_verify_2026',
       appSecret: process.env.WHATSAPP_APP_SECRET || '',
       businessNumber: process.env.WHATSAPP_BUSINESS_NUMBER || '50680002739',
       apiVersion: process.env.WHATSAPP_API_VERSION || 'v20.0',
@@ -87,6 +94,8 @@ export const env = Object.freeze({
     google: Object.freeze({
       clientId: process.env.GOOGLE_CLIENT_ID || '',
       timeoutMs: parsePositiveInt(process.env.GOOGLE_AUTH_TIMEOUT_MS, 6000),
+      allowTestSandbox:
+        nodeEnv === 'test' && process.env.ALLOW_TEST_GOOGLE_SANDBOX === 'true',
     }),
   }),
   ai: Object.freeze({
@@ -111,5 +120,48 @@ export const env = Object.freeze({
     trustedMinUsd: parsePositiveInt(process.env.TRUSTED_MIN_USD, 250),
   }),
 });
+
+/**
+ * En producción (NODE_ENV=production) exige JWT_SECRET y DATA_ENCRYPTION_KEY
+ * de al menos 32 caracteres antes de exponer cualquier endpoint o cifrado.
+ */
+export function validateProductionSecrets({
+  activeNodeEnv = env.nodeEnv,
+  jwtSecret = env.jwt.secret,
+  dataEncryptionKey = env.security.dataEncryptionKey,
+  exitFn = (code) => process.exit(code),
+  logger = console,
+} = {}) {
+  if (activeNodeEnv !== 'production') {
+    return { ok: true, missing: [] };
+  }
+
+  const missing = [];
+  const cleanJwt = String(jwtSecret || '').trim();
+  const cleanEnc = String(dataEncryptionKey || '').trim();
+
+  if (!cleanJwt || cleanJwt.length < 32) {
+    missing.push('JWT_SECRET (mínimo 32 caracteres)');
+  }
+  if (!cleanEnc || cleanEnc.length < 32) {
+    missing.push('DATA_ENCRYPTION_KEY (mínimo 32 caracteres)');
+  }
+
+  if (missing.length > 0) {
+    logger.error(
+      `[SECURITY FATAL] Secretos obligatorios faltantes o inseguros en producción: ${missing.join(
+        ', '
+      )}. Deteniendo servidor.`
+    );
+    exitFn(1);
+    return { ok: false, missing };
+  }
+
+  return { ok: true, missing: [] };
+}
+
+if (isProduction) {
+  validateProductionSecrets();
+}
 
 export default env;
