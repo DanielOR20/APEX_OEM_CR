@@ -68,8 +68,18 @@ describe('Paso 1: Registro Civil CR (Hacienda/TSE) y Foto Real en Garaje', () =>
     expect(bad.status).toBe('invalid_format');
   });
 
-  test('GET /api/v1/integrations/civil-registry/:cedula validates cedula format publicly', async () => {
-    const res = await request(app).get('/api/v1/integrations/civil-registry/123');
+  test('GET /api/v1/integrations/civil-registry/:cedula requires JWT (401) and validates cedula format when authenticated (400)', async () => {
+    const unauth = await request(app).get('/api/v1/integrations/civil-registry/123');
+    expect(unauth.status).toBe(401);
+
+    const buyerToken = jwt.sign(
+      { id: 4, email: 'daniel@apexcr.com', role: USER_ROLES.COMPRADOR, status: USER_STATUSES.ACTIVO },
+      env.jwt.secret,
+      { expiresIn: '1h' }
+    );
+    const res = await request(app)
+      .get('/api/v1/integrations/civil-registry/123')
+      .set('Authorization', `Bearer ${buyerToken}`);
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('INVALID_CEDULA_FORMAT');
   });
