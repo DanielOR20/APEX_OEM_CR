@@ -36,3 +36,26 @@ export async function exportAuditCsv(req, res, next) {
     return next(error);
   }
 }
+
+export async function getPartsTraceabilityReport(req, res, next) {
+  try {
+    const report = await auditService.getAutomatedPartsTraceabilityReport(req.query || {});
+    return res.status(200).json({
+      success: true,
+      data: report,
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function exportPartsTraceabilityReportCsv(req, res, next) {
+  try {
+    const { filename, csvContent } = await auditService.exportPartsTraceabilityCsv(req.query || {});
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    return res.status(200).send(csvContent);
+  } catch (error) {
+    return next(error);
+  }
+}
