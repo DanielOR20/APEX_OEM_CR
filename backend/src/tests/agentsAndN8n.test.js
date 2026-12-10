@@ -307,6 +307,16 @@ describe('Paso 5: 17 AI Agents, RAG Grounding, AiExecutionLog & n8n Webhooks', (
       expect(Array.isArray(parsed.nodes)).toBe(true);
       expect(parsed.nodes.length).toBeGreaterThanOrEqual(3);
       expect(parsed.connections).toBeDefined();
+
+      if (
+        fileName === '02_notificaciones_aprobacion_logistica.json' ||
+        fileName === '03_baja_anonimizacion_ley8968.json'
+      ) {
+        const triggerNode = parsed.nodes.find((n) => n.type === 'n8n-nodes-base.webhook');
+        expect(triggerNode).toBeDefined();
+        expect(triggerNode.parameters?.authentication).toBe('headerAuth');
+        expect(triggerNode.credentials?.httpHeaderAuth?.name).toBe('x-n8n-secret');
+      }
     }
   });
 });
@@ -818,5 +828,73 @@ describe('Arquitectura 4 Capas y Lógica Enriquecida de los 16 Agentes', () => {
       .get('/api/v1/wishlist/recommendations')
       .set('Authorization', `Bearer ${adminToken}`);
     expect(forbidden.statusCode).toBe(403);
+  });
+
+  test('Previene IDOR en Agentes #2 y #17: comprador ignora input.user_id y fuerza actorUser.id', async () => {
+    const requestedGarageUserIds = [];
+    const requestedRecUserIds = [];
+
+    const orchestrator = createAgentOrchestrator({
+      catalogRepo: {
+        async findOemPartById(id) {
+          return {
+            id: Number(id),
+            oem_code: '5TA-11311-00-00',
+            name: 'Cilindro OEM',
+            motorcycle_id: 10,
+          };
+        },
+        async searchParts() {
+          return { items: [{ id: 1, oem_code: '5TA-11311-00-00', name: 'Cilindro OEM', motorcycle_id: 10 }] };
+        },
+      },
+      aiRepo: {
+        async getUserGarageWithVehicles(userId) {
+          requestedGarageUserIds.push(userId);
+          return [{ motorcycle_id: 10, motorcycle: { brand: 'Yamaha', model: 'YZ450F', year: 2024 } }];
+        },
+        async logExecution(entry) {
+          return entry;
+        },
+        async findDemoBuyerUser() {
+          return { id: 999 };
+        },
+      },
+      wishlistSvc: {
+        async getComplementaryRecommendations(userId) {
+          requestedRecUserIds.push(userId);
+          return {
+            totalOrders: 1,
+            discountEligible: false,
+            discountPercent: 0,
+            ordersRemainingForDiscount: 2,
+            recommendations: [],
+            sources_cited: ['orders'],
+          };
+        },
+      },
+    });
+
+    await orchestrator.executeAgent(
+      2,
+      { id: 4, role: USER_ROLES.COMPRADOR },
+      { oem_code: '5TA-11311-00-00', user_id: 999 }
+    );
+    expect(requestedGarageUserIds).toEqual([4]);
+
+    await orchestrator.executeAgent(
+      17,
+      { id: 4, role: USER_ROLES.COMPRADOR },
+      { user_id: 999 }
+    );
+    expect(requestedRecUserIds).toEqual([4]);
+
+    // Admin sí puede consultar un user_id específico para auditoría/soporte
+    await orchestrator.executeAgent(
+      17,
+      { id: 1, role: USER_ROLES.ADMIN },
+      { user_id: 77 }
+    );
+    expect(requestedRecUserIds).toEqual([4, 77]);
   });
 });
