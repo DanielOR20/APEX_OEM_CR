@@ -3,6 +3,7 @@ import {
   AI_EXECUTION_STATUSES,
   AVAILABILITY_TYPES,
   MODERATION_STATUSES,
+  USER_ROLES,
 } from '../config/constants.js';
 import { env } from '../config/env.js';
 import { CrmLead, MotorcycleCatalog, User, UserGarage } from '../models/index.js';
@@ -12,6 +13,7 @@ import { catalogRepository } from '../repositories/catalogRepository.js';
 import { catalogService } from '../services/catalogService.js';
 import { exchangeRateService, roundCurrency } from '../services/exchangeRateService.js';
 import { pricingService } from '../services/pricingService.js';
+import { wishlistService } from '../services/wishlistService.js';
 import { getAgentDefinition, listAgentsForRole } from './agentRegistry.js';
 import { retrieveAuthorizedChunks } from './ragKnowledgeBase.js';
 import { llmClient } from './llmClient.js';
@@ -185,6 +187,7 @@ export function createAgentOrchestrator({
   catalogSvc = catalogService,
   rateService = exchangeRateService,
   pricingSvc = pricingService,
+  wishlistSvc = wishlistService,
   ragRetriever = retrieveAuthorizedChunks,
   llmService = llmClient,
   aiConfig = env.ai,
@@ -1152,6 +1155,43 @@ export function createAgentOrchestrator({
         };
       }
 
+      case 17: {
+        let targetUserId = input.user_id ? Number(input.user_id) : null;
+        if (!targetUserId) {
+          if (actorUser?.role === USER_ROLES.COMPRADOR && actorUser?.id) {
+            targetUserId = Number(actorUser.id);
+          } else if (typeof aiRepo.findDemoBuyerUser === 'function') {
+            const demoBuyer = await aiRepo.findDemoBuyerUser();
+            targetUserId = Number(demoBuyer?.id || actorUser?.id || 0);
+          } else if (aiRepo === aiRepository) {
+            const demoBuyer =
+              (await User.findOne({ where: { email: 'daniel@apexcr.com' }, attributes: ['id'] })) ||
+              (await User.findOne({
+                where: { role: USER_ROLES.COMPRADOR },
+                attributes: ['id'],
+                order: [['id', 'ASC']],
+              }));
+            targetUserId = Number(demoBuyer?.id || actorUser?.id || 0);
+          } else {
+            targetUserId = Number(actorUser?.id || 0);
+          }
+        }
+
+        const recommendationPayload = await wishlistSvc.getAmazonStyleRecommendations(targetUserId, {
+          limit: Number(input.limit || 6),
+        });
+
+        const discountText = recommendationPayload.discountEligible
+          ? `12% de descuento estilo Amazon DESBLOQUEADO por ${recommendationPayload.totalOrders} pedidos.`
+          : `Lleva ${recommendationPayload.totalOrders}/3 pedidos (${recommendationPayload.ordersRemainingForDiscount} restante(s) para 12% OFF).`;
+
+        return {
+          summary: `Recomendador Amazon-Style (Agente #17): ${recommendationPayload.recommendations.length} repuesto(s) complementario(s) en MySQL para usuario #${targetUserId}. ${discountText}`,
+          sources_cited: recommendationPayload.sources_cited,
+          data: recommendationPayload,
+        };
+      }
+
       default:
         throw new AppError(`Agente #${agentNumber} no soportado.`, 404, 'AGENT_NOT_FOUND');
     }
@@ -1168,7 +1208,7 @@ export function createAgentOrchestrator({
 
       if (!agent) {
         throw new AppError(
-          `El agente #${rawAgentNumber} no existe en el registro oficial (1-16).`,
+          `El agente #${rawAgentNumber} no existe en el registro oficial (1-17).`,
           404,
           'AGENT_NOT_FOUND'
         );
