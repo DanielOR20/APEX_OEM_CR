@@ -286,12 +286,86 @@ export function createWorkshopService({
         .filter((v) => v.voucher_status === 'validated')
         .reduce(
           (acc, v) =>
-            acc + Number(v.settlement_amount_crc || workshop.loyalty_reimbursement_crc || 25000),
+            acc + Number(v.settlement_amount_crc ?? workshop.loyalty_reimbursement_crc ?? 0),
           0
         );
       const settledTotalCrc = vouchers
         .filter((v) => v.voucher_status === 'settled')
-        .reduce((acc, v) => acc + Number(v.settlement_amount_crc || 0), 0);
+        .reduce((acc, v) => acc + Number(v.settlement_amount_crc ?? 0), 0);
+
+      const QUOTE_STATUS_LABELS = {
+        [QUOTE_STATUSES.ENVIADA]: 'Enviadas',
+        [QUOTE_STATUSES.ACEPTADA]: 'Aceptadas',
+        [QUOTE_STATUSES.RECHAZADA]: 'Rechazadas',
+      };
+      const ORDER_STATUS_LABELS = {
+        [ORDER_STATUSES.CONFIRMADA]: 'Confirmada',
+        [ORDER_STATUSES.CONTACTO_HABILITADO]: 'Contacto Directo',
+        [ORDER_STATUSES.DESPACHO_ORIGEN]: 'Despacho Origen',
+        [ORDER_STATUSES.TRANSITO_AEREO]: 'Tránsito Aéreo',
+        [ORDER_STATUSES.ADUANA_CR]: 'Aduana CR',
+        [ORDER_STATUSES.RUTA_LOCAL]: 'Ruta Local CR',
+        [ORDER_STATUSES.ENTREGADA]: 'Entregada',
+      };
+
+      const quoteBuckets = new Map();
+      for (const q of Array.isArray(quotes) ? quotes : []) {
+        const key = String(q.status || 'enviada');
+        const current = quoteBuckets.get(key) || {
+          status: key,
+          label: QUOTE_STATUS_LABELS[key] || key,
+          count: 0,
+          total_usd: 0,
+        };
+        current.count += 1;
+        current.total_usd = roundCurrency(current.total_usd + (Number(q.price_usd) || 0));
+        quoteBuckets.set(key, current);
+      }
+      const quotesByStatusChart = Array.from(quoteBuckets.values()).sort((a, b) => b.count - a.count);
+
+      const orderBuckets = new Map();
+      for (const o of Array.isArray(orders) ? orders : []) {
+        const key = String(o.status || 'confirmada');
+        const current = orderBuckets.get(key) || {
+          status: key,
+          label: ORDER_STATUS_LABELS[key] || key,
+          count: 0,
+          total_usd: 0,
+          total_crc: 0,
+        };
+        current.count += 1;
+        current.total_usd = roundCurrency(current.total_usd + (Number(o.total_usd) || 0));
+        current.total_crc = roundCurrency(current.total_crc + (Number(o.total_crc) || 0));
+        orderBuckets.set(key, current);
+      }
+      const ordersByStatusChart = Array.from(orderBuckets.values()).sort((a, b) => b.count - a.count);
+
+      const systemBuckets = new Map();
+      for (const item of Array.isArray(inventory) ? inventory : []) {
+        const stockUnits = Number(item.stock_qty ?? 0);
+        if (stockUnits <= 0 || item.moderation_status === MODERATION_STATUSES.RECHAZADO) {
+          continue;
+        }
+        const sysName = String(item.oemPart?.system_name || 'Sistema OEM').trim() || 'Sistema OEM';
+        const current = systemBuckets.get(sysName) || {
+          system_name: sysName,
+          label: sysName,
+          offers_count: 0,
+          stock_units: 0,
+          count: 0,
+          total_value_usd: 0,
+        };
+        current.offers_count += 1;
+        current.stock_units += stockUnits;
+        current.count = current.stock_units;
+        current.total_value_usd = roundCurrency(
+          current.total_value_usd + (Number(item.price_usd) || 0) * stockUnits
+        );
+        systemBuckets.set(sysName, current);
+      }
+      const topInventorySystemsChart = Array.from(systemBuckets.values())
+        .sort((a, b) => b.stock_units - a.stock_units || b.offers_count - a.offers_count)
+        .slice(0, 8);
 
       return {
         workshop,
@@ -299,9 +373,16 @@ export function createWorkshopService({
           agreement_code:
             workshop.agreement_code || `APEX-CONV-${String(workshop.id).padStart(3, '0')}`,
           agreement_status: workshop.agreement_status || 'pending',
-          commission_rate: Number(workshop.commission_rate || 8),
+          commission_rate:
+            workshop.commission_rate !== undefined && workshop.commission_rate !== null
+              ? Number(workshop.commission_rate)
+              : 0,
           participates_in_loyalty: Boolean(workshop.participates_in_loyalty),
-          loyalty_reimbursement_crc: Number(workshop.loyalty_reimbursement_crc || 25000),
+          loyalty_reimbursement_crc:
+            workshop.loyalty_reimbursement_crc !== undefined &&
+            workshop.loyalty_reimbursement_crc !== null
+              ? Number(workshop.loyalty_reimbursement_crc)
+              : 0,
           agreement_signed_at: workshop.agreement_signed_at || null,
         },
         voucher_settlements: {
@@ -324,6 +405,11 @@ export function createWorkshopService({
           open_requests_count: openRequests.length,
           pending_reimbursement_crc: Number(pendingSettlementCrc.toFixed(2)),
           settled_reimbursement_crc: Number(settledTotalCrc.toFixed(2)),
+        },
+        charts: {
+          quotesByStatus: quotesByStatusChart,
+          ordersByStatus: ordersByStatusChart,
+          topInventorySystems: topInventorySystemsChart,
         },
       };
     },
