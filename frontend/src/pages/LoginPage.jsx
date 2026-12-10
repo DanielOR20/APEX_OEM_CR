@@ -16,40 +16,44 @@ import { useAuthController } from '../controllers/authController.js';
 import { ApexLogo } from '../components/ApexLogo';
 import { QuickAuthButtons } from '../components/QuickAuthButtons';
 
-const DEMO_ACCOUNTS = [
-  {
-    roleLabel: 'Comprador',
-    name: 'Daniel Rojas',
-    email: 'daniel@apexcr.com',
-    password: 'Comprador1234!',
-    description: 'Garaje personal, visor 3D OEM, cotizador BCCR y pedidos.',
-    icon: UserCheck,
-  },
-  {
-    roleLabel: 'Taller Autorizado',
-    name: 'MotoASAP Performance CR',
-    email: 'taller@motoasap.cr',
-    password: 'Taller1234!',
-    description: 'Inventario local, gestión de ofertas y despacho en Curridabat.',
-    icon: Wrench,
-  },
-  {
-    roleLabel: 'Administrador',
-    name: 'Admin General APEX',
-    email: 'admin@apexcr.com',
-    password: 'Admin1234!',
-    description: 'Moderación de inventario, validación de talleres y catálogo.',
-    icon: Shield,
-  },
-  {
-    roleLabel: 'Auditor',
-    name: 'Auditor Ley N.° 8968',
-    email: 'auditor@apexcr.com',
-    password: 'Auditor1234!',
-    description: 'Bitácora inmutable, cumplimiento ARCO y trazabilidad IA.',
-    icon: FileSearch,
-  },
-];
+const IS_DEV_MODE = import.meta.env.DEV;
+
+const DEMO_ACCOUNTS = import.meta.env.DEV
+  ? [
+      {
+        roleLabel: 'Comprador',
+        name: 'Daniel Rojas',
+        email: 'daniel@apexcr.com',
+        password: import.meta.env.VITE_DEMO_BUYER_PASSWORD || '',
+        description: 'Garaje personal, visor 3D OEM, cotizador BCCR y pedidos.',
+        icon: UserCheck,
+      },
+      {
+        roleLabel: 'Taller Autorizado',
+        name: 'MotoASAP Performance CR',
+        email: 'taller@motoasap.cr',
+        password: import.meta.env.VITE_DEMO_WORKSHOP_PASSWORD || '',
+        description: 'Inventario local, gestión de ofertas y despacho en Curridabat.',
+        icon: Wrench,
+      },
+      {
+        roleLabel: 'Administrador',
+        name: 'Admin General APEX',
+        email: 'admin@apexcr.com',
+        password: import.meta.env.VITE_DEMO_ADMIN_PASSWORD || '',
+        description: 'Moderación de inventario, validación de talleres y catálogo.',
+        icon: Shield,
+      },
+      {
+        roleLabel: 'Auditor',
+        name: 'Auditor Ley N.° 8968',
+        email: 'auditor@apexcr.com',
+        password: import.meta.env.VITE_DEMO_AUDITOR_PASSWORD || '',
+        description: 'Bitácora inmutable, cumplimiento ARCO y trazabilidad IA.',
+        icon: FileSearch,
+      },
+    ]
+  : [];
 
 export function LoginPage() {
   const { executeLogin, resolveRoleDashboardPath, extractControllerError } = useAuthController();
@@ -89,7 +93,9 @@ export function LoginPage() {
 
   const handleFillDemo = (account) => {
     setEmail(account.email);
-    setPassword(account.password);
+    if (account.password) {
+      setPassword(account.password);
+    }
     setSelectedDemoEmail(account.email);
     setErrorMsg('');
   };
@@ -97,10 +103,18 @@ export function LoginPage() {
   return (
     <div className="flex h-full flex-1 min-h-0 flex-col overflow-hidden">
       <div className="flex-1 min-h-0 apple-scroll py-2 pr-1">
-        <div className="mx-auto flex min-h-full w-full max-w-6xl items-center justify-center">
-          <div className="grid w-full gap-5 lg:grid-cols-12 items-stretch">
+        <div
+          className={`mx-auto flex min-h-full w-full items-center justify-center ${
+            IS_DEV_MODE ? 'max-w-6xl' : 'max-w-md'
+          }`}
+        >
+          <div
+            className={`grid w-full gap-5 items-stretch ${
+              IS_DEV_MODE ? 'lg:grid-cols-12' : 'grid-cols-1'
+            }`}
+          >
         {/* Login Card */}
-        <div className="lg:col-span-5 flex flex-col">
+        <div className={`${IS_DEV_MODE ? 'lg:col-span-5' : 'w-full'} flex flex-col`}>
           <div className="ios-card-lg flex flex-1 flex-col justify-between p-6">
             <div>
               <div className="flex items-center gap-3">
@@ -241,7 +255,8 @@ export function LoginPage() {
           </div>
         </div>
 
-        {/* 4 Demo Quick Access Cards */}
+        {/* 4 Demo Quick Access Cards (solo en desarrollo local) */}
+        {import.meta.env.DEV && (
         <div className="lg:col-span-7 flex flex-col">
           <div className="ios-card-lg flex flex-1 flex-col justify-between p-5">
             <div>
@@ -287,7 +302,9 @@ export function LoginPage() {
 
                     <div className="mt-2.5 rounded-lg border border-[#E5E7EB] bg-[#F5F5F7] px-2.5 py-1.5 font-mono-tech text-[10px] text-[#18181B]">
                       <div className="truncate">{account.email}</div>
-                      <div className="text-[#52525B]">{account.password}</div>
+                      {account.password && (
+                        <div className="text-[#52525B]">Credencial configurada (.env)</div>
+                      )}
                     </div>
                   </button>
                 );
@@ -295,6 +312,7 @@ export function LoginPage() {
             </div>
           </div>
         </div>
+        )}
           </div>
         </div>
       </div>
