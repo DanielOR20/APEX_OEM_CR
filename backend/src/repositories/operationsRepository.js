@@ -1,10 +1,12 @@
-import { Op } from 'sequelize';
+import { Op, fn, col } from 'sequelize';
 import {
   Workshop,
   User,
+  UserGarage,
   WorkshopInventory,
   OemPart,
   MotorcycleCatalog,
+  MotorcycleMaintenancePlan,
   PartRequest,
   WorkshopQuote,
   Order,
@@ -511,6 +513,47 @@ export const operationsRepository = {
     });
   },
 
+  async listBuyerGarageWithMaintenancePlans(buyerId) {
+    const garageEntries = await UserGarage.findAll({
+      where: { user_id: buyerId },
+      include: [
+        {
+          model: MotorcycleCatalog,
+          as: 'motorcycle',
+          attributes: ['id', 'brand', 'model', 'year'],
+          required: false,
+        },
+      ],
+      order: [['created_at', 'DESC']],
+    });
+
+    if (!Array.isArray(garageEntries) || garageEntries.length === 0) {
+      return { garageEntries: [], maintenancePlans: [] };
+    }
+
+    const motorcycleIds = [
+      ...new Set(
+        garageEntries
+          .map((entry) => Number(entry.motorcycle_id))
+          .filter((id) => Number.isInteger(id) && id > 0)
+      ),
+    ];
+
+    const maintenancePlans =
+      motorcycleIds.length > 0
+        ? await MotorcycleMaintenancePlan.findAll({
+            where: {
+              motorcycle_id: { [Op.in]: motorcycleIds },
+              is_active: true,
+              [Op.or]: [{ user_id: buyerId }, { user_id: null }],
+            },
+            order: [['interval_hours', 'ASC']],
+          })
+        : [];
+
+    return { garageEntries, maintenancePlans };
+  },
+
   async listPartRequestsByBuyer(buyerId) {
     return PartRequest.findAll({
       where: { buyer_id: buyerId },
@@ -599,11 +642,24 @@ export const operationsRepository = {
 
   // --- Gobernanza Administrativa ---
   async getAdminOverviewMetrics() {
+    const ORDER_STATUS_LABELS = {
+      [ORDER_STATUSES.CONFIRMADA]: 'Confirmada',
+      [ORDER_STATUSES.CONTACTO_HABILITADO]: 'Contacto Directo',
+      [ORDER_STATUSES.DESPACHO_ORIGEN]: 'Despacho Origen',
+      [ORDER_STATUSES.TRANSITO_AEREO]: 'Tránsito Aéreo',
+      [ORDER_STATUSES.ADUANA_CR]: 'Aduana CR',
+      [ORDER_STATUSES.RUTA_LOCAL]: 'Ruta Local CR',
+      [ORDER_STATUSES.ENTREGADA]: 'Entregada',
+    };
+    const ROLE_LABELS = {
+      [USER_ROLES.COMPRADOR]: 'Compradores',
+      [USER_ROLES.COLABORADOR]: 'Talleres',
+      [USER_ROLES.ADMIN]: 'Administradores',
+      [USER_ROLES.AUDITOR]: 'Auditores',
+    };
+
     const [
-      compradores,
-      colaboradores,
-      admins,
-      auditores,
+      usersByRoleRows,
       workshopsPending,
       workshopsApproved,
       inventoryPending,
@@ -612,11 +668,15 @@ export const operationsRepository = {
       activeOrders,
       openClaims,
       aiExecutionsTotal,
+      ordersByStatusRows,
+      partsBySystemRows,
+      recentOrdersTrendRows,
     ] = await Promise.all([
-      User.count({ where: { role: USER_ROLES.COMPRADOR } }),
-      User.count({ where: { role: USER_ROLES.COLABORADOR } }),
-      User.count({ where: { role: USER_ROLES.ADMIN } }),
-      User.count({ where: { role: USER_ROLES.AUDITOR } }),
+      User.findAll({
+        attributes: ['role', [fn('COUNT', col('id')), 'count']],
+        group: ['role'],
+        raw: true,
+      }),
       Workshop.count({ where: { approval_status: WORKSHOP_APPROVAL_STATUSES.PENDIENTE } }),
       Workshop.count({ where: { approval_status: WORKSHOP_APPROVAL_STATUSES.APROBADO } }),
       WorkshopInventory.count({
@@ -645,7 +705,83 @@ export const operationsRepository = {
         },
       }),
       AiExecutionLog.count(),
+      Order.findAll({
+        attributes: ['status', [fn('COUNT', col('id')), 'count']],
+        group: ['status'],
+        raw: true,
+      }),
+      OemPart.findAll({
+        attributes: ['system_name', [fn('COUNT', col('id')), 'count']],
+        group: ['system_name'],
+        raw: true,
+      }),
+      Order.findAll({
+        attributes: [
+          [fn('DATE', col('created_at')), 'date'],
+          [fn('COUNT', col('id')), 'count'],
+          [fn('SUM', col('total_usd')), 'total_usd'],
+          [fn('SUM', col('total_crc')), 'total_crc'],
+        ],
+        group: [fn('DATE', col('created_at'))],
+        order: [[fn('DATE', col('created_at')), 'DESC']],
+        limit: 14,
+        raw: true,
+      }),
     ]);
+
+    const roleMap = new Map();
+    for (const row of Array.isArray(usersByRoleRows) ? usersByRoleRows : []) {
+      const roleKey = String(row.role || '').trim();
+      if (roleKey) {
+        roleMap.set(roleKey, Number(row.count || 0));
+      }
+    }
+    const compradores = roleMap.get(USER_ROLES.COMPRADOR) || 0;
+    const colaboradores = roleMap.get(USER_ROLES.COLABORADOR) || 0;
+    const admins = roleMap.get(USER_ROLES.ADMIN) || 0;
+    const auditores = roleMap.get(USER_ROLES.AUDITOR) || 0;
+    const hasAnyUsers = roleMap.size > 0;
+
+    const usersByRoleChart = hasAnyUsers
+      ? [
+          { role: USER_ROLES.COMPRADOR, label: ROLE_LABELS[USER_ROLES.COMPRADOR], count: compradores },
+          { role: USER_ROLES.COLABORADOR, label: ROLE_LABELS[USER_ROLES.COLABORADOR], count: colaboradores },
+          { role: USER_ROLES.ADMIN, label: ROLE_LABELS[USER_ROLES.ADMIN], count: admins },
+          { role: USER_ROLES.AUDITOR, label: ROLE_LABELS[USER_ROLES.AUDITOR], count: auditores },
+        ]
+      : [];
+
+    const ordersByStatusChart = (Array.isArray(ordersByStatusRows) ? ordersByStatusRows : [])
+      .map((row) => ({
+        status: row.status,
+        label: ORDER_STATUS_LABELS[row.status] || String(row.status || 'Otro'),
+        count: Number(row.count || 0),
+      }))
+      .sort((a, b) => b.count - a.count);
+
+    const partsBySystemChart = (Array.isArray(partsBySystemRows) ? partsBySystemRows : [])
+      .map((row) => ({
+        system_name: row.system_name || 'Sistema OEM',
+        label: row.system_name || 'Sistema OEM',
+        count: Number(row.count || 0),
+      }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 8);
+
+    const recentOrdersTrendChart = (Array.isArray(recentOrdersTrendRows) ? recentOrdersTrendRows : [])
+      .map((row) => {
+        const rawDate =
+          row.date instanceof Date ? row.date.toISOString().slice(0, 10) : String(row.date || '').slice(0, 10);
+        return {
+          date: rawDate,
+          label: rawDate.length >= 10 ? `${rawDate.slice(8, 10)}/${rawDate.slice(5, 7)}` : rawDate,
+          orders_count: Number(row.count || 0),
+          count: Number(row.count || 0),
+          total_usd: Math.round((Number(row.total_usd || 0) + Number.EPSILON) * 100) / 100,
+          total_crc: Math.round((Number(row.total_crc || 0) + Number.EPSILON) * 100) / 100,
+        };
+      })
+      .reverse();
 
     return {
       users_by_role: {
@@ -668,6 +804,12 @@ export const operationsRepository = {
       },
       warranty_claims_abiertos: openClaims,
       ai_executions_total: aiExecutionsTotal,
+      charts: {
+        ordersByStatus: ordersByStatusChart,
+        partsBySystem: partsBySystemChart,
+        usersByRole: usersByRoleChart,
+        recentOrdersTrend: recentOrdersTrendChart,
+      },
     };
   },
 
