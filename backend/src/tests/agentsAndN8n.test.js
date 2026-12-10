@@ -666,7 +666,7 @@ describe('Arquitectura 4 Capas y Lógica Enriquecida de los 16 Agentes', () => {
     expect(byNum[16].data.sla_policy).toEqual({ local_cr_hours: 24, importacion_hours: 72 });
   });
 
-  test('Agente #17 (Amazon-Style): calcula recomendaciones complementarias en MySQL, descuento 12% >= 3 pedidos y RBAC /wishlist/recommendations', async () => {
+  test('Recomendador de Deseos y Compra Complementaria (módulo 17): calcula recomendaciones complementarias en MySQL, descuento 12% >= 3 pedidos y RBAC /wishlist/recommendations', async () => {
     const catalogPool = [
       {
         id: 301,
@@ -761,20 +761,24 @@ describe('Arquitectura 4 Capas y Lógica Enriquecida de los 16 Agentes', () => {
     };
 
     const twoOrdersSvc = buildWishlistSvcForOrdersCount(2);
-    const recTwo = await twoOrdersSvc.getAmazonStyleRecommendations(4, { limit: 4 });
+    const recTwo = await twoOrdersSvc.getComplementaryRecommendations(4, { limit: 4 });
     expect(recTwo.totalOrders).toBe(2);
     expect(recTwo.discountEligible).toBe(false);
     expect(recTwo.discountPercent).toBe(0);
     expect(recTwo.ordersRemainingForDiscount).toBe(1);
+    expect(recTwo.progressMessage).toContain('descuento automático por cliente frecuente');
+    expect(recTwo.progressMessage).not.toMatch(/amazon|Agente #17|Recomendaciones IA/i);
     expect(recTwo.recommendations.length).toBeGreaterThan(0);
     expect(recTwo.recommendations.every((r) => r.oem_part_id !== 301)).toBe(true);
     expect(recTwo.recommendations[0].discounted_usd).toBe(50);
 
     const fourOrdersSvc = buildWishlistSvcForOrdersCount(4);
-    const recFour = await fourOrdersSvc.getAmazonStyleRecommendations(4, { limit: 4 });
+    const recFour = await fourOrdersSvc.getComplementaryRecommendations(4, { limit: 4 });
     expect(recFour.totalOrders).toBe(4);
     expect(recFour.discountEligible).toBe(true);
     expect(recFour.discountPercent).toBe(12);
+    expect(recFour.progressMessage).toContain('Descuento automático por cliente frecuente (3+ pedidos)');
+    expect(recFour.progressMessage).not.toMatch(/amazon|Agente #17|Recomendaciones IA/i);
     expect(recFour.recommendations[0].reference_usd).toBe(50);
     expect(recFour.recommendations[0].discounted_usd).toBe(44);
     expect(recFour.recommendations[0].savings_usd).toBe(6);
@@ -796,6 +800,8 @@ describe('Arquitectura 4 Capas y Lógica Enriquecida de los 16 Agentes', () => {
 
     const a17Admin = await orchestrator.executeAgent(17, { id: 1, role: USER_ROLES.ADMIN }, {});
     expect(a17Admin.agent_number).toBe(17);
+    expect(a17Admin.summary).toContain('Recomendador de Deseos y Compra Complementaria');
+    expect(a17Admin.summary).not.toMatch(/amazon|Agente #17/i);
     expect(a17Admin.data.discountEligible).toBe(true);
     expect(a17Admin.data.totalOrders).toBe(4);
 
