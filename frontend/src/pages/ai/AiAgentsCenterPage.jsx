@@ -15,6 +15,8 @@ import {
   Clock,
   Layers,
   AlertTriangle,
+  Database,
+  Play,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { extractApiError, httpClient } from '../../api/httpClient';
@@ -51,9 +53,9 @@ const ARCHITECTURE_LAYERS = [
   {
     layer: 1,
     key: 'discovery_compatibility',
-    shortLabel: 'Capa 1 · OEM & 3D',
-    title: 'Capa 1 · Descubrimiento, Compatibilidad y Visor 3D',
-    summary: 'Agentes #1, #2, #3 y #5 · Reemplazos OEM, garaje, nodos 3D y solicitudes.',
+    shortLabel: 'Capa 1 · OEM, 3D & Recomendador',
+    title: 'Capa 1 · Descubrimiento, Compatibilidad, Visor 3D y Recomendador',
+    summary: 'Agentes #1, #2, #3, #5 y #17 · Reemplazos OEM, garaje, visor 3D, solicitudes y combos Amazon.',
   },
   {
     layer: 2,
@@ -78,6 +80,119 @@ const ARCHITECTURE_LAYERS = [
   },
 ];
 
+const AGENT_DEMO_PRESETS = Object.freeze({
+  1: {
+    tables: ['oem_parts', 'motorcycle_catalog', 'workshop_inventories'],
+    businessRule: 'Resuelve búsqueda por código OEM o texto, detecta reemplazos superseded_by_code y resume stock CR.',
+    demoQuery: '5TA-11311-00-00',
+    demoContext: { oem_code: '5TA-11311-00-00' },
+  },
+  2: {
+    tables: ['oem_parts', 'user_garages', 'motorcycle_catalog'],
+    businessRule: 'Cruza la pieza OEM y su sucesor contra las motos en UserGarage para dictaminar compatibilidad en 4 estados.',
+    demoQuery: '5TA-11311-00-00',
+    demoContext: { oem_code: '5TA-11311-00-00' },
+  },
+  3: {
+    tables: ['oem_parts', 'model_3d_assets', 'workshop_inventories'],
+    businessRule: 'Combina el nodo 3D seleccionado (mesh_node_id) con piezas adyacentes, citas RAG y stock local.',
+    demoQuery: 'Part1',
+    demoContext: { oem_code: '5TA-11311-00-00', mesh_node_id: 'Part1' },
+  },
+  4: {
+    tables: ['oem_parts', 'workshop_inventories', 'workshops', 'exchange_rate_logs'],
+    businessRule: 'Construye matriz comparativa local CR vs. importación con BCCR, IVA 13% y ahorro en colones.',
+    demoQuery: '5TA-11311-00-00',
+    demoContext: { oem_code: '5TA-11311-00-00', delivery_zone: 'gam' },
+  },
+  5: {
+    tables: ['oem_parts', 'part_requests', 'motorcycle_catalog'],
+    businessRule: 'Clasifica criticidad (inmoviliza_moto vs. preventivo) y sugiere códigos OEM para piezas no publicadas.',
+    demoQuery: 'Pistón forjado medida A para motor 250cc',
+    demoContext: { part_name: 'Pistón forjado medida A', symptom: 'Pérdida de compresión en cilindro' },
+  },
+  6: {
+    tables: ['oem_parts', 'motorcycle_catalog', 'maintenance_kits', 'exchange_rate_logs'],
+    businessRule: 'Arma kits de mantenimiento con piezas de desgaste de la moto y calcula ahorro local vs. importación.',
+    demoQuery: 'Yamaha YZ250F',
+    demoContext: { motoHint: 'Yamaha YZ250F', delivery_zone: 'gam' },
+  },
+  7: {
+    tables: ['oem_parts', 'workshop_inventories'],
+    businessRule: 'Pre-valida formato OEM, evidence_url, desviación >40% frente a referencia y días de entrega.',
+    demoQuery: '5TA-11311-00-00',
+    demoContext: {
+      oem_code: '5TA-11311-00-00',
+      availability_type: 'inmediato_cr',
+      delivery_days: 2,
+      price_usd: 325,
+      evidence_url: '/uploads/evidences/factura-oem-demo.pdf',
+    },
+  },
+  8: {
+    tables: ['legal_policies', 'oem_parts', 'audit_logs'],
+    businessRule: 'Recupera fragmentos RAG técnicos y normativos Ley N.° 8968 con score y sugerencia de escalamiento.',
+    demoQuery: '¿Cómo funciona la garantía de repuestos OEM y el programa 4=1 en Costa Rica?',
+    demoContext: {
+      question: '¿Cómo funciona la garantía de repuestos OEM y el programa 4=1 en Costa Rica?',
+    },
+  },
+  9: {
+    tables: ['warranty_claims', 'orders', 'workshops'],
+    businessRule: 'Evalúa evidencia, detalle técnico y ventana de garantía en días sin autocerrar el caso (auto_closed: false).',
+    demoQuery: 'Auditar reclamos de garantía abiertos y ventana de cobertura',
+    demoContext: { warranty_window_days: 30 },
+  },
+  10: {
+    tables: ['users', 'workshops', 'oem_parts', 'motorcycle_catalog', 'orders'],
+    businessRule: 'Consolida cobertura de catálogo, tasa de aprobación de talleres y cuello operativo en vivo.',
+    demoQuery: 'Consolidar métricas ejecutivas y cuello de botella operativo',
+    demoContext: {},
+  },
+  11: {
+    tables: ['orders', 'payment_transactions', 'exchange_rate_logs'],
+    businessRule: 'Concilia totales USD/CRC de órdenes contra tasa BCCR, margen plataforma (8%) y liquidación a talleres.',
+    demoQuery: 'Conciliación financiera USD/CRC y liquidación de talleres BCCR',
+    demoContext: {},
+  },
+  12: {
+    tables: ['legal_policies', 'user_consents', 'users', 'data_deletion_requests'],
+    businessRule: 'Calcula compliance_score (0-100) según políticas activas, consentimientos y bajas ARCO Ley 8968.',
+    demoQuery: 'Evaluar compliance_score Ley N.° 8968 y solicitudes ARCO',
+    demoContext: {},
+  },
+  13: {
+    tables: ['workshop_inventories', 'oem_parts', 'workshops'],
+    businessRule: 'Audita cola pendiente_aprobacion verificando vigencia superseded_by_code, factura y logística.',
+    demoQuery: 'Auditar autenticidad y evidencia en cola pendiente_aprobacion',
+    demoContext: {},
+  },
+  14: {
+    tables: ['workshop_inventories', 'oem_parts'],
+    businessRule: 'Calcula mediana por repuesto y marca sobreprecios (>40%) o dumping (<-40%) contra reference_usd.',
+    demoQuery: 'Analizar desviación estadística de precios y dumping en ofertas',
+    demoContext: {},
+  },
+  15: {
+    tables: ['workshop_inventories', 'user_garages', 'hour_meter_devices', 'crm_leads'],
+    businessRule: 'Detecta stock inmediato CR, rebajas y motos con horómetro alto para seguimiento CRM postventa.',
+    demoQuery: 'Cruzar stock local CR y horómetros para alertas CRM',
+    demoContext: {},
+  },
+  16: {
+    tables: ['orders', 'order_tracking_events'],
+    businessRule: 'Monitorea SLA diferenciado (24h local CR vs. 72h importación) en órdenes activas en tránsito.',
+    demoQuery: 'Auditar SLA logístico 24h local CR vs. 72h importación',
+    demoContext: { local_sla_hours: 24, import_sla_hours: 72 },
+  },
+  17: {
+    tables: ['orders', 'order_items', 'wishlist_alerts', 'user_garages', 'oem_parts'],
+    businessRule: 'Analiza compras previas y Wishlist para recomendar piezas OEM complementarias con 12% descuento si >= 3 pedidos.',
+    demoQuery: 'Recomendar repuestos complementarios con descuento por 3 pedidos',
+    demoContext: { limit: 6 },
+  },
+});
+
 function inferAgentLayer(agent) {
   if (agent?.architecture_layer) {
     return (
@@ -86,7 +201,7 @@ function inferAgentLayer(agent) {
     );
   }
   const num = Number(agent?.agent_number || 1);
-  if ([1, 2, 3, 5].includes(num)) return ARCHITECTURE_LAYERS[0];
+  if ([1, 2, 3, 5, 17].includes(num)) return ARCHITECTURE_LAYERS[0];
   if ([4, 6, 7, 8, 9].includes(num)) return ARCHITECTURE_LAYERS[1];
   if ([10, 11, 12].includes(num)) return ARCHITECTURE_LAYERS[2];
   return ARCHITECTURE_LAYERS[3];
@@ -134,6 +249,12 @@ function buildAgentPayload(agentNumber, rawText, selectedMotoId, selectedPartId,
       const customHours = Number.parseInt(text, 10);
       return customHours > 0 ? { stale_hours: customHours } : {};
     }
+    case 17:
+      return {
+        limit: 6,
+        ...(text ? { query: text } : {}),
+        ...(motoIdNum ? { motorcycle_id: motoIdNum } : {}),
+      };
     default:
       return text ? { query: text } : {};
   }
@@ -346,6 +467,43 @@ function StructuredOrchestratorInsights({ data }) {
           )}
         </div>
       )}
+
+      {/* Agente #17: Recomendador Estilo Amazon */}
+      {Array.isArray(data.recommendations) && (
+        <div className="rounded-xl border border-[#DDD6FE] bg-white p-3 space-y-2 text-[11px]">
+          <div className="flex flex-wrap items-center justify-between gap-2 font-mono-tech">
+            <span className="font-bold text-[#6D28D9]">
+              Pedidos válidos: {data.totalOrders ?? 0} · Sugerencias: {data.recommendations.length}
+            </span>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                data.discountEligible
+                  ? 'bg-emerald-50 text-emerald-700'
+                  : 'bg-amber-50 text-amber-800'
+              }`}
+            >
+              {data.discountEligible
+                ? `${data.discountPercent}% Descuento Desbloqueado (3+ pedidos)`
+                : `Faltan ${data.ordersRemainingForDiscount ?? 3} pedido(s) para 12% DTO`}
+            </span>
+          </div>
+          {data.recommendations.length > 0 && (
+            <div className="grid gap-1.5 sm:grid-cols-2">
+              {data.recommendations.slice(0, 4).map((rec) => (
+                <div key={rec.part_id || rec.oem_code} className="rounded-lg bg-[#F5F5F7] px-2.5 py-1.5">
+                  <div className="flex items-center justify-between gap-1 font-mono-tech font-bold text-[#09090B]">
+                    <span>{rec.oem_code}</span>
+                    <span className="text-[#6D28D9]">
+                      ${Number(rec.discounted_usd ?? rec.reference_usd ?? 0).toFixed(2)} USD
+                    </span>
+                  </div>
+                  <p className="truncate text-[10px] text-[#52525B]">{rec.name}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -489,6 +647,96 @@ export function AiAgentsCenterPage() {
     }
   };
 
+  const handleRunLiveDemo = async (agent) => {
+    const agentNum = Number(agent?.agent_number || 1);
+    const preset = AGENT_DEMO_PRESETS[agentNum] || {
+      tables: ['oem_parts', 'audit_logs'],
+      businessRule: agent?.description || '',
+      demoQuery: 'Consulta técnica APEX OEM CR',
+      demoContext: {},
+    };
+
+    setAgentGroupTab('layers');
+    setSelectedAgentNum(agentNum);
+    setPromptInput(preset.demoQuery || '');
+    setExecError('');
+    setExecuting(true);
+    setActiveBottomTab('response');
+
+    try {
+      const baseContext = { ...(preset.demoContext || {}) };
+
+      // Resolver moto real si aplica (ej. Agente #6 requiere motorcycle_id)
+      let resolvedMotoId = selectedMotoId ? Number(selectedMotoId) : undefined;
+      if (baseContext.motoHint) {
+        const hintWords = String(baseContext.motoHint).toLowerCase().split(/\s+/).filter(Boolean);
+        let matchedMoto = vehicles.find((v) =>
+          hintWords.every((w) => `${v.brand} ${v.model}`.toLowerCase().includes(w))
+        );
+        if (!matchedMoto && hintWords[0]) {
+          const remoteMotos = await catalogService
+            .listVehicles({ brand: hintWords[0], model: hintWords[1] || undefined, limit: 10 })
+            .catch(() => null);
+          matchedMoto = remoteMotos?.items?.[0] || null;
+        }
+        if (!matchedMoto) matchedMoto = vehicles[0] || null;
+        if (matchedMoto?.id) {
+          resolvedMotoId = Number(matchedMoto.id);
+          setSelectedMotoId(String(matchedMoto.id));
+        }
+        delete baseContext.motoHint;
+      } else if (agentNum === 6 && !resolvedMotoId && vehicles[0]?.id) {
+        resolvedMotoId = Number(vehicles[0].id);
+        setSelectedMotoId(String(vehicles[0].id));
+      }
+
+      // Resolver repuesto real cuando el agente requiere ID explícito (ej. Agente #2, #4)
+      let resolvedPartId = selectedPartId ? Number(selectedPartId) : undefined;
+      const targetCode = String(baseContext.oem_code || '').trim();
+      if (targetCode) {
+        let matchedPart = parts.find(
+          (p) => String(p.oem_code || '').toLowerCase() === targetCode.toLowerCase()
+        );
+        if (!matchedPart) {
+          const remoteRes = await catalogService.listParts({ oem_code: targetCode, limit: 1 }).catch(() => null);
+          matchedPart = remoteRes?.items?.[0] || null;
+        }
+        if (matchedPart?.id) {
+          resolvedPartId = Number(matchedPart.id);
+          setSelectedPartId(String(matchedPart.id));
+        } else if (!resolvedPartId && parts[0]?.id) {
+          resolvedPartId = Number(parts[0].id);
+        }
+      } else if (!resolvedPartId && parts[0]?.id) {
+        resolvedPartId = Number(parts[0].id);
+      }
+
+      const payload = {
+        ...buildAgentPayload(
+          agentNum,
+          preset.demoQuery,
+          resolvedMotoId,
+          resolvedPartId,
+          baseContext.delivery_zone || deliveryZone
+        ),
+        ...baseContext,
+        ...(agentNum === 4 && resolvedPartId ? { part_id: resolvedPartId } : {}),
+        ...(agentNum === 6 && resolvedMotoId ? { motorcycle_id: resolvedMotoId } : {}),
+      };
+
+      const { data } = await httpClient.post(`/ai/agents/${agentNum}/execute`, payload);
+      setExecResult(data?.data || null);
+      if (canViewAiLogs) {
+        loadLogs();
+      }
+    } catch (err) {
+      const apiErr = extractApiError(err);
+      setExecError(apiErr.message || `No se pudo probar el Agente #${agentNum} en vivo.`);
+    } finally {
+      setExecuting(false);
+    }
+  };
+
   const shownAgents =
     selectedLayerFilter === 0
       ? agents
@@ -521,7 +769,7 @@ export function AiAgentsCenterPage() {
             <div className="flex flex-wrap items-center gap-2">
               <span className="ios-pill bg-[#F3E8FF] text-[#6D28D9]">
                 <Sparkles className="h-3.5 w-3.5 text-[#9D00FF]" />
-                4 Capas de Arquitectura · {agents.length || 16} Agentes Sequelize + BCCR
+                4 Capas de Arquitectura · {agents.length || 17} Agentes Sequelize + BCCR
               </span>
               <span className="inline-flex items-center gap-1 rounded-full bg-[#F5F5F7] px-2.5 py-0.5 text-[11px] text-[#52525B]">
                 <ShieldCheck className="h-3 w-3 text-[#6D28D9]" />
@@ -550,7 +798,7 @@ export function AiAgentsCenterPage() {
 
       {/* Consola Principal con Scroll Interno Exclusivo */}
       <div className="grid flex-1 min-h-0 gap-4 lg:grid-cols-12 overflow-hidden">
-        {/* Columna Izquierda: 4 Capas + 16 Agentes */}
+        {/* Columna Izquierda: 4 Capas + 17 Agentes */}
         <div className="ios-card-lg lg:col-span-5 flex h-full min-h-0 flex-col justify-between gap-2.5 overflow-hidden p-4">
           <div className="shrink-0 space-y-2.5">
             <IosSegmentedTabs
@@ -561,7 +809,7 @@ export function AiAgentsCenterPage() {
                 setExecError('');
               }}
               tabs={[
-                { id: 'layers', label: `4 Capas (${agents.length || 16} Agentes)` },
+                { id: 'layers', label: `4 Capas (${agents.length || 17} Agentes)` },
                 { id: 'specialized', label: 'Consultas Rápidas (3)' },
               ]}
             />
@@ -659,18 +907,24 @@ export function AiAgentsCenterPage() {
                   {pagedAgents.map((agent) => {
                     const isSelected = Number(agent.agent_number) === Number(selectedAgentNum);
                     const layerInfo = inferAgentLayer(agent);
+                    const preset = AGENT_DEMO_PRESETS[Number(agent.agent_number)] || null;
                     return (
-                      <button
+                      <article
                         key={agent.agent_number}
-                        type="button"
-                        onClick={() => setSelectedAgentNum(agent.agent_number)}
-                        className={`ios-card flex h-auto flex-col justify-between p-3.5 text-left transition ${
+                        className={`ios-card flex h-auto flex-col justify-between gap-2.5 p-3.5 text-left transition ${
                           isSelected
                             ? 'border-[#6D28D9] ring-2 ring-[#9D00FF]/20'
                             : 'hover:border-[#6D28D9]/40'
                         }`}
                       >
-                        <div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedAgentNum(agent.agent_number);
+                            if (preset?.demoQuery) setPromptInput(preset.demoQuery);
+                          }}
+                          className="text-left w-full"
+                        >
                           <div className="flex items-center justify-between gap-1.5">
                             <span className="inline-flex items-center gap-1 font-mono-tech text-[10px] font-bold text-[#6D28D9]">
                               <Layers className="h-3 w-3" />#{agent.agent_number} ·{' '}
@@ -690,11 +944,41 @@ export function AiAgentsCenterPage() {
                           <h3 className="mt-1.5 text-xs font-bold text-[#09090B]">
                             {formatModuleTitle(agent.name)}
                           </h3>
-                          <p className="mt-1 line-clamp-3 text-[11px] leading-snug text-[#52525B]">
-                            {agent.description}
+                          <p className="mt-1 text-[11px] leading-snug text-[#52525B]">
+                            {preset?.businessRule || agent.description}
                           </p>
-                        </div>
-                      </button>
+                        </button>
+
+                        {preset?.tables && (
+                          <div className="space-y-1 border-t border-[#E5E7EB]/80 pt-2">
+                            <div className="flex flex-wrap items-center gap-1">
+                              <Database className="h-3 w-3 shrink-0 text-[#6D28D9]" />
+                              {preset.tables.map((tbl) => (
+                                <span
+                                  key={tbl}
+                                  className="rounded bg-[#F5F5F7] px-1.5 py-0.5 font-mono-tech text-[9px] font-semibold text-[#18181B]"
+                                >
+                                  {tbl}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        <button
+                          type="button"
+                          disabled={executing || !agent.enabled_for_user}
+                          onClick={() => handleRunLiveDemo(agent)}
+                          className={`inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px] font-semibold transition ${
+                            agent.enabled_for_user
+                              ? 'border border-[#6D28D9]/30 bg-[#F3E8FF]/70 text-[#6D28D9] hover:bg-[#6D28D9] hover:text-white disabled:opacity-50'
+                              : 'border border-[#E5E7EB] bg-[#F5F5F7] text-[#71717A] cursor-not-allowed'
+                          }`}
+                        >
+                          <Play className="h-3 w-3" />
+                          Probar en Vivo (1 Clic)
+                        </button>
+                      </article>
                     );
                   })}
                 </div>
@@ -909,7 +1193,7 @@ export function AiAgentsCenterPage() {
               </div>
             ) : (
               <div className="flex flex-1 items-center justify-center rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-6 text-center text-xs text-[#52525B]">
-                Selecciona una de las 4 capas arquitectónicas (16 agentes) o una consulta especializada para analizar compatibilidad, precios, cumplimiento Ley N.° 8968 o SLA logístico.
+                Selecciona una de las 4 capas arquitectónicas (17 agentes), pulsa &quot;Probar en Vivo (1 Clic)&quot; o ejecuta una consulta especializada para analizar compatibilidad, precios, recomendaciones Amazon, Ley N.° 8968 o SLA logístico.
               </div>
             )
           ) : (
