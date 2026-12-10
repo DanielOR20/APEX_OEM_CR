@@ -1164,14 +1164,12 @@ export function createAgentOrchestrator({
             const demoBuyer = await aiRepo.findDemoBuyerUser();
             targetUserId = Number(demoBuyer?.id || actorUser?.id || 0);
           } else if (aiRepo === aiRepository) {
-            const demoBuyer =
-              (await User.findOne({ where: { email: 'daniel@apexcr.com' }, attributes: ['id'] })) ||
-              (await User.findOne({
-                where: { role: USER_ROLES.COMPRADOR },
-                attributes: ['id'],
-                order: [['id', 'ASC']],
-              }));
-            targetUserId = Number(demoBuyer?.id || actorUser?.id || 0);
+            const firstBuyer = await User.findOne({
+              where: { role: USER_ROLES.COMPRADOR },
+              attributes: ['id'],
+              order: [['id', 'ASC']],
+            });
+            targetUserId = Number(firstBuyer?.id || actorUser?.id || 0);
           } else {
             targetUserId = Number(actorUser?.id || 0);
           }
