@@ -27,6 +27,15 @@ export async function getMyOrders(req, res, next) {
   }
 }
 
+export async function getBuyerDashboard(req, res, next) {
+  try {
+    const dashboard = await orderAndLogisticsService.getBuyerDashboard(req.user.id);
+    return res.status(200).json({ success: true, data: dashboard });
+  } catch (error) {
+    return next(error);
+  }
+}
+
 export async function getMyRequests(req, res, next) {
   try {
     const requests = await orderAndLogisticsService.getBuyerPartRequests(req.user.id);
