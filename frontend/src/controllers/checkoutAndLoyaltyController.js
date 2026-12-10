@@ -141,16 +141,28 @@ export const checkoutAndLoyaltyController = {
   },
 
   async loadBuyerDashboardOverview() {
-    const [garageRes, ordersRes, wishlistRes, loyaltyRes] = await Promise.allSettled([
+    const [garageRes, dashboardRes, wishlistRes, loyaltyRes] = await Promise.allSettled([
       catalogService.listGarage(),
-      paymentAndLoyaltyService.listMyOrders(),
+      paymentAndLoyaltyService.getBuyerDashboard(),
       catalogService.listWishlist(),
       paymentAndLoyaltyService.getMyLoyaltyStatus(),
     ]);
 
+    const dashboardData = dashboardRes.status === 'fulfilled' ? dashboardRes.value : null;
+    let orders = Array.isArray(dashboardData?.orders) ? dashboardData.orders : null;
+    if (!orders) {
+      orders = await paymentAndLoyaltyService.listMyOrders().catch(() => []);
+    }
+
     return {
       garage: garageRes.status === 'fulfilled' ? garageRes.value || [] : [],
-      orders: ordersRes.status === 'fulfilled' ? ordersRes.value || [] : [],
+      orders,
+      charts: dashboardData?.charts || {
+        ordersByStatus: [],
+        spendingBySystem: [],
+        garageMaintenanceProgress: [],
+      },
+      buyerMetrics: dashboardData?.metrics || null,
       wishlist: wishlistRes.status === 'fulfilled' ? wishlistRes.value || [] : [],
       loyaltyStatus: loyaltyRes.status === 'fulfilled' ? loyaltyRes.value : null,
     };
