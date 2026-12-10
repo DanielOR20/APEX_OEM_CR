@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   getWishlist,
+  getWishlistRecommendations,
   addWishlistAlert,
   removeWishlistAlert,
 } from '../controllers/wishlistController.js';
@@ -12,6 +13,7 @@ const router = Router();
 router.use(authenticateJWT, authorizeRoles(USER_ROLES.COMPRADOR));
 
 router.get('/', getWishlist);
+router.get('/recommendations', getWishlistRecommendations);
 router.post('/', addWishlistAlert);
 router.delete('/:id', removeWishlistAlert);
 
