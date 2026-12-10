@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { extractApiError, httpClient } from '../../services/apiClient';
 import { IosPagination, paginateItems } from '../../components/ui/IosUiControls';
+import { ApexBarChartCard } from '../../components/ui/ApexCharts';
 
 const STAGE_OPTIONS = [
   {
@@ -262,6 +263,23 @@ export function AdminCrmTab() {
   };
 
   const safeLeads = Array.isArray(leads) ? leads : [];
+  const crmPipelineChartData = useMemo(() => {
+    if (safeLeads.length === 0) return [];
+    return STAGE_OPTIONS.map((stageOpt) => {
+      const matched = safeLeads.filter((item) => item?.pipeline_stage === stageOpt.value);
+      const totalUsd = matched.reduce(
+        (sum, item) => sum + Number(item?.estimated_value_usd || 0),
+        0
+      );
+      return {
+        stage: stageOpt.value,
+        label: stageOpt.label,
+        count: matched.length,
+        total_usd: Math.round((totalUsd + Number.EPSILON) * 100) / 100,
+      };
+    });
+  }, [safeLeads]);
+
   const pagination = paginateItems(safeLeads, currentPage, 6);
   const paged = {
     ...pagination,
@@ -327,6 +345,44 @@ export function AdminCrmTab() {
             {formatUsdCurrency(kpi?.closed_won_usd)} facturados OEM
           </p>
         </div>
+      </section>
+
+      {/* Gráficas Dinámicas del Embudo CRM desde oportunidades reales */}
+      <section className="grid shrink-0 gap-3 lg:grid-cols-2">
+        <ApexBarChartCard
+          title="Embudo CRM por Etapa"
+          subtitle="Conteo real de oportunidades en seguimiento MX/Enduro"
+          badge={`${safeLeads.length} cargadas`}
+          data={crmPipelineChartData}
+          labelKey="label"
+          valueKey="count"
+          valueLabel="Oportunidades"
+          secondaryKey="total_usd"
+          secondaryLabel="Valor"
+          secondaryFormat="usd"
+          orientation="horizontal"
+          loading={loading}
+          emptyMessage="Sin oportunidades CRM para graficar."
+        />
+
+        <ApexBarChartCard
+          title="Valor Pipeline por Etapa (USD)"
+          subtitle="Suma estimada USD calculada desde oportunidades cargadas"
+          badge={formatUsdCurrency(
+            crmPipelineChartData.reduce((acc, s) => acc + Number(s.total_usd || 0), 0)
+          )}
+          data={crmPipelineChartData}
+          labelKey="label"
+          valueKey="total_usd"
+          valueLabel="Pipeline"
+          valueFormat="usd"
+          secondaryKey="count"
+          secondaryLabel="Casos"
+          secondaryFormat="number"
+          orientation="vertical"
+          loading={loading}
+          emptyMessage="Sin montos CRM en el filtro actual."
+        />
       </section>
 
       {/* Controles, Filtros por Etapa y Acciones */}
