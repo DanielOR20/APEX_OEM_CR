@@ -190,6 +190,18 @@ export const workshopAndAdminService = {
     return data?.data || null;
   },
 
+  async getCuratedCatalogImages() {
+    const { data } = await apiClient.get('/admin/catalog/curated-images');
+    return data?.data || { categories: {}, allImages: [] };
+  },
+
+  async updateCatalogPartImage(partId, imageUrl) {
+    const { data } = await apiClient.patch(`/admin/catalog/parts/${partId}/image`, {
+      image_url: imageUrl,
+    });
+    return data?.data || null;
+  },
+
   // --- Auditoría Solo Lectura ---
   async getAuditLogs(params = {}) {
     const { data } = await apiClient.get('/audit/logs', { params });
