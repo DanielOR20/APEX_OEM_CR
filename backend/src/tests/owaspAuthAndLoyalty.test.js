@@ -228,16 +228,49 @@ describe('OWASP Hardening, Google/Phone Auth, Delivery Profile & Loyalty Server 
     expect(accounts[0].free_vouchers_available).toBe(1);
   });
 
-  test('Google Auth verifies ID token when GOOGLE_CLIENT_ID configured and supports dev sandbox login', async () => {
+  test('Google Auth rejects missing GOOGLE_CLIENT_ID with 401 unless ALLOW_TEST_GOOGLE_SANDBOX=true in test mode and verifies real tokeninfo', async () => {
     const ctx = createMemoryAuthContext();
-    const resSandbox = await ctx.authService.authenticateWithGoogle({
-      email: 'rider.cr@gmail.com',
-      full_name: 'Rider Costa Rica',
-    });
-    expect(resSandbox.token).toBeTruthy();
-    expect(resSandbox.user.email).toBe('rider.cr@gmail.com');
-    expect(resSandbox.is_new_user).toBe(true);
-    expect(ctx.consents.length).toBe(2);
+    const prevSandboxFlag = process.env.ALLOW_TEST_GOOGLE_SANDBOX;
+    const prevNodeEnv = process.env.NODE_ENV;
+    delete process.env.ALLOW_TEST_GOOGLE_SANDBOX;
+
+    try {
+      // Sin GOOGLE_CLIENT_ID ni ALLOW_TEST_GOOGLE_SANDBOX=true -> rechaza 401 (fail-closed)
+      await expect(
+        ctx.authService.authenticateWithGoogle({
+          email: 'rider.cr@gmail.com',
+          full_name: 'Rider Costa Rica',
+        })
+      ).rejects.toMatchObject({ statusCode: 401, code: 'GOOGLE_AUTH_NOT_CONFIGURED' });
+
+      // En development/production nunca permite modo sandbox aunque la bandera esté en true
+      process.env.ALLOW_TEST_GOOGLE_SANDBOX = 'true';
+      process.env.NODE_ENV = 'development';
+      await expect(
+        ctx.authService.authenticateWithGoogle({
+          email: 'rider.cr@gmail.com',
+          full_name: 'Rider Costa Rica',
+        })
+      ).rejects.toMatchObject({ statusCode: 401, code: 'GOOGLE_AUTH_NOT_CONFIGURED' });
+
+      // Únicamente en NODE_ENV=test con ALLOW_TEST_GOOGLE_SANDBOX=true permite simulación de prueba
+      process.env.NODE_ENV = 'test';
+      const resSandbox = await ctx.authService.authenticateWithGoogle({
+        email: 'rider.cr@gmail.com',
+        full_name: 'Rider Costa Rica',
+      });
+      expect(resSandbox.token).toBeTruthy();
+      expect(resSandbox.user.email).toBe('rider.cr@gmail.com');
+      expect(resSandbox.is_new_user).toBe(true);
+      expect(ctx.consents.length).toBe(2);
+    } finally {
+      process.env.NODE_ENV = prevNodeEnv;
+      if (prevSandboxFlag === undefined) {
+        delete process.env.ALLOW_TEST_GOOGLE_SANDBOX;
+      } else {
+        process.env.ALLOW_TEST_GOOGLE_SANDBOX = prevSandboxFlag;
+      }
+    }
 
     // Verified Google Client ID flow via mocked Google tokeninfo endpoint
     const strictGoogleAuth = createAuthService({
