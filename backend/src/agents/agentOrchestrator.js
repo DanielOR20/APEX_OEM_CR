@@ -292,7 +292,10 @@ export function createAgentOrchestrator({
         }
 
         const part = toPlain(rawPart);
-        const targetUserId = input.user_id || actorUser.id;
+        const isPrivilegedActor =
+          actorUser?.role === USER_ROLES.ADMIN || actorUser?.role === USER_ROLES.AUDITOR;
+        const targetUserId =
+          isPrivilegedActor && input.user_id ? Number(input.user_id) : Number(actorUser.id);
         const garageEntries = input.motorcycle_id
           ? [{ motorcycle_id: Number(input.motorcycle_id) }]
           : typeof aiRepo.getUserGarageWithVehicles === 'function'
@@ -1156,11 +1159,17 @@ export function createAgentOrchestrator({
       }
 
       case 17: {
-        let targetUserId = input.user_id ? Number(input.user_id) : null;
-        if (!targetUserId) {
-          if (actorUser?.role === USER_ROLES.COMPRADOR && actorUser?.id) {
-            targetUserId = Number(actorUser.id);
-          } else if (typeof aiRepo.findDemoBuyerUser === 'function') {
+        const isPrivilegedActor =
+          actorUser?.role === USER_ROLES.ADMIN || actorUser?.role === USER_ROLES.AUDITOR;
+
+        let targetUserId = null;
+        if (actorUser?.role === USER_ROLES.COMPRADOR) {
+          // Un comprador siempre consulta únicamente su propia cuenta (evita IDOR)
+          targetUserId = Number(actorUser.id);
+        } else if (isPrivilegedActor && input.user_id) {
+          targetUserId = Number(input.user_id);
+        } else if (isPrivilegedActor) {
+          if (typeof aiRepo.findDemoBuyerUser === 'function') {
             const demoBuyer = await aiRepo.findDemoBuyerUser();
             targetUserId = Number(demoBuyer?.id || actorUser?.id || 0);
           } else if (aiRepo === aiRepository) {
@@ -1173,6 +1182,8 @@ export function createAgentOrchestrator({
           } else {
             targetUserId = Number(actorUser?.id || 0);
           }
+        } else {
+          targetUserId = Number(actorUser?.id || 0);
         }
 
         const recommendationPayload = await wishlistSvc.getComplementaryRecommendations(targetUserId, {
