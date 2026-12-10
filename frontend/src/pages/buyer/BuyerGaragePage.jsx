@@ -25,6 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import { resolveBackendAssetUrl } from '../../services/apiClient.js';
+import { catalogService } from '../../services/catalogService.js';
 import { garageAndHoursController } from '../../controllers/garageAndHoursController.js';
 import {
   IosModal,
@@ -106,6 +107,9 @@ export function BuyerGaragePage() {
   // Estado Validación Cruzada e Información Completa en Modales dedicados
   const [activeAgentEntry, setActiveAgentEntry] = useState(null);
   const [agentStates, setAgentStates] = useState({});
+  const [compatSearchQuery, setCompatSearchQuery] = useState('');
+  const [compatSearchResults, setCompatSearchResults] = useState([]);
+  const [searchingCompatParts, setSearchingCompatParts] = useState(false);
   const [activeInfoEntry, setActiveInfoEntry] = useState(null);
   const [uploadingPhotoForId, setUploadingPhotoForId] = useState(null);
   const [infoModalNotice, setInfoModalNotice] = useState({ type: '', text: '' });
@@ -468,9 +472,17 @@ export function BuyerGaragePage() {
   };
 
   const runAgent2Validation = async (entry, customPartId = null, customOemCode = '') => {
+    const isFreshOpen =
+      !activeAgentEntry || Number(activeAgentEntry.id) !== Number(entry.id);
+    if (isFreshOpen) {
+      setCompatSearchQuery('');
+      setCompatSearchResults([]);
+    }
+
+    const pool = compatSearchResults.length > 0 ? compatSearchResults : catalogParts;
     const fallbackPart =
-      catalogParts.find((p) => Number(p.motorcycle_id) === Number(entry.motorcycle_id)) ||
-      catalogParts[0];
+      pool.find((p) => Number(p.motorcycle_id) === Number(entry.motorcycle_id)) ||
+      pool[0];
 
     const targetPartId = customPartId || fallbackPart?.id || undefined;
     const targetOemCode = customOemCode || fallbackPart?.oem_code || undefined;
@@ -516,6 +528,54 @@ export function BuyerGaragePage() {
     }
   };
 
+  useEffect(() => {
+    if (!activeAgentEntry) return undefined;
+    const trimmed = compatSearchQuery.trim();
+    const timer = setTimeout(async () => {
+      setSearchingCompatParts(true);
+      try {
+        const params = trimmed
+          ? { q: trimmed, limit: 30 }
+          : { motorcycle_id: activeAgentEntry.motorcycle_id, limit: 25 };
+        const res = await catalogService.listParts(params);
+        const remoteItems = Array.isArray(res?.items) ? res.items : [];
+        if (remoteItems.length > 0) {
+          setCompatSearchResults(remoteItems);
+        } else if (trimmed) {
+          setCompatSearchResults([]);
+        }
+      } catch {
+        // Mantiene lista base catalogParts en memoria si falla búsqueda auxiliar
+      } finally {
+        setSearchingCompatParts(false);
+      }
+    }, 240);
+    return () => clearTimeout(timer);
+  }, [activeAgentEntry, compatSearchQuery]);
+
+  const compatSelectableParts = useMemo(() => {
+    const trimmed = compatSearchQuery.trim().toLowerCase();
+    const basePool = compatSearchResults.length > 0 ? compatSearchResults : catalogParts;
+    const mergedMap = new Map();
+    for (const part of [...basePool, ...catalogParts]) {
+      if (part?.id && !mergedMap.has(part.id)) {
+        mergedMap.set(part.id, part);
+      }
+    }
+    const allUnique = [...mergedMap.values()];
+    if (!trimmed) {
+      return allUnique.slice(0, 60);
+    }
+    return allUnique
+      .filter(
+        (p) =>
+          String(p.oem_code || '').toLowerCase().includes(trimmed) ||
+          String(p.name || '').toLowerCase().includes(trimmed) ||
+          String(p.system_name || '').toLowerCase().includes(trimmed)
+      )
+      .slice(0, 40);
+  }, [compatSearchQuery, compatSearchResults, catalogParts]);
+
   const {
     pageItems,
     currentPage,
@@ -525,6 +585,10 @@ export function BuyerGaragePage() {
 
   const activeAgentState = activeAgentEntry ? agentStates[activeAgentEntry.id] || {} : {};
   const activeVerdict = activeAgentState.result?.data?.verdict;
+  const evaluatedPartObj =
+    compatSelectableParts.find(
+      (p) => String(p.id) === String(activeAgentState.selectedPartId)
+    ) || null;
 
   return (
     <div className="flex h-full flex-1 min-h-0 flex-col gap-3 overflow-hidden">
@@ -1061,35 +1125,63 @@ export function BuyerGaragePage() {
       >
         {activeAgentEntry && (
           <div className="space-y-4 text-xs">
-            {catalogParts.length > 0 && (
+            <div className="space-y-2.5">
               <div>
                 <label className="mb-1 block text-xs font-semibold text-[#18181B]">
-                  Repuesto OEM a evaluar
+                  Buscar pieza por código OEM o nombre en MySQL
+                </label>
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#52525B]" />
+                  <input
+                    type="text"
+                    value={compatSearchQuery}
+                    onChange={(e) => setCompatSearchQuery(e.target.value)}
+                    placeholder="Ej. B2W-11311, pistón, filtro de aceite, disco freno..."
+                    className="ios-input py-2 pl-8 pr-8 text-xs"
+                  />
+                  {searchingCompatParts && (
+                    <Loader2 className="absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-[#6D28D9]" />
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[#18181B]">
+                  Repuesto OEM a evaluar ({compatSelectableParts.length})
                 </label>
                 <select
                   value={activeAgentState.selectedPartId || ''}
                   onChange={(e) => {
-                    const picked = catalogParts.find(
+                    const picked = compatSelectableParts.find(
                       (p) => String(p.id) === e.target.value
                     );
-                    runAgent2Validation(activeAgentEntry, picked?.id, picked?.oem_code);
+                    if (picked) {
+                      runAgent2Validation(activeAgentEntry, picked.id, picked.oem_code);
+                    }
                   }}
                   className="ios-input text-xs"
                 >
-                  {catalogParts.map((part) => (
-                    <option key={part.id} value={part.id}>
-                      {part.oem_code} · {part.name} ({part.motorcycle?.brand})
-                    </option>
-                  ))}
+                  {compatSelectableParts.length === 0 ? (
+                    <option value="">Sin coincidencias para "{compatSearchQuery}"</option>
+                  ) : (
+                    compatSelectableParts.map((part) => (
+                      <option key={part.id} value={part.id}>
+                        {part.oem_code} · {part.name}
+                        {part.motorcycle?.brand
+                          ? ` (${part.motorcycle.brand} ${part.motorcycle.model || ''})`
+                          : ''}
+                      </option>
+                    ))
+                  )}
                 </select>
               </div>
-            )}
+            </div>
 
             {activeAgentState.loading && (
               <div className="flex items-center justify-center gap-2 rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-6">
                 <Loader2 className="h-5 w-5 animate-spin text-[#6D28D9]" />
                 <span className="font-semibold text-[#09090B]">
-                  Ejecutando verificación cruzada OEM...
+                  Ejecutando verificación cruzada OEM en MySQL...
                 </span>
               </div>
             )}
@@ -1101,41 +1193,122 @@ export function BuyerGaragePage() {
               </div>
             )}
 
-            {!activeAgentState.loading && activeAgentState.result && (
-              <div className="rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-4 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-full px-3 py-1 font-mono-tech text-xs font-bold ${
-                      activeVerdict === 'compatible'
-                        ? 'bg-emerald-50 text-emerald-700'
-                        : activeVerdict === 'no_compatible'
-                        ? 'bg-red-50 text-red-700'
-                        : 'bg-amber-50 text-amber-800'
-                    }`}
-                  >
-                    {activeVerdict === 'compatible' ? (
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                    ) : (
-                      <XCircle className="h-3.5 w-3.5" />
-                    )}
-                    {activeVerdict || 'evaluado'}
-                  </span>
+            {!activeAgentState.loading && activeAgentState.result && (() => {
+              const isCompatible =
+                activeVerdict === 'compatible' || activeVerdict === 'compatible_exacto';
+              const isCompatibleRevision = activeVerdict === 'compatible_por_reemplazo_oem';
+              const isNotCompatible = activeVerdict === 'no_compatible';
 
-                  <span className="font-mono-tech text-[11px] text-[#52525B]">
-                    {activeAgentState.result.latency_ms ?? 0}ms
-                  </span>
+              const verdictLabel = isCompatible
+                ? 'Compatible'
+                : isCompatibleRevision
+                  ? 'Compatible con revisión (Reemplazo OEM)'
+                  : isNotCompatible
+                    ? 'No compatible'
+                    : 'Revisión requerida';
+
+              const verdictBadgeClass = isCompatible
+                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                : isCompatibleRevision
+                  ? 'bg-[#F3E8FF] text-[#6D28D9] border border-[#DDD6FE]'
+                  : isNotCompatible
+                    ? 'bg-red-50 text-red-700 border border-red-200'
+                    : 'bg-amber-50 text-amber-800 border border-amber-200';
+
+              const resultData = activeAgentState.result.data || {};
+              const replacementPart = resultData.replacement_part || null;
+
+              return (
+                <div className="rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-mono-tech text-xs font-bold ${verdictBadgeClass}`}
+                    >
+                      {isCompatible || isCompatibleRevision ? (
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                      ) : isNotCompatible ? (
+                        <XCircle className="h-3.5 w-3.5" />
+                      ) : (
+                        <AlertCircle className="h-3.5 w-3.5" />
+                      )}
+                      {verdictLabel}
+                    </span>
+
+                    <span className="font-mono-tech rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#52525B]">
+                      {activeAgentState.result.latency_ms ?? 0} ms
+                    </span>
+                  </div>
+
+                  <p className="leading-relaxed text-[#18181B]">
+                    {activeAgentState.result.summary}
+                  </p>
+
+                  <div className="grid gap-2 sm:grid-cols-2 rounded-xl border border-[#E5E7EB] bg-white p-3">
+                    <div>
+                      <span className="block text-[10px] font-semibold uppercase text-[#71717A]">
+                        Pieza OEM Evaluada
+                      </span>
+                      <div className="font-bold text-[#09090B]">
+                        {evaluatedPartObj?.name ||
+                          resultData.oem_code ||
+                          activeAgentState.oemCode ||
+                          'Repuesto OEM'}
+                      </div>
+                      <div className="font-mono-tech text-[11px] text-[#6D28D9]">
+                        {resultData.oem_code || evaluatedPartObj?.oem_code || 'N/D'}
+                        {evaluatedPartObj?.system_name ? ` · ${evaluatedPartObj.system_name}` : ''}
+                      </div>
+                    </div>
+                    <div>
+                      <span className="block text-[10px] font-semibold uppercase text-[#71717A]">
+                        Motocicleta del Garaje
+                      </span>
+                      <div className="font-bold text-[#09090B]">
+                        {activeAgentEntry.motorcycle?.brand} {activeAgentEntry.motorcycle?.model} (
+                        {activeAgentEntry.motorcycle?.year})
+                      </div>
+                      <div className="font-mono-tech text-[11px] text-[#52525B]">
+                        {activeAgentEntry.motorcycle?.engine_cc
+                          ? `${activeAgentEntry.motorcycle.engine_cc}cc · `
+                          : ''}
+                        {Number(activeAgentEntry.total_engine_hours || 0)}h acumuladas
+                      </div>
+                    </div>
+                    {replacementPart && (
+                      <div className="sm:col-span-2 rounded-lg border border-[#DDD6FE] bg-[#F3E8FF]/60 p-2 text-[11px] text-[#18181B]">
+                        <strong className="text-[#6D28D9]">Reemplazo OEM Oficial:</strong>{' '}
+                        {replacementPart.oem_code} · {replacementPart.name}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-[#52525B]">
+                      <ShieldCheck className="h-3.5 w-3.5 text-[#6D28D9]" />
+                      {(activeAgentState.result.sources_cited || []).map((src, idx) => (
+                        <span
+                          key={idx}
+                          className="rounded-full border border-[#DDD6FE] bg-white px-2 py-0.5 font-semibold text-[#6D28D9]"
+                        >
+                          {src}
+                        </span>
+                      ))}
+                    </div>
+
+                    {resultData.oem_part_id && (
+                      <Link
+                        to={`/comprador/piezas/${resultData.oem_part_id}`}
+                        onClick={() => setActiveAgentEntry(null)}
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-[#6D28D9] hover:text-[#5B21B6]"
+                      >
+                        Abrir ficha y ofertas
+                        <ArrowRight className="h-3 w-3" />
+                      </Link>
+                    )}
+                  </div>
                 </div>
-                <p className="leading-relaxed text-[#18181B]">
-                  {activeAgentState.result.summary}
-                </p>
-                <div className="flex items-center gap-1.5 text-[11px] text-[#52525B]">
-                  <ShieldCheck className="h-3.5 w-3.5 text-[#6D28D9]" />
-                  <span>
-                    Fuentes: {(activeAgentState.result.sources_cited || []).join(' · ')}
-                  </span>
-                </div>
-              </div>
-            )}
+              );
+            })()}
           </div>
         )}
       </IosModal>
