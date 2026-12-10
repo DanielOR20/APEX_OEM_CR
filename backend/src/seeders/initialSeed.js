@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import bcrypt from 'bcryptjs';
@@ -50,13 +51,42 @@ import { getMotoImageUrl, getPartImageUrl } from './imageManifest.js';
 const SALT_ROUNDS = 10;
 const SEED_EXCHANGE_RATE = 512.8;
 
-async function seedUsers() {
+function resolveSeedPassword(explicitPassword, envKey, devFallback) {
+  const fromArg = String(explicitPassword || '').trim();
+  if (fromArg) return fromArg;
+  const fromEnv = String(process.env[envKey] || '').trim();
+  if (fromEnv) return fromEnv;
+  if (process.env.NODE_ENV === 'production') {
+    // En producción genera clave aleatoria fuerte si no fue definida por variable de entorno
+    return crypto.randomBytes(24).toString('hex');
+  }
+  return devFallback;
+}
+
+async function seedUsers(seedPasswords = {}) {
+  const adminPassword = resolveSeedPassword(seedPasswords.admin, 'SEED_ADMIN_PASSWORD', 'Admin1234!');
+  const auditorPassword = resolveSeedPassword(
+    seedPasswords.auditor,
+    'SEED_AUDITOR_PASSWORD',
+    'Auditor1234!'
+  );
+  const workshopPassword = resolveSeedPassword(
+    seedPasswords.workshop,
+    'SEED_WORKSHOP_PASSWORD',
+    'Taller1234!'
+  );
+  const buyerPassword = resolveSeedPassword(
+    seedPasswords.buyer,
+    'SEED_BUYER_PASSWORD',
+    'Comprador1234!'
+  );
+
   const usersSpec = [
     {
       email: 'admin@apexcr.com',
       full_name: 'Administrador APEX OEM CR',
       phone: '+506 2200-1000',
-      plainPassword: 'Admin1234!',
+      plainPassword: adminPassword,
       role: USER_ROLES.ADMIN,
       status: USER_STATUSES.ACTIVO,
     },
@@ -64,7 +94,7 @@ async function seedUsers() {
       email: 'auditor@apexcr.com',
       full_name: 'Auditor Legal y Cumplimiento',
       phone: '+506 2200-2000',
-      plainPassword: 'Auditor1234!',
+      plainPassword: auditorPassword,
       role: USER_ROLES.AUDITOR,
       status: USER_STATUSES.ACTIVO,
     },
@@ -72,7 +102,7 @@ async function seedUsers() {
       email: 'taller@motoasap.cr',
       full_name: 'Encargado MotoASAP Performance CR',
       phone: '+506 2272-4500',
-      plainPassword: 'Taller1234!',
+      plainPassword: workshopPassword,
       role: USER_ROLES.COLABORADOR,
       status: USER_STATUSES.ACTIVO,
     },
@@ -80,7 +110,7 @@ async function seedUsers() {
       email: 'ventas@endurocr.cr',
       full_name: 'Gerencia Enduro & MX Parts Escazú',
       phone: '+506 2289-7100',
-      plainPassword: 'Taller1234!',
+      plainPassword: workshopPassword,
       role: USER_ROLES.COLABORADOR,
       status: USER_STATUSES.ACTIVO,
     },
@@ -88,7 +118,7 @@ async function seedUsers() {
       email: 'solicitud@tallerheredia.cr',
       full_name: 'Representante Precision Moto Heredia',
       phone: '+506 2239-8420',
-      plainPassword: 'Taller1234!',
+      plainPassword: workshopPassword,
       role: USER_ROLES.COLABORADOR,
       status: USER_STATUSES.PENDIENTE,
     },
@@ -96,7 +126,7 @@ async function seedUsers() {
       email: 'daniel@apexcr.com',
       full_name: 'Daniel Ortega',
       phone: '+506 8845-2210',
-      plainPassword: 'Comprador1234!',
+      plainPassword: buyerPassword,
       role: USER_ROLES.COMPRADOR,
       status: USER_STATUSES.ACTIVO,
     },
@@ -1895,10 +1925,10 @@ export async function seedCrmLeads(existingUsersMap = null) {
   };
 }
 
-export async function runInitialSeed({ sync = true } = {}) {
+export async function runInitialSeed({ sync = true, seedPasswords = {} } = {}) {
   await connectDatabase({ sync });
 
-  const usersMap = await seedUsers();
+  const usersMap = await seedUsers(seedPasswords);
   const policies = await seedLegalPoliciesAndConsents(usersMap);
   const workshops = await seedWorkshops(usersMap);
   const catalogCtx = await seedCatalogGarageAnd3D(usersMap['daniel@apexcr.com']);
@@ -1942,7 +1972,10 @@ export async function runInitialSeed({ sync = true } = {}) {
   };
 }
 
-export async function ensureInitialCatalogSeeded({ minOemParts = 3000 } = {}) {
+export async function ensureInitialCatalogSeeded({
+  minOemParts = 3000,
+  seedPasswords = {},
+} = {}) {
   const [
     partsCount,
     b2wPart,
@@ -1989,7 +2022,7 @@ export async function ensureInitialCatalogSeeded({ minOemParts = 3000 } = {}) {
   }
 
   if (partsCount < 35 || !b2wPart || !kxCylinder) {
-    const summary = await runInitialSeed({ sync: false });
+    const summary = await runInitialSeed({ sync: false, seedPasswords });
     return {
       seeded: true,
       ...summary,
