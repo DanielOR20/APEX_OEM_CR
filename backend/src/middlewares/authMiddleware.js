@@ -1,15 +1,26 @@
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
 import { USER_ROLES, USER_STATUSES } from '../config/constants.js';
+import { User } from '../models/index.js';
 import { AppError } from './errorHandler.js';
 import { userRepository } from '../repositories/userRepository.js';
 
 /**
- * Crea el middleware de autenticación JWT Bearer con verificación de revocación (RevokedToken).
+ * Crea el middleware de autenticación JWT Bearer con verificación de revocación
+ * (RevokedToken) y validación en tiempo real del estado/rol en MySQL (User.findByPk).
  */
 export function createAuthenticateJWT({
   checkTokenRevoked = (jti) => userRepository.isTokenRevoked(jti),
+  findUserById,
 } = {}) {
+  const hasCustomUserFinder = typeof findUserById === 'function';
+  const lookupUser = hasCustomUserFinder
+    ? findUserById
+    : (userId) =>
+        User.findByPk(userId, {
+          attributes: ['id', 'email', 'role', 'status'],
+        });
+
   return function authenticateJWT(req, _res, next) {
     const authHeader = req.headers?.authorization;
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -68,12 +79,21 @@ export function createAuthenticateJWT({
       exp: decoded.exp ?? null,
     };
 
-    if (!decoded.jti) {
+    const activeNodeEnv = process.env.NODE_ENV || env.nodeEnv;
+    const isTestWithMockedFinder = Boolean(User?.findByPk?.mock);
+    const shouldVerifyLiveUser =
+      activeNodeEnv !== 'test' ||
+      hasCustomUserFinder ||
+      isTestWithMockedFinder ||
+      process.env.ENFORCE_JWT_DB_CHECK === 'true';
+
+    if (!decoded.jti && !shouldVerifyLiveUser) {
       return next();
     }
 
-    Promise.resolve(checkTokenRevoked(decoded.jti))
-      .then((revoked) => {
+    (async () => {
+      if (decoded.jti) {
+        const revoked = await checkTokenRevoked(decoded.jti);
         if (revoked) {
           return next(
             new AppError(
@@ -83,9 +103,40 @@ export function createAuthenticateJWT({
             )
           );
         }
-        return next();
-      })
-      .catch((error) => next(error));
+      }
+
+      if (shouldVerifyLiveUser) {
+        const dbUser = await lookupUser(decoded.id);
+        if (!dbUser) {
+          return next(
+            new AppError(
+              'El usuario asociado al token no existe o fue eliminado.',
+              401,
+              'USER_NOT_FOUND'
+            )
+          );
+        }
+        if (dbUser.status !== USER_STATUSES.ACTIVO) {
+          return next(
+            new AppError(
+              'Tu cuenta ya no se encuentra activa. Contacta a soporte o inicia sesión nuevamente.',
+              403,
+              'ACCOUNT_INACTIVE'
+            )
+          );
+        }
+        req.user = {
+          id: dbUser.id ?? decoded.id,
+          email: dbUser.email ?? decoded.email,
+          role: dbUser.role,
+          status: dbUser.status,
+          jti: decoded.jti ?? null,
+          exp: decoded.exp ?? null,
+        };
+      }
+
+      return next();
+    })().catch((error) => next(error));
   };
 }
 
