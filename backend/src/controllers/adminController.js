@@ -181,3 +181,25 @@ export async function settleLoyaltyVoucher(req, res, next) {
     return next(error);
   }
 }
+
+export async function listCuratedCatalogImages(_req, res, next) {
+  try {
+    const gallery = await adminModerationService.listCuratedCatalogImages();
+    return res.status(200).json({ success: true, data: gallery });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function updateCatalogPartImage(req, res, next) {
+  try {
+    const updated = await adminModerationService.updateOemPartImage(
+      req.user.id,
+      req.params.id,
+      req.body?.image_url
+    );
+    return res.status(200).json({ success: true, data: updated });
+  } catch (error) {
+    return next(error);
+  }
+}
