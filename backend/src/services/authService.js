@@ -237,6 +237,7 @@ export function createAuthService({
   fetchFn = globalThis.fetch,
   waClient = whatsappClient,
   googleClientId = env.integrations.google?.clientId || '',
+  allowTestGoogleSandbox,
 } = {}) {
   async function requireActiveRegistrationPolicies(transaction) {
     const policies = await legalRepo.getActivePolicies({
@@ -680,14 +681,22 @@ export function createAuthService({
         verifiedName = tokenInfo.name || verifiedName || verifiedEmail.split('@')[0];
         verifiedAvatar = tokenInfo.picture || verifiedAvatar || null;
       } else {
-        if (env.nodeEnv === 'production') {
+        const activeNodeEnv = process.env.NODE_ENV || env.nodeEnv;
+        const canUseTestSandbox =
+          activeNodeEnv === 'test' &&
+          (allowTestGoogleSandbox !== undefined
+            ? Boolean(allowTestGoogleSandbox)
+            : process.env.ALLOW_TEST_GOOGLE_SANDBOX === 'true');
+
+        if (!canUseTestSandbox) {
           throw new AppError(
-            'GOOGLE_CLIENT_ID no está configurado en el servidor.',
-            503,
+            'Autenticación Google rechazada: GOOGLE_CLIENT_ID no configurado para verificación criptográfica.',
+            401,
             'GOOGLE_AUTH_NOT_CONFIGURED'
           );
         }
-        // Modo sandbox controlado en desarrollo: decodifica JWT sin firma externa o acepta perfil de prueba
+
+        // Modo sandbox exclusivamente permitido en NODE_ENV=test con ALLOW_TEST_GOOGLE_SANDBOX=true
         if (data.credential && data.credential.split('.').length === 3) {
           try {
             const payloadJson = JSON.parse(
@@ -698,12 +707,12 @@ export function createAuthService({
             verifiedName = verifiedName || payloadJson.name;
             verifiedAvatar = verifiedAvatar || payloadJson.picture || null;
           } catch {
-            // Mantiene valores del payload sandbox
+            // Mantiene valores del payload de prueba
           }
         }
         if (!verifiedEmail) {
           throw new AppError(
-            'En modo desarrollo debes enviar correo o credential JWT válido de Google.',
+            'En modo prueba sandbox debes enviar correo o credential JWT válido de Google.',
             400,
             'GOOGLE_EMAIL_REQUIRED'
           );
