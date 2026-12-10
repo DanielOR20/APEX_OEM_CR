@@ -1,4 +1,5 @@
-import { Op } from 'sequelize';
+import { Op, fn, col } from 'sequelize';
+import { AI_EXECUTION_STATUSES } from '../config/constants.js';
 import {
   AuditLog,
   User,
@@ -117,6 +118,9 @@ export const auditRepository = {
       flaggedReadingsCount,
       loyaltyRedemptions,
       aiLogsRaw,
+      eventsByActionRows,
+      aiExecutionsByAgentRows,
+      dailyAuditTrendRows,
     ] = await Promise.all([
       PaymentTransaction.findAll({
         attributes: [
@@ -200,6 +204,26 @@ export const auditRepository = {
         ],
         limit: safeLimit,
       }),
+      AuditLog.findAll({
+        attributes: ['action', [fn('COUNT', col('id')), 'count']],
+        group: ['action'],
+        raw: true,
+      }),
+      AiExecutionLog.findAll({
+        attributes: ['agent_number', 'agent_name', 'status', [fn('COUNT', col('id')), 'count']],
+        group: ['agent_number', 'agent_name', 'status'],
+        raw: true,
+      }),
+      AuditLog.findAll({
+        attributes: [
+          [fn('DATE', col('created_at')), 'date'],
+          [fn('COUNT', col('id')), 'count'],
+        ],
+        group: [fn('DATE', col('created_at'))],
+        order: [[fn('DATE', col('created_at')), 'DESC']],
+        limit: 14,
+        raw: true,
+      }),
     ]);
 
     const readingUserIds = [
@@ -256,6 +280,64 @@ export const auditRepository = {
       };
     });
 
+    const eventsByActionChart = (Array.isArray(eventsByActionRows) ? eventsByActionRows : [])
+      .map((row) => ({
+        action: String(row.action || 'EVENTO'),
+        label: String(row.action || 'EVENTO'),
+        count: Number(row.count || 0),
+      }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 10);
+
+    const agentMap = new Map();
+    for (const row of Array.isArray(aiExecutionsByAgentRows) ? aiExecutionsByAgentRows : []) {
+      const num = Number(row.agent_number || 0);
+      const rawName = String(row.agent_name || `Agente #${num}`)
+        .replace(/^Agente\s*#?\d+\s*[—\-·:]?\s*/i, '')
+        .trim();
+      const existing = agentMap.get(num) || {
+        agent_number: num,
+        agent_name: rawName || `Agente ${num}`,
+        label: `#${num} ${rawName || 'Agente'}`.slice(0, 28),
+        success: 0,
+        error: 0,
+        blocked: 0,
+        fallback: 0,
+        total: 0,
+        count: 0,
+      };
+      const rowCount = Number(row.count || 0);
+      if (row.status === AI_EXECUTION_STATUSES.EXITOSO) existing.success += rowCount;
+      else if (row.status === AI_EXECUTION_STATUSES.ERROR) existing.error += rowCount;
+      else if (row.status === AI_EXECUTION_STATUSES.BLOQUEADO_POLITICA) existing.blocked += rowCount;
+      else if (row.status === AI_EXECUTION_STATUSES.FALLBACK) existing.fallback += rowCount;
+      existing.total += rowCount;
+      existing.count = existing.total;
+      agentMap.set(num, existing);
+    }
+
+    const aiExecutionsByAgentChart = Array.from(agentMap.values())
+      .map((item) => ({
+        ...item,
+        success_rate_pct:
+          item.total > 0 ? Math.round((item.success / item.total) * 1000) / 10 : 0,
+      }))
+      .sort((a, b) => a.agent_number - b.agent_number);
+
+    const dailyActivityTrendChart = (Array.isArray(dailyAuditTrendRows) ? dailyAuditTrendRows : [])
+      .map((row) => {
+        const isoDate =
+          row.date instanceof Date
+            ? row.date.toISOString().slice(0, 10)
+            : String(row.date || '').slice(0, 10);
+        return {
+          date: isoDate,
+          label: isoDate.length >= 10 ? `${isoDate.slice(8, 10)}/${isoDate.slice(5, 7)}` : isoDate,
+          count: Number(row.count || 0),
+        };
+      })
+      .reverse();
+
     return {
       read_only: true,
       summary: {
@@ -265,6 +347,11 @@ export const auditRepository = {
         loyalty_records_count: loyaltyRedemptions.length,
         loyalty_vouchers_count: loyaltyRedemptions.filter((l) => Boolean(l.voucher_code)).length,
         ai_sanitized_logs_count: sanitizedAiLogs.length,
+      },
+      charts: {
+        eventsByAction: eventsByActionChart,
+        aiExecutionsByAgent: aiExecutionsByAgentChart,
+        dailyActivityTrend: dailyActivityTrendChart,
       },
       payment_transactions: paymentTransactions,
       telemetry_anomalies: telemetryAnomalies,
