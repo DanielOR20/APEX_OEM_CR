@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Wrench,
@@ -31,6 +31,10 @@ import {
   IosSegmentedTabs,
   paginateItems,
 } from '../../components/ui/IosUiControls';
+import {
+  ApexBarChartCard,
+  ApexDonutChartCard,
+} from '../../components/ui/ApexCharts';
 
 export function WorkshopDashboardPage() {
   const [dashboard, setDashboard] = useState(null);
@@ -78,6 +82,35 @@ export function WorkshopDashboardPage() {
   const assignedOrders = Array.isArray(dashboard?.assigned_orders)
     ? dashboard.assigned_orders
     : [];
+  const myQuotes = Array.isArray(dashboard?.my_quotes) ? dashboard.my_quotes : [];
+  const workshopCharts = dashboard?.charts || {};
+
+  const quotesVsOrdersFunnel = useMemo(() => {
+    const quotesCount = myQuotes.length;
+    const ordersCount = assignedOrders.length;
+    const reqCount = openRequests.length;
+    if (reqCount === 0 && quotesCount === 0 && ordersCount === 0) return [];
+
+    const quotesByStatus = Array.isArray(workshopCharts.quotesByStatus)
+      ? workshopCharts.quotesByStatus
+      : [];
+    const acceptedQuotes =
+      quotesByStatus.find((q) => q.status === 'aceptada')?.count ??
+      myQuotes.filter((q) => q.status === 'aceptada').length;
+    const sentQuotes =
+      quotesByStatus.find((q) => q.status === 'enviada')?.count ??
+      myQuotes.filter((q) => q.status === 'enviada').length;
+    const pendingDispatch = assignedOrders.filter((o) => o.status !== 'entregada').length;
+    const deliveredOrders = assignedOrders.filter((o) => o.status === 'entregada').length;
+
+    return [
+      { stage: 'requests', label: 'Solicitudes Abiertas', count: reqCount },
+      { stage: 'quotes_sent', label: 'Cotizaciones Enviadas', count: sentQuotes },
+      { stage: 'quotes_accepted', label: 'Cotizaciones Aceptadas', count: acceptedQuotes },
+      { stage: 'orders_active', label: 'Órdenes en Proceso', count: pendingDispatch },
+      { stage: 'orders_delivered', label: 'Órdenes Entregadas', count: deliveredOrders },
+    ];
+  }, [openRequests, myQuotes, assignedOrders, workshopCharts.quotesByStatus]);
 
   const {
     pageItems: pagedRequests,
@@ -321,7 +354,52 @@ export function WorkshopDashboardPage() {
             <ArrowRight className="h-3.5 w-3.5 text-[#52525B]" />
           </Link>
         </div>
+      {/* Accesos Rápidos y Analítica del Taller */}
       </section>
+
+      <div className="flex flex-1 min-h-0 flex-col gap-3 apple-scroll pb-6 pr-1">
+        <section className="grid shrink-0 gap-3 lg:grid-cols-3">
+          <ApexBarChartCard
+            title="Embudo Cotizaciones vs. Órdenes"
+            subtitle="Conversión real desde solicitudes hasta entregas"
+            badge={`${myQuotes.length} cotiz. · ${assignedOrders.length} órd.`}
+            data={quotesVsOrdersFunnel}
+            labelKey="label"
+            valueKey="count"
+            valueLabel="Registros"
+            orientation="horizontal"
+            loading={loading}
+            emptyMessage="Sin solicitudes, cotizaciones ni órdenes registradas todavía."
+          />
+
+          <ApexBarChartCard
+            title="Inventario OEM por Sistema"
+            subtitle="Unidades activas disponibles en tu taller por sistema"
+            badge="Stock real"
+            data={workshopCharts.topInventorySystems}
+            labelKey="label"
+            valueKey="stock_units"
+            valueLabel="Unidades"
+            secondaryKey="offers_count"
+            secondaryLabel="Ofertas"
+            secondaryFormat="number"
+            orientation="horizontal"
+            loading={loading}
+            emptyMessage="Publica repuestos OEM con stock > 0 para ver su distribución."
+          />
+
+          <ApexDonutChartCard
+            title="Órdenes del Taller por Estado"
+            subtitle="Seguimiento operativo en despacho y entrega"
+            badge={`${assignedOrders.length} totales`}
+            data={workshopCharts.ordersByStatus}
+            labelKey="label"
+            valueKey="count"
+            centerLabel="Órdenes"
+            loading={loading}
+            emptyMessage="Aún no tienes órdenes asignadas."
+          />
+        </section>
 
       {/* Tabs y Bandejas Operativas */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
@@ -342,7 +420,7 @@ export function WorkshopDashboardPage() {
         </Link>
       </div>
 
-      <section className="ios-card-lg flex flex-1 min-h-0 flex-col justify-between gap-3 overflow-hidden p-4">
+      <section className="ios-card-lg flex shrink-0 min-h-[380px] flex-col justify-between gap-3 overflow-hidden p-4">
         {activeTab === 'convenio' ? (
           <div className="grid flex-1 min-h-0 gap-4 lg:grid-cols-12 overflow-hidden">
             {/* Tarjeta de Convenio Oficial */}
@@ -379,13 +457,13 @@ export function WorkshopDashboardPage() {
                   <div className="rounded-xl border border-[#E5E7EB] bg-white p-2.5">
                     <span className="text-[10px] text-[#52525B]">Tarifa de Convenio</span>
                     <div className="font-mono-tech text-sm font-bold text-[#09090B]">
-                      {Number(agreement.commission_rate || 8).toFixed(1)}%
+                      {Number(agreement.commission_rate ?? 0).toFixed(1)}%
                     </div>
                   </div>
                   <div className="rounded-xl border border-[#E5E7EB] bg-white p-2.5">
                     <span className="text-[10px] text-[#52525B]">Reembolso por Cupón</span>
                     <div className="font-mono-tech text-sm font-bold text-[#6D28D9]">
-                      {formatCrc(agreement.loyalty_reimbursement_crc || 25000)}
+                      {formatCrc(agreement.loyalty_reimbursement_crc ?? 0)}
                     </div>
                   </div>
                 </div>
@@ -500,7 +578,7 @@ export function WorkshopDashboardPage() {
                       </div>
                       <div className="shrink-0 font-mono-tech text-xs font-bold text-[#09090B]">
                         {formatCrc(
-                          v.settlement_amount_crc || agreement.loyalty_reimbursement_crc || 25000
+                          v.settlement_amount_crc ?? agreement.loyalty_reimbursement_crc ?? 0
                         )}
                       </div>
                     </div>
@@ -599,6 +677,7 @@ export function WorkshopDashboardPage() {
           </>
         )}
       </section>
+      </div>
     </div>
   );
 }
