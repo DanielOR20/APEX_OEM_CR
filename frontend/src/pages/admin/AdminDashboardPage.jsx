@@ -18,6 +18,11 @@ import {
 } from 'lucide-react';
 import { workshopAndAdminController } from '../../controllers/workshopAndAdminController';
 import { IosSegmentedTabs } from '../../components/ui/IosUiControls';
+import {
+  ApexBarChartCard,
+  ApexDonutChartCard,
+  ApexTrendLineChartCard,
+} from '../../components/ui/ApexCharts';
 import { AdminCrmTab } from './AdminCrmTab';
 
 const GOVERNANCE_CHECKS = [
@@ -108,6 +113,7 @@ export function AdminDashboardPage() {
   const pendingDeletions = deletionRequests.filter(
     (d) => d.status === 'pendiente' || d.status === 'retenido_legal'
   ).length;
+  const adminCharts = overview?.charts || {};
 
   return (
     <div className="flex h-full flex-1 min-h-0 flex-col gap-3 overflow-hidden">
@@ -241,6 +247,71 @@ export function AdminDashboardPage() {
                   Pendientes / retenidas: <strong className="font-mono-tech">{pendingDeletions}</strong>
                 </p>
               </Link>
+            </div>
+          </section>
+
+          <section className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+              <h2 className="text-sm font-bold text-[#09090B]">
+                Analítica Ejecutiva en Tiempo Real (MySQL · Sequelize)
+              </h2>
+              <span className="font-mono-tech text-[11px] text-[#52525B]">
+                Consultas IA auditadas: {loading ? '—' : overview?.ai_executions_total ?? 0}
+              </span>
+            </div>
+
+            <div className="grid gap-3 lg:grid-cols-2">
+              <ApexTrendLineChartCard
+                title="Tendencia de Órdenes"
+                subtitle="Volumen diario y monto USD en últimos días activos"
+                badge="Últimos 14 días activos"
+                data={adminCharts.recentOrdersTrend}
+                labelKey="label"
+                valueKey="count"
+                valueLabel="Órdenes"
+                secondaryKey="total_usd"
+                secondaryLabel="Total"
+                secondaryFormat="usd"
+                loading={loading}
+                emptyMessage="Sin órdenes recientes registradas en MySQL todavía."
+              />
+
+              <ApexDonutChartCard
+                title="Órdenes por Estado"
+                subtitle="Distribución operativa y logística en tiempo real"
+                badge={`${overview?.orders?.total ?? 0} totales`}
+                data={adminCharts.ordersByStatus}
+                labelKey="label"
+                valueKey="count"
+                centerLabel="Órdenes"
+                loading={loading}
+                emptyMessage="Aún no hay órdenes registradas en la plataforma."
+              />
+
+              <ApexBarChartCard
+                title="Catálogo OEM por Sistema"
+                subtitle="Top 8 sistemas mecánicos con mayor cobertura OEM"
+                badge="Top 8"
+                data={adminCharts.partsBySystem}
+                labelKey="label"
+                valueKey="count"
+                valueLabel="Repuestos OEM"
+                orientation="horizontal"
+                loading={loading}
+                emptyMessage="Sin repuestos OEM catalogados en MySQL todavía."
+              />
+
+              <ApexDonutChartCard
+                title="Usuarios por Rol"
+                subtitle="Composición real de cuentas activas y registradas"
+                badge={`${totalUsers} cuentas`}
+                data={adminCharts.usersByRole}
+                labelKey="label"
+                valueKey="count"
+                centerLabel="Usuarios"
+                loading={loading}
+                emptyMessage="Sin usuarios registrados en MySQL."
+              />
             </div>
           </section>
 
