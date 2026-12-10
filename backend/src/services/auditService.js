@@ -89,7 +89,31 @@ export function createAuditService({ auditRepo = auditRepository } = {}) {
     },
 
     async getSystemIntegritySnapshot(filters = {}) {
-      return auditRepo.getIntegritySnapshot(filters);
+      const snapshot = await auditRepo.getIntegritySnapshot(filters);
+      if (!snapshot || typeof snapshot !== 'object') {
+        return {
+          read_only: true,
+          summary: {},
+          charts: { eventsByAction: [], aiExecutionsByAgent: [], dailyActivityTrend: [] },
+          payment_transactions: [],
+          telemetry_anomalies: [],
+          loyalty_redemptions: [],
+          sanitized_ai_logs: [],
+        };
+      }
+      const rawCharts = snapshot.charts || {};
+      return {
+        ...snapshot,
+        charts: {
+          eventsByAction: Array.isArray(rawCharts.eventsByAction) ? rawCharts.eventsByAction : [],
+          aiExecutionsByAgent: Array.isArray(rawCharts.aiExecutionsByAgent)
+            ? rawCharts.aiExecutionsByAgent
+            : [],
+          dailyActivityTrend: Array.isArray(rawCharts.dailyActivityTrend)
+            ? rawCharts.dailyActivityTrend
+            : [],
+        },
+      };
     },
 
     async exportAuditLogsCsv(filters = {}) {
