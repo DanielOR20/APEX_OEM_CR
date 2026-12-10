@@ -3,6 +3,7 @@ import {
   createRequest,
   createOrder,
   getMyOrders,
+  getBuyerDashboard,
   getMyRequests,
   acceptQuote,
   getMyClaims,
@@ -21,6 +22,7 @@ const router = Router();
 router.use(authenticateJWT);
 
 router.get('/my-orders', authorizeRoles(USER_ROLES.COMPRADOR), getMyOrders);
+router.get('/my-dashboard', authorizeRoles(USER_ROLES.COMPRADOR), getBuyerDashboard);
 router.get('/my-requests', authorizeRoles(USER_ROLES.COMPRADOR), getMyRequests);
 router.get('/my-claims', authorizeRoles(USER_ROLES.COMPRADOR), getMyClaims);
 router.patch('/quotes/:quoteId/accept', paymentLimiter, authorizeRoles(USER_ROLES.COMPRADOR), acceptQuote);
