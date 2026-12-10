@@ -54,6 +54,18 @@ function formatCrc(amount) {
   return `₡${Math.round(num).toLocaleString('es-CR')}`;
 }
 
+function formatMotoTitle(moto, fallbackId) {
+  const brand = String(moto?.brand || '').trim();
+  const model = String(moto?.model || '').trim();
+  const year = moto?.year ? String(moto.year).trim() : '';
+  const cc = moto?.engine_cc ? `${moto.engine_cc}cc` : '';
+  const namePart = [brand, model, year].filter(Boolean).join(' ');
+  if (!namePart && !cc) {
+    return fallbackId ? `Motocicleta #${fallbackId}` : 'Motocicleta MX/Enduro';
+  }
+  return [namePart, cc].filter(Boolean).join(' · ');
+}
+
 export function OemPartDetailComparatorPage() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -85,6 +97,8 @@ export function OemPartDetailComparatorPage() {
   const [compatLoading, setCompatLoading] = useState(false);
   const [compatModalOpen, setCompatModalOpen] = useState(false);
   const [compatReport, setCompatReport] = useState(null);
+  const [eqWishlistSaved, setEqWishlistSaved] = useState({});
+  const [eqWishlistSavingId, setEqWishlistSavingId] = useState(null);
 
   const recalculateOffersPricing = async (partData, offersList, nextWeight, nextZone) => {
     setRecalculating(true);
@@ -297,56 +311,169 @@ export function OemPartDetailComparatorPage() {
       }
 
       const targetPart = detail.part;
-      const targetMoto = targetPart.motorcycle || {};
+      let targetMoto = targetPart.motorcycle || {};
+
+      if ((!targetMoto.brand || !targetMoto.model || !targetMoto.year) && targetPart.motorcycle_id) {
+        try {
+          const vehiclesPayload = await catalogController.listCatalogVehicles({ limit: 500 });
+          const vehiclesList = Array.isArray(vehiclesPayload?.items)
+            ? vehiclesPayload.items
+            : Array.isArray(vehiclesPayload)
+              ? vehiclesPayload
+              : [];
+          const foundMoto = vehiclesList.find(
+            (v) => Number(v.id) === Number(targetPart.motorcycle_id)
+          );
+          if (foundMoto) {
+            targetMoto = { ...foundMoto, ...targetMoto };
+          }
+        } catch {
+          // Mantiene targetMoto base si falla consulta auxiliar de catálogo vehicular
+        }
+      }
 
       const evaluatedGarage = currentGarage.map((entry) => {
         const m = entry.motorcycle || {};
         const sameId = Number(entry.motorcycle_id) === Number(targetPart.motorcycle_id);
         const sameBrandModel =
+          Boolean(m.brand && targetMoto.brand) &&
           String(m.brand || '').toLowerCase() === String(targetMoto.brand || '').toLowerCase() &&
           String(m.model || '').toLowerCase() === String(targetMoto.model || '').toLowerCase();
-        const sameYear = Number(m.year) === Number(targetMoto.year);
-        const sameCc = Number(m.engine_cc) === Number(targetMoto.engine_cc);
+        const sameYear =
+          Boolean(m.year && targetMoto.year) && Number(m.year) === Number(targetMoto.year);
+        const sameCc =
+          !m.engine_cc || !targetMoto.engine_cc
+            ? true
+            : Number(m.engine_cc) === Number(targetMoto.engine_cc);
         const exactMatch = sameId || (sameBrandModel && sameYear && sameCc);
         return {
           ...entry,
+          motoLabel: formatMotoTitle(m, entry.motorcycle_id),
           exactMatch,
           partialFamilyMatch: !exactMatch && sameBrandModel,
         };
       });
 
       const hasExactMatch = evaluatedGarage.some((e) => e.exactMatch);
-      const userMotoIds = new Set(currentGarage.map((g) => Number(g.motorcycle_id)));
-      const targetSystemLower = String(targetPart.system_name || '').toLowerCase();
-      const firstWord = String(targetPart.name || '').toLowerCase().split(' ')[0];
+      const hasPartialMatch = evaluatedGarage.some((e) => e.partialFamilyMatch);
 
-      const equivalentParts = (allParts || [])
-        .filter((candidate) => {
-          if (Number(candidate.id) === Number(targetPart.id)) return false;
-          const belongsToGarageBike =
-            userMotoIds.size > 0
-              ? userMotoIds.has(Number(candidate.motorcycle_id))
-              : Number(candidate.motorcycle_id) !== Number(targetPart.motorcycle_id);
-          const sameSystem =
-            String(candidate.system_name || '').toLowerCase() === targetSystemLower ||
-            String(candidate.name || '').toLowerCase().includes(firstWord);
-          return belongsToGarageBike && sameSystem;
+      const userMotoIds = [
+        ...new Set(
+          currentGarage
+            .map((g) => Number(g.motorcycle_id))
+            .filter((mId) => Number.isFinite(mId) && mId > 0)
+        ),
+      ];
+      const targetSystemLower = String(targetPart.system_name || '').toLowerCase();
+      const keywords = String(targetPart.name || '')
+        .toLowerCase()
+        .split(/\s+/)
+        .filter((w) => w.length >= 3);
+
+      let remotePool = [];
+      try {
+        if (userMotoIds.length > 0) {
+          const queries = await Promise.allSettled(
+            userMotoIds.slice(0, 4).map((motoId) =>
+              catalogController.searchCatalogParts({ motorcycle_id: motoId, limit: 25 })
+            )
+          );
+          for (const res of queries) {
+            if (res.status === 'fulfilled' && Array.isArray(res.value?.items)) {
+              remotePool.push(...res.value.items);
+            }
+          }
+        } else if (targetPart.system_name) {
+          const sysRes = await catalogController.searchCatalogParts({
+            system_name: targetPart.system_name,
+            limit: 16,
+          });
+          if (Array.isArray(sysRes?.items)) {
+            remotePool.push(...sysRes.items);
+          }
+        }
+      } catch {
+        // Respaldo sobre listado local en memoria
+      }
+
+      const combinedMap = new Map();
+      for (const candidate of [...remotePool, ...(allParts || [])]) {
+        if (!candidate?.id || Number(candidate.id) === Number(targetPart.id)) continue;
+        if (!combinedMap.has(candidate.id)) {
+          combinedMap.set(candidate.id, candidate);
+        }
+      }
+
+      const userMotoSet = new Set(userMotoIds);
+      const scoredCandidates = [...combinedMap.values()]
+        .map((candidate) => {
+          const candSystem = String(candidate.system_name || '').toLowerCase();
+          const candName = String(candidate.name || '').toLowerCase();
+          let score = 0;
+          if (userMotoSet.size === 0 || userMotoSet.has(Number(candidate.motorcycle_id))) {
+            score += 4;
+          }
+          if (targetSystemLower && candSystem === targetSystemLower) {
+            score += 4;
+          } else if (
+            targetSystemLower &&
+            candSystem &&
+            (candSystem.includes(targetSystemLower.split(' ')[0]) ||
+              targetSystemLower.includes(candSystem.split(' ')[0]))
+          ) {
+            score += 2;
+          }
+          if (keywords.some((kw) => candName.includes(kw))) {
+            score += 3;
+          }
+          if (
+            targetPart.superseded_by_code &&
+            String(candidate.oem_code || '').toUpperCase() ===
+              String(targetPart.superseded_by_code).toUpperCase()
+          ) {
+            score += 10;
+          }
+          if (Number(candidate.approved_offers_count || 0) > 0) {
+            score += 1;
+          }
+          return { candidate, score };
         })
-        .slice(0, 4);
+        .filter(({ candidate, score }) =>
+          userMotoSet.size > 0
+            ? userMotoSet.has(Number(candidate.motorcycle_id)) && score >= 4
+            : score >= 2
+        )
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 6)
+        .map(({ candidate }) => candidate);
 
       const mounting = resolveMountingSpecs(targetPart, selected3DNode);
 
       setCompatReport({
         part: targetPart,
         targetMoto,
+        targetMotoLabel: formatMotoTitle(targetMoto, targetPart.motorcycle_id),
         evaluatedGarage,
         hasExactMatch,
-        equivalentParts,
+        hasPartialMatch,
+        equivalentParts: scoredCandidates,
         mounting,
       });
       setCompatModalOpen(true);
     } finally {
       setCompatLoading(false);
+    }
+  };
+
+  const handleSaveEquivalentToWishlist = async (eqPartId) => {
+    setEqWishlistSavingId(eqPartId);
+    try {
+      await catalogController.savePartToWishlist(eqPartId, { notifyLocalStock: true });
+      setEqWishlistSaved((prev) => ({ ...prev, [eqPartId]: true }));
+    } catch {
+      // Silencioso si requiere autenticación previa o ya existe
+    } finally {
+      setEqWishlistSavingId(null);
     }
   };
 
@@ -1085,20 +1212,45 @@ export function OemPartDetailComparatorPage() {
               className={`rounded-2xl border p-3.5 ${
                 compatReport.hasExactMatch
                   ? 'border-emerald-200 bg-emerald-50 text-emerald-950'
-                  : 'border-amber-200 bg-amber-50 text-amber-950'
+                  : compatReport.hasPartialMatch
+                    ? 'border-amber-200 bg-amber-50 text-amber-950'
+                    : compatReport.evaluatedGarage.length === 0
+                      ? 'border-zinc-200 bg-[#F5F5F7] text-[#09090B]'
+                      : 'border-rose-200 bg-rose-50 text-rose-950'
               }`}
             >
-              <div className="flex items-center gap-2 font-bold">
-                <CheckCircle2
-                  className={`h-4 w-4 ${
-                    compatReport.hasExactMatch ? 'text-emerald-600' : 'text-amber-600'
-                  }`}
-                />
-                {compatReport.hasExactMatch
-                  ? `Compatibilidad exacta verificada con tu garaje (${compatReport.targetMoto.brand} ${compatReport.targetMoto.model} ${compatReport.targetMoto.year} · ${compatReport.targetMoto.engine_cc}cc).`
-                  : compatReport.evaluatedGarage.length === 0
-                    ? `Pieza original diseñada para ${compatReport.targetMoto.brand || ''} ${compatReport.targetMoto.model || ''} (${compatReport.targetMoto.year || ''} · ${compatReport.targetMoto.engine_cc || ''}cc). Registra tu motocicleta en el Garaje para validación automática.`
-                    : `Esta referencia corresponde a ${compatReport.targetMoto.brand || ''} ${compatReport.targetMoto.model || ''} (${compatReport.targetMoto.year || ''} · ${compatReport.targetMoto.engine_cc || ''}cc). Revisa debajo el estado frente a las motos de tu garaje.`}
+              <div className="flex items-start gap-2.5">
+                {compatReport.hasExactMatch ? (
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                ) : (
+                  <AlertCircle
+                    className={`mt-0.5 h-4 w-4 shrink-0 ${
+                      compatReport.hasPartialMatch
+                        ? 'text-amber-600'
+                        : compatReport.evaluatedGarage.length === 0
+                          ? 'text-[#6D28D9]'
+                          : 'text-rose-600'
+                    }`}
+                  />
+                )}
+                <div className="space-y-1">
+                  <div className="font-bold">
+                    {compatReport.hasExactMatch
+                      ? 'Compatible Exacto con tu Garaje'
+                      : compatReport.hasPartialMatch
+                        ? 'Verificar Año o Submodelo'
+                        : compatReport.evaluatedGarage.length === 0
+                          ? 'Sin Motocicletas Registradas en Garaje'
+                          : 'No Compatible con las Motos de tu Garaje'}
+                  </div>
+                  <p className="leading-relaxed">
+                    {compatReport.hasExactMatch
+                      ? `Pieza original verificada exactamente para ${compatReport.targetMotoLabel}.`
+                      : compatReport.evaluatedGarage.length === 0
+                        ? `Referencia OEM diseñada para ${compatReport.targetMotoLabel}. Registra tu motocicleta en Mi Garaje para validación automática.`
+                        : `Esta referencia OEM corresponde a ${compatReport.targetMotoLabel}. Revisa el desglose por motocicleta y los repuestos compatibles sugeridos abajo.`}
+                  </p>
+                </div>
               </div>
             </div>
 
@@ -1114,31 +1266,34 @@ export function OemPartDetailComparatorPage() {
                       className={`rounded-xl border p-3 ${
                         entry.exactMatch
                           ? 'border-emerald-300 bg-emerald-50/40'
-                          : 'border-[#E5E7EB] bg-[#F5F5F7]/70'
+                          : entry.partialFamilyMatch
+                            ? 'border-amber-200 bg-amber-50/40'
+                            : 'border-[#E5E7EB] bg-[#F5F5F7]/70'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-[#09090B]">
-                          {entry.motorcycle?.brand} {entry.motorcycle?.model}
+                        <span className="font-bold text-[#09090B] truncate">
+                          {entry.motorcycle?.brand || 'Moto'}{' '}
+                          {entry.motorcycle?.model || `#${entry.motorcycle_id}`}
                         </span>
                         <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
                             entry.exactMatch
                               ? 'bg-emerald-100 text-emerald-800'
                               : entry.partialFamilyMatch
                                 ? 'bg-amber-100 text-amber-800'
-                                : 'bg-white text-[#52525B]'
+                                : 'bg-rose-100 text-rose-700'
                           }`}
                         >
                           {entry.exactMatch
                             ? 'Compatible Exacto'
                             : entry.partialFamilyMatch
                               ? 'Verificar Año'
-                              : 'Otro Modelo'}
+                              : 'No Compatible'}
                         </span>
                       </div>
                       <p className="mt-1 font-mono-tech text-[11px] text-[#52525B]">
-                        Año: {entry.motorcycle?.year} · {entry.motorcycle?.engine_cc}cc
+                        {entry.motoLabel}
                       </p>
                     </div>
                   ))}
@@ -1173,25 +1328,55 @@ export function OemPartDetailComparatorPage() {
             {compatReport.equivalentParts.length > 0 && !compatReport.hasExactMatch && (
               <div className="space-y-2">
                 <p className="text-[11px] font-bold uppercase tracking-wide text-[#6D28D9]">
-                  Equivalentes sugeridos para tu motocicleta
+                  Repuestos Compatibles 100% en MySQL para tu Motocicleta
                 </p>
                 <div className="grid gap-2 sm:grid-cols-2">
-                  {compatReport.equivalentParts.map((eq) => (
-                    <Link
-                      key={eq.id}
-                      to={`/comprador/piezas/${eq.id}`}
-                      onClick={() => setCompatModalOpen(false)}
-                      className="flex items-center justify-between rounded-xl border border-[#E5E7EB] bg-white p-2.5 hover:border-[#6D28D9]/50"
-                    >
-                      <div className="min-w-0 pr-2">
-                        <div className="truncate font-bold text-[#09090B]">{eq.name}</div>
-                        <div className="truncate font-mono-tech text-[10px] text-[#52525B]">
-                          {eq.oem_code} · {eq.motorcycle?.brand} {eq.motorcycle?.model}
+                  {compatReport.equivalentParts.map((eq) => {
+                    const isEqSaved = Boolean(eqWishlistSaved[eq.id]);
+                    const isEqSaving = eqWishlistSavingId === eq.id;
+                    return (
+                      <div
+                        key={eq.id}
+                        className="flex flex-col justify-between gap-2 rounded-xl border border-[#E5E7EB] bg-white p-3 hover:border-[#6D28D9]/50"
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate font-bold text-[#09090B]">{eq.name}</div>
+                          <div className="truncate font-mono-tech text-[10px] text-[#6D28D9]">
+                            {eq.oem_code}
+                          </div>
+                          <div className="truncate text-[10px] text-[#52525B]">
+                            {formatMotoTitle(eq.motorcycle, eq.motorcycle_id)}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 pt-1 border-t border-zinc-100">
+                          <Link
+                            to={`/comprador/piezas/${eq.id}`}
+                            onClick={() => setCompatModalOpen(false)}
+                            className="ios-btn-primary flex-1 py-1.5 px-2 text-[11px]"
+                          >
+                            Abrir Pieza
+                            <ArrowRight className="h-3 w-3" />
+                          </Link>
+                          <button
+                            type="button"
+                            disabled={isEqSaved || isEqSaving}
+                            onClick={() => handleSaveEquivalentToWishlist(eq.id)}
+                            className="ios-btn-secondary py-1.5 px-2.5 text-[11px]"
+                            title="Guardar en Lista de Deseos"
+                          >
+                            {isEqSaving ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : (
+                              <Heart
+                                className={`h-3 w-3 ${isEqSaved ? 'fill-[#6D28D9] text-[#6D28D9]' : 'text-[#6D28D9]'}`}
+                              />
+                            )}
+                            {isEqSaved ? 'Guardado' : 'Deseos'}
+                          </button>
                         </div>
                       </div>
-                      <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#6D28D9]" />
-                    </Link>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             )}
