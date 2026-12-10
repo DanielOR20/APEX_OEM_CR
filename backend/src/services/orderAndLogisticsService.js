@@ -21,6 +21,8 @@ import { integrationRepository } from '../repositories/integrationRepository.js'
 import { gmailClient, renderOrderConfirmationHtml } from '../integrations/gmailClient.js';
 import { loyaltyService } from './loyaltyService.js';
 import { pricingService } from './pricingService.js';
+import { roundCurrency } from './exchangeRateService.js';
+import { evaluateMaintenancePlansWear } from './motorHours/motorHoursValidationService.js';
 
 const createPartRequestSchema = z.object({
   motorcycle_id: z.coerce.number().int().positive('Debes indicar la motocicleta.'),
@@ -728,6 +730,171 @@ export function createOrderAndLogisticsService({
       });
     },
 
+    async getBuyerDashboard(buyerId) {
+      const [rawOrders, garageMaintenance] = await Promise.all([
+        operationsRepo.listOrdersByBuyer(buyerId),
+        typeof operationsRepo.listBuyerGarageWithMaintenancePlans === 'function'
+          ? operationsRepo.listBuyerGarageWithMaintenancePlans(buyerId)
+          : { garageEntries: [], maintenancePlans: [] },
+      ]);
+
+      const orders = (Array.isArray(rawOrders) ? rawOrders : []).map((raw) => {
+        const order = typeof raw.toJSON === 'function' ? raw.toJSON() : { ...raw };
+        const events = order.trackingEvents || [];
+        const latestMilestone = events.length > 0 ? events[events.length - 1] : null;
+        return {
+          ...order,
+          latest_milestone: latestMilestone,
+        };
+      });
+
+      const ORDER_STATUS_LABELS = {
+        [ORDER_STATUSES.CONFIRMADA]: 'Confirmada',
+        [ORDER_STATUSES.CONTACTO_HABILITADO]: 'Contacto Directo',
+        [ORDER_STATUSES.DESPACHO_ORIGEN]: 'Despacho Origen',
+        [ORDER_STATUSES.TRANSITO_AEREO]: 'Tránsito Aéreo',
+        [ORDER_STATUSES.ADUANA_CR]: 'Aduana CR',
+        [ORDER_STATUSES.RUTA_LOCAL]: 'Ruta Local CR',
+        [ORDER_STATUSES.ENTREGADA]: 'Entregada',
+      };
+
+      const statusBuckets = new Map();
+      const systemBuckets = new Map();
+      let totalSpentUsd = 0;
+      let totalSpentCrc = 0;
+
+      for (const order of orders) {
+        const statusKey = String(order.status || 'confirmada');
+        const orderUsd = Number(order.total_usd || 0);
+        const orderCrc = Number(order.total_crc || 0);
+        if (statusKey !== 'cancelada') {
+          totalSpentUsd += orderUsd;
+          totalSpentCrc += orderCrc;
+        }
+
+        const stCurrent = statusBuckets.get(statusKey) || {
+          status: statusKey,
+          label: ORDER_STATUS_LABELS[statusKey] || statusKey,
+          count: 0,
+          total_usd: 0,
+          total_crc: 0,
+        };
+        stCurrent.count += 1;
+        stCurrent.total_usd = roundCurrency(stCurrent.total_usd + orderUsd);
+        stCurrent.total_crc = roundCurrency(stCurrent.total_crc + orderCrc);
+        statusBuckets.set(statusKey, stCurrent);
+
+        if (statusKey !== 'cancelada') {
+          const items = Array.isArray(order.items) ? order.items : [];
+          if (items.length > 0) {
+            for (const item of items) {
+              const sysName =
+                String(
+                  item.oemPart?.system_name || order.oemPart?.system_name || 'Repuestos OEM'
+                ).trim() || 'Repuestos OEM';
+              const cur = systemBuckets.get(sysName) || {
+                system_name: sysName,
+                label: sysName,
+                total_usd: 0,
+                total_crc: 0,
+                items_count: 0,
+              };
+              cur.total_usd = roundCurrency(cur.total_usd + Number(item.subtotal_usd || 0));
+              cur.total_crc = roundCurrency(cur.total_crc + Number(item.subtotal_crc || 0));
+              cur.items_count += Number(item.quantity || 1);
+              systemBuckets.set(sysName, cur);
+            }
+          } else {
+            const sysName =
+              String(order.oemPart?.system_name || 'Repuestos OEM').trim() || 'Repuestos OEM';
+            const cur = systemBuckets.get(sysName) || {
+              system_name: sysName,
+              label: sysName,
+              total_usd: 0,
+              total_crc: 0,
+              items_count: 0,
+            };
+            cur.total_usd = roundCurrency(cur.total_usd + orderUsd);
+            cur.total_crc = roundCurrency(cur.total_crc + orderCrc);
+            cur.items_count += 1;
+            systemBuckets.set(sysName, cur);
+          }
+        }
+      }
+
+      const garageEntries = Array.isArray(garageMaintenance?.garageEntries)
+        ? garageMaintenance.garageEntries
+        : [];
+      const rawPlans = Array.isArray(garageMaintenance?.maintenancePlans)
+        ? garageMaintenance.maintenancePlans
+        : [];
+
+      const progressRows = [];
+      for (const rawEntry of garageEntries) {
+        const entry = typeof rawEntry.toJSON === 'function' ? rawEntry.toJSON() : { ...rawEntry };
+        const motoId = Number(entry.motorcycle_id);
+        const userPlans = rawPlans.filter(
+          (p) => Number(p.motorcycle_id) === motoId && Number(p.user_id) === Number(buyerId)
+        );
+        const templatePlans = rawPlans.filter(
+          (p) => Number(p.motorcycle_id) === motoId && (p.user_id === null || p.user_id === undefined)
+        );
+        const applicablePlans = userPlans.length > 0 ? userPlans : templatePlans;
+        if (applicablePlans.length === 0) continue;
+
+        const evaluated = evaluateMaintenancePlansWear(
+          applicablePlans,
+          Number(entry.total_engine_hours || 0)
+        );
+        const bikeName = entry.motorcycle?.brand
+          ? `${entry.motorcycle.brand} ${entry.motorcycle.model || ''} ${entry.motorcycle.year || ''}`.trim()
+          : `Moto #${motoId}`;
+        const bikeLabel = entry.nickname ? `${entry.nickname} (${bikeName})` : bikeName;
+
+        for (const plan of evaluated.plans || []) {
+          progressRows.push({
+            garage_entry_id: entry.id,
+            motorcycle_id: motoId,
+            motorcycle_label: bikeLabel,
+            total_engine_hours: Number(entry.total_engine_hours || 0),
+            task_title: plan.task_title,
+            system_name: plan.system_name,
+            label: `${plan.task_title} · ${bikeName}`,
+            progress_pct: plan.progress_pct,
+            hours_used: plan.hours_used,
+            interval_hours: plan.interval_hours,
+            hours_remaining: plan.hours_remaining,
+            overdue_hours: plan.overdue_hours,
+            alert_level: plan.alert_level,
+          });
+        }
+      }
+
+      const garageMaintenanceProgress = progressRows
+        .sort((a, b) => b.progress_pct - a.progress_pct)
+        .slice(0, 8);
+
+      return {
+        orders,
+        garage_count: garageEntries.length,
+        metrics: {
+          total_orders: orders.length,
+          active_orders: orders.filter(
+            (o) => !['entregada', 'cancelada'].includes(String(o.status || '').toLowerCase())
+          ).length,
+          total_spent_usd: roundCurrency(totalSpentUsd),
+          total_spent_crc: roundCurrency(totalSpentCrc),
+        },
+        charts: {
+          ordersByStatus: Array.from(statusBuckets.values()).sort((a, b) => b.count - a.count),
+          spendingBySystem: Array.from(systemBuckets.values())
+            .sort((a, b) => b.total_usd - a.total_usd)
+            .slice(0, 8),
+          garageMaintenanceProgress,
+        },
+      };
+    },
+
     async getBuyerPartRequests(buyerId) {
       return operationsRepo.listPartRequestsByBuyer(buyerId);
     },
@@ -966,6 +1133,7 @@ export const createWarrantyClaim = (...args) =>
 export const resolveWarrantyClaim = (...args) =>
   orderAndLogisticsService.resolveWarrantyClaim(...args);
 export const getBuyerOrders = (...args) => orderAndLogisticsService.getBuyerOrders(...args);
+export const getBuyerDashboard = (...args) => orderAndLogisticsService.getBuyerDashboard(...args);
 export const getBuyerPartRequests = (...args) =>
   orderAndLogisticsService.getBuyerPartRequests(...args);
 export const getBuyerClaims = (...args) => orderAndLogisticsService.getBuyerClaims(...args);
