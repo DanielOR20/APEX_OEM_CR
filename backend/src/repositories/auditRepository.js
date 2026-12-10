@@ -5,6 +5,11 @@ import {
   User,
   PaymentTransaction,
   Order,
+  OrderItem,
+  OrderTrackingEvent,
+  WarrantyClaim,
+  OemPart,
+  WorkshopInventory,
   MotorHourReading,
   MotorcycleCatalog,
   LoyaltyServiceLog,
@@ -357,6 +362,246 @@ export const auditRepository = {
       telemetry_anomalies: telemetryAnomalies,
       loyalty_redemptions: loyaltyRedemptions,
       sanitized_ai_logs: sanitizedAiLogs,
+    };
+  },
+
+  async fetchPartsTraceabilityDataset({ oem_code, part_id, system_name, limit = 12 } = {}) {
+    const safeLimit = Math.min(Math.max(Number.parseInt(String(limit || 12), 10) || 12, 1), 100);
+    const cleanPartId = Number.parseInt(String(part_id || ''), 10);
+    const cleanOemCode = String(oem_code || '').trim();
+    const cleanSystem = String(system_name || '').trim();
+
+    const availableSystemsRows = await OemPart.findAll({
+      attributes: ['system_name'],
+      group: ['system_name'],
+      raw: true,
+    });
+    const availableSystems = (Array.isArray(availableSystemsRows) ? availableSystemsRows : [])
+      .map((r) => String(r.system_name || '').trim())
+      .filter(Boolean)
+      .sort((a, b) => a.localeCompare(b, 'es'));
+
+    const motoInclude = [
+      {
+        model: MotorcycleCatalog,
+        as: 'motorcycle',
+        attributes: ['id', 'brand', 'model', 'year', 'engine_cc'],
+        required: false,
+      },
+    ];
+
+    let parts = [];
+    const hasFilter = (Number.isInteger(cleanPartId) && cleanPartId > 0) || Boolean(cleanOemCode) || Boolean(cleanSystem);
+
+    if (hasFilter) {
+      const where = {};
+      if (Number.isInteger(cleanPartId) && cleanPartId > 0) {
+        where.id = cleanPartId;
+      }
+      if (cleanOemCode) {
+        const pattern = `%${cleanOemCode}%`;
+        where[Op.or] = [
+          { oem_code: { [Op.like]: pattern } },
+          { superseded_by_code: { [Op.like]: pattern } },
+          { name: { [Op.like]: pattern } },
+        ];
+      }
+      if (cleanSystem) {
+        where.system_name = { [Op.like]: `%${cleanSystem}%` };
+      }
+
+      parts = await OemPart.findAll({
+        where,
+        include: motoInclude,
+        order: [['id', 'ASC']],
+        limit: safeLimit,
+      });
+    } else {
+      const [orderItemPartRows, orderPartRows, offerPartRows, supersededPartRows] = await Promise.all([
+        OrderItem.findAll({
+          attributes: ['oem_part_id'],
+          where: { oem_part_id: { [Op.ne]: null } },
+          order: [['id', 'DESC']],
+          limit: 150,
+          raw: true,
+        }),
+        Order.findAll({
+          attributes: ['oem_part_id'],
+          where: { oem_part_id: { [Op.ne]: null } },
+          order: [['id', 'DESC']],
+          limit: 150,
+          raw: true,
+        }),
+        WorkshopInventory.findAll({
+          attributes: ['oem_part_id'],
+          order: [['id', 'DESC']],
+          limit: 150,
+          raw: true,
+        }),
+        OemPart.findAll({
+          attributes: ['id'],
+          where: { superseded_by_code: { [Op.ne]: null } },
+          order: [['id', 'ASC']],
+          limit: 150,
+          raw: true,
+        }),
+      ]);
+
+      const rankedIds = [];
+      const seenIds = new Set();
+      const pushId = (rawId) => {
+        const idNum = Number(rawId);
+        if (Number.isInteger(idNum) && idNum > 0 && !seenIds.has(idNum)) {
+          seenIds.add(idNum);
+          rankedIds.push(idNum);
+        }
+      };
+
+      for (const r of orderItemPartRows || []) pushId(r.oem_part_id);
+      for (const r of orderPartRows || []) pushId(r.oem_part_id);
+      for (const r of offerPartRows || []) pushId(r.oem_part_id);
+      for (const r of supersededPartRows || []) pushId(r.id);
+
+      const prioritySlice = rankedIds.slice(0, safeLimit);
+      if (prioritySlice.length > 0) {
+        const priorityRows = await OemPart.findAll({
+          where: { id: { [Op.in]: prioritySlice } },
+          include: motoInclude,
+        });
+        const byId = new Map(priorityRows.map((row) => [Number(row.id), row]));
+        parts = prioritySlice.map((id) => byId.get(id)).filter(Boolean);
+      }
+
+      if (parts.length < safeLimit) {
+        const pickedIds = parts.map((p) => Number(p.id));
+        const extraRows = await OemPart.findAll({
+          ...(pickedIds.length > 0 ? { where: { id: { [Op.notIn]: pickedIds } } } : {}),
+          include: motoInclude,
+          order: [['verification_level', 'ASC'], ['id', 'ASC']],
+          limit: safeLimit - parts.length,
+        });
+        parts = [...parts, ...extraRows];
+      }
+    }
+
+    if (!Array.isArray(parts) || parts.length === 0) {
+      return {
+        parts: [],
+        successorParts: [],
+        offers: [],
+        orderItems: [],
+        directOrders: [],
+        auditLogs: [],
+        availableSystems,
+      };
+    }
+
+    const partIds = parts.map((p) => Number(p.id));
+    const successorCodes = [
+      ...new Set(
+        parts
+          .map((p) => String(p.superseded_by_code || '').trim())
+          .filter(Boolean)
+      ),
+    ];
+
+    const orderInclude = [
+      {
+        model: Workshop,
+        as: 'workshop',
+        attributes: ['id', 'business_name', 'province', 'canton', 'approval_status'],
+        required: false,
+      },
+      {
+        model: OrderTrackingEvent,
+        as: 'trackingEvents',
+        required: false,
+      },
+      {
+        model: WarrantyClaim,
+        as: 'warrantyClaims',
+        required: false,
+      },
+    ];
+
+    const [successorParts, offers, orderItems, directOrders] = await Promise.all([
+      successorCodes.length > 0
+        ? OemPart.findAll({
+            where: { oem_code: { [Op.in]: successorCodes } },
+            include: motoInclude,
+          })
+        : [],
+      WorkshopInventory.findAll({
+        where: { oem_part_id: { [Op.in]: partIds } },
+        include: [
+          {
+            model: Workshop,
+            as: 'workshop',
+            attributes: ['id', 'business_name', 'province', 'canton', 'approval_status', 'agreement_status'],
+            required: false,
+          },
+        ],
+        order: [['moderation_status', 'ASC'], ['id', 'DESC']],
+      }),
+      OrderItem.findAll({
+        where: { oem_part_id: { [Op.in]: partIds } },
+        include: [
+          {
+            model: Order,
+            as: 'order',
+            include: orderInclude,
+            required: true,
+          },
+        ],
+        order: [['id', 'DESC']],
+      }),
+      Order.findAll({
+        where: { oem_part_id: { [Op.in]: partIds } },
+        include: orderInclude,
+        order: [['created_at', 'DESC'], ['id', 'DESC']],
+      }),
+    ]);
+
+    const orderIdSet = new Set();
+    for (const item of orderItems || []) {
+      if (item.order?.id) orderIdSet.add(String(item.order.id));
+    }
+    for (const ord of directOrders || []) {
+      if (ord.id) orderIdSet.add(String(ord.id));
+    }
+    const offerIdStrings = (offers || []).map((o) => String(o.id)).filter(Boolean);
+    const partIdStrings = partIds.map((id) => String(id));
+
+    const auditOrConditions = [{ entity_type: 'OemPart', entity_id: { [Op.in]: partIdStrings } }];
+    if (orderIdSet.size > 0) {
+      auditOrConditions.push({ entity_type: 'Order', entity_id: { [Op.in]: [...orderIdSet] } });
+    }
+    if (offerIdStrings.length > 0) {
+      auditOrConditions.push({ entity_type: 'WorkshopInventory', entity_id: { [Op.in]: offerIdStrings } });
+    }
+
+    const auditLogs = await AuditLog.findAll({
+      where: { [Op.or]: auditOrConditions },
+      include: [
+        {
+          model: User,
+          as: 'actor',
+          attributes: ['id', 'full_name', 'email', 'role'],
+          required: false,
+        },
+      ],
+      order: [['created_at', 'DESC'], ['id', 'DESC']],
+      limit: 200,
+    });
+
+    return {
+      parts,
+      successorParts,
+      offers,
+      orderItems,
+      directOrders,
+      auditLogs,
+      availableSystems,
     };
   },
 };
