@@ -946,6 +946,27 @@ export const operationsRepository = {
       { transaction }
     );
   },
+
+  async findOemPartById(partId, { transaction } = {}) {
+    return OemPart.findByPk(partId, {
+      include: [
+        {
+          model: MotorcycleCatalog,
+          as: 'motorcycle',
+          attributes: ['id', 'brand', 'model', 'year'],
+          required: false,
+        },
+      ],
+      transaction,
+    });
+  },
+
+  async updateOemPartImage(partId, imageUrl, { transaction } = {}) {
+    const part = await OemPart.findByPk(partId, { transaction });
+    if (!part) return null;
+    await part.update({ image_url: imageUrl }, { transaction });
+    return this.findOemPartById(partId, { transaction });
+  },
 };
 
 export default operationsRepository;
