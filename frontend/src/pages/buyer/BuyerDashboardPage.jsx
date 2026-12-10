@@ -29,6 +29,10 @@ import {
   paginateItems,
 } from '../../components/ui/IosUiControls';
 import { PartImage } from '../../components/PartImage';
+import {
+  ApexBarChartCard,
+  ApexDonutChartCard,
+} from '../../components/ui/ApexCharts';
 
 function formatCrc(amount) {
   const num = Number(amount);
@@ -43,6 +47,12 @@ export function BuyerDashboardPage({ embedded = false } = {}) {
   const [orders, setOrders] = useState([]);
   const [wishlist, setWishlist] = useState([]);
   const [loyaltyStatus, setLoyaltyStatus] = useState(null);
+  const [buyerCharts, setBuyerCharts] = useState({
+    ordersByStatus: [],
+    spendingBySystem: [],
+    garageMaintenanceProgress: [],
+  });
+  const [buyerMetrics, setBuyerMetrics] = useState(null);
   const [loading, setLoading] = useState(true);
 
   // Modal APEX Pass (Lealtad y Canje de Cupón)
@@ -67,6 +77,14 @@ export function BuyerDashboardPage({ embedded = false } = {}) {
       setGarage(Array.isArray(overview.garage) ? overview.garage : []);
       setOrders(Array.isArray(overview.orders) ? overview.orders : []);
       setWishlist(Array.isArray(overview.wishlist) ? overview.wishlist : []);
+      setBuyerCharts(
+        overview.charts || {
+          ordersByStatus: [],
+          spendingBySystem: [],
+          garageMaintenanceProgress: [],
+        }
+      );
+      setBuyerMetrics(overview.buyerMetrics || null);
       const payload = overview.loyaltyStatus || null;
       setLoyaltyStatus(payload);
       const firstWsId = payload?.partner_workshops?.[0]?.id;
@@ -375,10 +393,71 @@ export function BuyerDashboardPage({ embedded = false } = {}) {
           <div
             className={
               embedded
-                ? 'grid gap-3 lg:grid-cols-12'
-                : 'grid flex-1 min-h-0 gap-3 lg:grid-cols-12 overflow-hidden'
+                ? 'flex flex-col gap-3'
+                : 'flex flex-1 min-h-0 flex-col gap-3 apple-scroll pb-6 pr-1'
             }
           >
+            <section className="grid shrink-0 gap-3 lg:grid-cols-3">
+              <ApexBarChartCard
+                title="Inversión por Sistema OEM"
+                subtitle="Total invertido en USD/CRC según categoría mecánica"
+                badge={
+                  buyerMetrics?.total_spent_usd
+                    ? `$${Number(buyerMetrics.total_spent_usd).toFixed(2)}`
+                    : undefined
+                }
+                data={buyerCharts.spendingBySystem}
+                labelKey="label"
+                valueKey="total_usd"
+                valueLabel="Invertido"
+                valueFormat="usd"
+                secondaryKey="total_crc"
+                secondaryLabel="Colones"
+                secondaryFormat="crc"
+                orientation="horizontal"
+                loading={loading}
+                emptyMessage="Realiza pedidos OEM para visualizar tu inversión por sistema."
+              />
+
+              <ApexDonutChartCard
+                title="Estado de Mis Pedidos"
+                subtitle="Seguimiento real de órdenes confirmadas y entregadas"
+                badge={`${orders.length} pedidos`}
+                data={buyerCharts.ordersByStatus}
+                labelKey="label"
+                valueKey="count"
+                centerLabel="Pedidos"
+                loading={loading}
+                emptyMessage="Aún no registras pedidos en la plataforma."
+              />
+
+              <ApexBarChartCard
+                title="Mantenimiento por Horómetro"
+                subtitle="Avance % de desgaste respecto al intervalo OEM en garaje"
+                badge={`${garage.length} motos`}
+                data={buyerCharts.garageMaintenanceProgress}
+                labelKey="label"
+                valueKey="progress_pct"
+                valueLabel="Desgaste"
+                valueFormat="pct"
+                maxValue={100}
+                secondaryKey="hours_used"
+                secondaryLabel="Uso (h)"
+                secondaryFormat="number"
+                orientation="horizontal"
+                colorByItem={(item) =>
+                  item?.alert_level === 'red'
+                    ? '#DC2626'
+                    : item?.alert_level === 'amber'
+                      ? '#D97706'
+                      : '#059669'
+                }
+                loading={loading}
+                emptyMessage="Registra tu moto y sincroniza horas de motor para ver alertas."
+              />
+            </section>
+
+            <div className="grid shrink-0 gap-3 lg:grid-cols-12">
             {/* Órdenes Recientes Paginadas */}
             <div className="ios-card-lg flex flex-col justify-between gap-2 overflow-hidden p-4 lg:col-span-7">
               <div className="flex shrink-0 items-center justify-between">
@@ -513,6 +592,7 @@ export function BuyerDashboardPage({ embedded = false } = {}) {
                 Explorar Catálogo OEM
                 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
+            </div>
             </div>
           </div>
         ) : (
