@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { sequelize } from '../config/database.js';
 import {
@@ -68,6 +71,33 @@ const updateWorkshopAgreementSchema = z.object({
 const settleVoucherSchema = z.object({
   settlement_amount_crc: z.coerce.number().positive().optional(),
   notes: z.string().trim().max(500).optional().nullable(),
+});
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PART_PHOTOS_MANIFEST_PATH = path.resolve(__dirname, '../config/partPhotosManifest.json');
+const CURATED_IMAGE_URL_REGEX =
+  /^\/images\/parts\/[a-z0-9-]+\/[a-z0-9._/-]+\.(jpg|jpeg|png|webp)$/i;
+
+const CURATED_CATEGORY_LABELS = Object.freeze({
+  expo: 'Expo Destacadas (18)',
+  cylinders: 'Cilindros y Culatas',
+  pistons: 'Pistones y Anillos',
+  crankshafts: 'Cigüeñales y Bielas',
+  valves: 'Válvulas y Levas',
+  clutch: 'Embrague',
+  drivetrain: 'Transmisión y Arrastre',
+  filters: 'Filtros',
+  efi: 'Inyección EFI / TPS',
+  carburetors: 'Carburadores',
+  cooling: 'Refrigeración y Bomba de Agua',
+  fork: 'Horquilla y Retenes',
+  shock: 'Amortiguador y Bieleta',
+  'brakes-disc': 'Frenos (Discos y Pastillas)',
+  'brakes-caliper': 'Caliper y Bombas',
+  exhaust: 'Sistema de Escape',
+  electrical: 'Eléctrico y Estatores',
+  gaskets: 'Empaques y Sellos',
+  wheels: 'Ruedas y Bujes',
 });
 
 async function defaultRunInTransaction(callback) {
@@ -456,6 +486,110 @@ export function createAdminModerationService({
         return updated;
       });
     },
+
+    async listCuratedCatalogImages() {
+      let manifest = { categories: {} };
+      try {
+        manifest = JSON.parse(readFileSync(PART_PHOTOS_MANIFEST_PATH, 'utf8'));
+      } catch {
+        manifest = { categories: {} };
+      }
+
+      const expoPhotos = Array.from({ length: 18 }, (_, idx) => {
+        const numStr = String(idx + 1).padStart(2, '0');
+        return {
+          path: `/images/parts/expo/pieza-${numStr}.jpg`,
+          title: `Pieza Expo Destacada #${numStr}`,
+          category: 'expo',
+          categoryLabel: CURATED_CATEGORY_LABELS.expo,
+        };
+      });
+
+      const categories = {
+        expo: {
+          key: 'expo',
+          label: CURATED_CATEGORY_LABELS.expo,
+          photos: expoPhotos,
+        },
+      };
+
+      const allImages = [...expoPhotos];
+      const rawCategories = manifest?.categories || {};
+
+      for (const [catKey, catVal] of Object.entries(rawCategories)) {
+        const categoryLabel = CURATED_CATEGORY_LABELS[catKey] || catKey;
+        const photos = (Array.isArray(catVal?.photos) ? catVal.photos : [])
+          .filter((p) => p?.path && CURATED_IMAGE_URL_REGEX.test(String(p.path).trim()))
+          .map((p, idx) => ({
+            path: String(p.path).trim(),
+            title: p.title || `${categoryLabel} #${idx + 1}`,
+            category: catKey,
+            categoryLabel,
+          }));
+
+        categories[catKey] = {
+          key: catKey,
+          label: categoryLabel,
+          photos,
+        };
+        allImages.push(...photos);
+      }
+
+      return {
+        categories,
+        allImages,
+      };
+    },
+
+    async updateOemPartImage(adminUserId, rawPartId, rawImageUrl) {
+      const partId = parsePositiveId(rawPartId, 'repuesto OEM');
+      const candidateUrl =
+        typeof rawImageUrl === 'object' && rawImageUrl !== null
+          ? rawImageUrl.image_url
+          : rawImageUrl;
+      const cleanUrl = String(candidateUrl || '').trim();
+
+      if (
+        !cleanUrl ||
+        cleanUrl.includes('..') ||
+        !CURATED_IMAGE_URL_REGEX.test(cleanUrl)
+      ) {
+        throw new AppError(
+          'La ruta de imagen debe pertenecer a /images/parts/<categoria>/<archivo>.(jpg|jpeg|png|webp).',
+          400,
+          'INVALID_PART_IMAGE_URL'
+        );
+      }
+
+      const existing = await operationsRepo.findOemPartById(partId);
+      if (!existing) {
+        throw new AppError('Repuesto OEM no encontrado en el catálogo.', 404, 'PART_NOT_FOUND');
+      }
+
+      return runInTransaction(async (transaction) => {
+        const updated = await operationsRepo.updateOemPartImage(partId, cleanUrl, {
+          transaction,
+        });
+
+        await auditRepo.logAction(
+          {
+            actor_id: adminUserId,
+            actor_role: USER_ROLES.ADMIN,
+            action: 'ADMIN_CATALOG_PART_IMAGE_UPDATED',
+            entity_type: 'OemPart',
+            entity_id: partId,
+            details: {
+              oem_code: existing.oem_code,
+              previous_image_url: existing.image_url || null,
+              new_image_url: cleanUrl,
+            },
+          },
+          { transaction }
+        );
+
+        return updated;
+      });
+    },
   };
 }
 
@@ -472,3 +606,7 @@ export const updateUserRoleAndStatus = (...args) =>
 export const listAllOrders = (...args) => adminModerationService.listAllOrders(...args);
 export const listAllClaims = (...args) => adminModerationService.listAllClaims(...args);
 export const publishLegalPolicy = (...args) => adminModerationService.publishLegalPolicy(...args);
+export const listCuratedCatalogImages = (...args) =>
+  adminModerationService.listCuratedCatalogImages(...args);
+export const updateOemPartImage = (...args) =>
+  adminModerationService.updateOemPartImage(...args);
