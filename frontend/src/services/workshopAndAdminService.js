@@ -214,6 +214,19 @@ export const workshopAndAdminService = {
     return response.data;
   },
 
+  async getPartsTraceabilityReport(params = {}) {
+    const { data } = await apiClient.get('/audit/parts-traceability', { params });
+    return data?.data || null;
+  },
+
+  async exportPartsTraceabilityCsvBlob(params = {}) {
+    const response = await apiClient.get('/audit/parts-traceability/export/csv', {
+      params,
+      responseType: 'blob',
+    });
+    return response.data;
+  },
+
   async getBccrCurrent() {
     const { data } = await apiClient.get('/integrations/bccr/current');
     return data?.data || null;
