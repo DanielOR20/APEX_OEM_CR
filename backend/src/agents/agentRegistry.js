@@ -229,7 +229,7 @@ export const AGENT_REGISTRY = Object.freeze([
   },
   {
     agent_number: 17,
-    name: 'Recomendador Inteligente de Deseos y Compra Complementaria (Amazon-Style)',
+    name: 'Recomendador de Deseos y Compra Complementaria',
     visibility: 'visible',
     architecture_layer: 1,
     layer_key: 'discovery_compatibility',
@@ -237,7 +237,7 @@ export const AGENT_REGISTRY = Object.freeze([
     allowed_roles: ALL_AUTHENTICATED_ROLES,
     engine: 'determinista_con_llm',
     description:
-      'Analiza pedidos, WishlistAlert y UserGarage para sugerir repuestos OEM complementarios en MySQL y otorgar 12% de descuento estilo Amazon con 3 o más pedidos.',
+      'Analiza pedidos, WishlistAlert y UserGarage para sugerir repuestos OEM complementarios en MySQL y otorgar descuento automático por cliente frecuente (3+ pedidos) del 12%.',
   },
 ]);
 
