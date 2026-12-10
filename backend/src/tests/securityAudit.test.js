@@ -1,11 +1,17 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { jest } from '@jest/globals';
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
-import { env } from '../config/env.js';
+import { env, validateProductionSecrets } from '../config/env.js';
 import { USER_ROLES, USER_STATUSES } from '../config/constants.js';
 import { sequelize } from '../config/database.js';
+import { User } from '../models/index.js';
 import { app } from '../app.js';
+import { encryptPII } from '../utils/cryptoVault.js';
+import { verifyWebhookAuth } from '../middlewares/webhookAuthMiddleware.js';
+import { createAiAgentService } from '../services/aiAgentService.js';
 import {
   EVIDENCES_DIR,
   validateMagicBytesBuffer,
@@ -151,5 +157,223 @@ describe('Paso 9: Offensive Security Audit (Magic Bytes, Anti-XSS, Anti-SSRF & C
 
     expect(allowedCors.status).toBe(200);
     expect(allowedCors.headers['access-control-allow-origin']).toBe('http://localhost:5173');
+  });
+
+  test('exige JWT_SECRET y DATA_ENCRYPTION_KEY (>= 32 caracteres) en producción y bloquea respaldo inseguro en cryptoVault', () => {
+    const exitCalls = [];
+    const loggedErrors = [];
+    const fakeLogger = { error: (msg) => loggedErrors.push(msg) };
+
+    const badEmpty = validateProductionSecrets({
+      activeNodeEnv: 'production',
+      jwtSecret: '',
+      dataEncryptionKey: '',
+      exitFn: (code) => exitCalls.push(code),
+      logger: fakeLogger,
+    });
+    expect(badEmpty.ok).toBe(false);
+    expect(exitCalls).toEqual([1]);
+    expect(loggedErrors[0]).toContain('JWT_SECRET');
+    expect(loggedErrors[0]).toContain('DATA_ENCRYPTION_KEY');
+
+    const shortExitCalls = [];
+    const badShort = validateProductionSecrets({
+      activeNodeEnv: 'production',
+      jwtSecret: '1234567890123456',
+      dataEncryptionKey: 'clave_corta',
+      exitFn: (code) => shortExitCalls.push(code),
+      logger: fakeLogger,
+    });
+    expect(badShort.ok).toBe(false);
+    expect(shortExitCalls).toEqual([1]);
+
+    const prevEnv = process.env.NODE_ENV;
+    const prevKey = process.env.DATA_ENCRYPTION_KEY;
+    try {
+      process.env.NODE_ENV = 'production';
+      delete process.env.DATA_ENCRYPTION_KEY;
+      expect(() => encryptPII('1-1111-1111')).toThrow(/DATA_ENCRYPTION_KEY/i);
+
+      process.env.DATA_ENCRYPTION_KEY = 'demasiado_corta';
+      expect(() => encryptPII('1-1111-1111')).toThrow(/DATA_ENCRYPTION_KEY/i);
+    } finally {
+      process.env.NODE_ENV = prevEnv;
+      if (prevKey === undefined) delete process.env.DATA_ENCRYPTION_KEY;
+      else process.env.DATA_ENCRYPTION_KEY = prevKey;
+    }
+  });
+
+  test('webhook de WhatsApp opera fail-closed (401 sin firma o sin WHATSAPP_APP_SECRET) y acepta HMAC válido', async () => {
+    const prevSecret = process.env.WHATSAPP_APP_SECRET;
+    try {
+      delete process.env.WHATSAPP_APP_SECRET;
+
+      const noAuthRes = await request(app)
+        .post('/api/v1/integrations/whatsapp/webhook')
+        .send({ phone: '50688887777', message: 'Hola' });
+      expect(noAuthRes.status).toBe(401);
+
+      const missingSecretErr = await new Promise((resolve) => {
+        verifyWebhookAuth(
+          { headers: { 'x-hub-signature-256': 'sha256=deadbeef' }, body: { test: true } },
+          {},
+          (err) => resolve(err)
+        );
+      });
+      expect(missingSecretErr.statusCode).toBe(401);
+
+      process.env.WHATSAPP_APP_SECRET = 'meta_whatsapp_super_secret_key_2026';
+      const bodyObj = { entry: [] };
+      const rawBuf = Buffer.from(JSON.stringify(bodyObj), 'utf8');
+      const goodSig = `sha256=${crypto
+        .createHmac('sha256', process.env.WHATSAPP_APP_SECRET)
+        .update(rawBuf)
+        .digest('hex')}`;
+
+      const badHmacErr = await new Promise((resolve) => {
+        verifyWebhookAuth(
+          { headers: { 'x-hub-signature-256': 'sha256=firma_falsa' }, rawBody: rawBuf, body: bodyObj },
+          {},
+          (err) => resolve(err)
+        );
+      });
+      expect(badHmacErr.statusCode).toBe(401);
+
+      const reqValid = {
+        headers: { 'x-hub-signature-256': goodSig },
+        rawBody: rawBuf,
+        body: bodyObj,
+      };
+      const goodNext = await new Promise((resolve) => {
+        verifyWebhookAuth(reqValid, {}, (err) => resolve(err || 'OK'));
+      });
+      expect(goodNext).toBe('OK');
+      expect(reqValid.webhookChannel).toBe('meta_cloud_api');
+    } finally {
+      if (prevSecret === undefined) delete process.env.WHATSAPP_APP_SECRET;
+      else process.env.WHATSAPP_APP_SECRET = prevSecret;
+    }
+  });
+
+  test('authenticateJWT valida rol y status en vivo desde User.findByPk y protege /uploads privados', async () => {
+    const adminToken = jwt.sign(
+      { id: 77, email: 'exadmin@apexcr.com', role: USER_ROLES.ADMIN, status: USER_STATUSES.ACTIVO },
+      env.jwt.secret,
+      { expiresIn: '1h' }
+    );
+
+    const findSpy = jest.spyOn(User, 'findByPk');
+    try {
+      // Usuario eliminado -> 401
+      findSpy.mockResolvedValueOnce(null);
+      const deletedRes = await request(app)
+        .get('/api/v1/admin/overview')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(deletedRes.status).toBe(401);
+      expect(deletedRes.body.error.code).toBe('USER_NOT_FOUND');
+
+      // Usuario suspendido -> 403
+      findSpy.mockResolvedValueOnce({
+        id: 77,
+        email: 'exadmin@apexcr.com',
+        role: USER_ROLES.ADMIN,
+        status: USER_STATUSES.SUSPENDIDO,
+      });
+      const suspendedRes = await request(app)
+        .get('/api/v1/admin/overview')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(suspendedRes.status).toBe(403);
+      expect(suspendedRes.body.error.code).toBe('ACCOUNT_INACTIVE');
+
+      // Usuario degradado a comprador en BD aunque su JWT aún diga admin -> 403 RBAC
+      findSpy.mockResolvedValueOnce({
+        id: 77,
+        email: 'exadmin@apexcr.com',
+        role: USER_ROLES.COMPRADOR,
+        status: USER_STATUSES.ACTIVO,
+      });
+      const demotedRes = await request(app)
+        .get('/api/v1/admin/overview')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(demotedRes.status).toBe(403);
+      expect(demotedRes.body.error.code).toBe('FORBIDDEN');
+    } finally {
+      findSpy.mockRestore();
+    }
+
+    // Rutas privadas bajo /uploads requieren JWT (evidences, warranties, identifications y traversal)
+    const noJwtEvidence = await request(app).get('/uploads/evidences/factura-privada.pdf');
+    expect(noJwtEvidence.status).toBe(401);
+
+    const noJwtWarranty = await request(app).get('/uploads/warranties/reclamo-10.jpg');
+    expect(noJwtWarranty.status).toBe(401);
+
+    const traversalRes = await request(app).get('/uploads/models3d/%2e%2e/evidences/secreto.pdf');
+    expect(traversalRes.status).toBe(401);
+
+    // Subcarpetas públicas de medios (ej. avatars) siguen siendo servidas estáticamente
+    const publicAvatarRes = await request(app).get('/uploads/avatars/no-existe.png');
+    expect(publicAvatarRes.status).toBe(404);
+  });
+
+  test('aiAgentService previene IDOR en compatibilidad y recomendaciones cuando el actor no es admin/auditor', async () => {
+    const requestedGarageUserIds = [];
+    const requestedWishlistUserIds = [];
+
+    const aiSvc = createAiAgentService({
+      models: {
+        UserGarage: {
+          async findAll({ where }) {
+            requestedGarageUserIds.push(where.user_id);
+            return [];
+          },
+        },
+        OemPart: {
+          async findAll() {
+            return [];
+          },
+          async findOne() {
+            return null;
+          },
+        },
+        User: {
+          async findOne() {
+            return { id: 999 };
+          },
+        },
+      },
+      wishlistSvc: {
+        async getComplementaryRecommendations(userId) {
+          requestedWishlistUserIds.push(userId);
+          return {
+            totalOrders: 0,
+            discountEligible: false,
+            discountPercent: 0,
+            ordersRemainingForDiscount: 3,
+            progressMessage: 'ok',
+            recommendations: [],
+            sources_cited: ['orders'],
+          };
+        },
+      },
+    });
+
+    await aiSvc.runCompatibilityAndGarageAgent(
+      { id: 4, role: USER_ROLES.COMPRADOR },
+      { oem_code: 'B2W-11311-00-00', user_id: 999 }
+    );
+    expect(requestedGarageUserIds).toEqual([4]);
+
+    await aiSvc.runComplementaryRecommendationsAgent(
+      { id: 4, role: USER_ROLES.COMPRADOR },
+      { user_id: 999 }
+    );
+    expect(requestedWishlistUserIds).toEqual([4]);
+
+    await aiSvc.runComplementaryRecommendationsAgent(
+      { id: 1, role: USER_ROLES.ADMIN },
+      { user_id: 88 }
+    );
+    expect(requestedWishlistUserIds).toEqual([4, 88]);
   });
 });
