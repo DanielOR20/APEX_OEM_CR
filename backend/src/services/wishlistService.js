@@ -28,8 +28,8 @@ const saveWishlistSchema = z.object({
   notify_local_stock: z.boolean().default(true),
 });
 
-const AMAZON_DISCOUNT_MIN_ORDERS = 3;
-const AMAZON_DISCOUNT_PERCENT = 12;
+const FREQUENT_BUYER_DISCOUNT_MIN_ORDERS = 3;
+const FREQUENT_BUYER_DISCOUNT_PERCENT = 12;
 
 const COMPLEMENTARY_SYSTEM_RULES = Object.freeze([
   {
@@ -122,7 +122,7 @@ function formatPartRecommendation(rawPart, { sellRate, discountEligible, totalOr
 
   const referenceUsd = roundCurrency(baseUsd);
   const referenceCrc = roundCurrency(referenceUsd * sellRate);
-  const discountFactor = discountEligible ? 1 - AMAZON_DISCOUNT_PERCENT / 100 : 1;
+  const discountFactor = discountEligible ? 1 - FREQUENT_BUYER_DISCOUNT_PERCENT / 100 : 1;
   const discountedUsd = discountEligible ? roundCurrency(referenceUsd * discountFactor) : referenceUsd;
   const discountedCrc = discountEligible ? roundCurrency(discountedUsd * sellRate) : referenceCrc;
   const savingsUsd = roundCurrency(Math.max(0, referenceUsd - discountedUsd));
@@ -149,7 +149,7 @@ function formatPartRecommendation(rawPart, { sellRate, discountEligible, totalOr
     savings_usd: savingsUsd,
     savings_crc: savingsCrc,
     discount_eligible: discountEligible,
-    discount_percent: discountEligible ? AMAZON_DISCOUNT_PERCENT : 0,
+    discount_percent: discountEligible ? FREQUENT_BUYER_DISCOUNT_PERCENT : 0,
     total_orders_evaluated: totalOrders,
     complementary_to: complementaryTo || null,
     reason,
@@ -257,7 +257,7 @@ export function createWishlistService({
       return { deleted: true, id: alertId };
     },
 
-    async getAmazonStyleRecommendations(rawUserId, { limit = 6 } = {}) {
+    async getComplementaryRecommendations(rawUserId, { limit = 6 } = {}) {
       const userId = Number(rawUserId);
       if (!userId || userId <= 0) {
         throw new AppError('Usuario requerido para recomendaciones OEM.', 400, 'VALIDATION_ERROR');
@@ -295,12 +295,12 @@ export function createWishlistService({
       const sellRate = Number(rate?.sell_rate || 512.8);
       const orders = (ordersRaw || []).map(toPlain);
       const totalOrders = orders.length;
-      const discountEligible = totalOrders >= AMAZON_DISCOUNT_MIN_ORDERS;
-      const discountPercent = discountEligible ? AMAZON_DISCOUNT_PERCENT : 0;
-      const ordersRemainingForDiscount = Math.max(0, AMAZON_DISCOUNT_MIN_ORDERS - totalOrders);
+      const discountEligible = totalOrders >= FREQUENT_BUYER_DISCOUNT_MIN_ORDERS;
+      const discountPercent = discountEligible ? FREQUENT_BUYER_DISCOUNT_PERCENT : 0;
+      const ordersRemainingForDiscount = Math.max(0, FREQUENT_BUYER_DISCOUNT_MIN_ORDERS - totalOrders);
       const progressMessage = discountEligible
-        ? `Descuento del 12% desbloqueado por tus ${totalOrders} pedidos en APEX OEM CR.`
-        : `Completa ${ordersRemainingForDiscount} pedido(s) más para desbloquear 12% de descuento automático estilo Amazon`;
+        ? `Descuento automático por cliente frecuente (3+ pedidos) del 12% desbloqueado por tus ${totalOrders} pedidos en APEX OEM CR.`
+        : `Completa ${ordersRemainingForDiscount} pedido(s) más para desbloquear 12% de descuento automático por cliente frecuente`;
 
       const ownedOrWishedPartIds = new Set();
       const seedParts = [];
@@ -477,5 +477,5 @@ export const wishlistService = createWishlistService();
 export const getUserWishlist = (...args) => wishlistService.getUserWishlist(...args);
 export const saveWishlistAlert = (...args) => wishlistService.saveWishlistAlert(...args);
 export const deleteWishlistAlert = (...args) => wishlistService.deleteWishlistAlert(...args);
-export const getAmazonStyleRecommendations = (...args) =>
-  wishlistService.getAmazonStyleRecommendations(...args);
+export const getComplementaryRecommendations = (...args) =>
+  wishlistService.getComplementaryRecommendations(...args);
