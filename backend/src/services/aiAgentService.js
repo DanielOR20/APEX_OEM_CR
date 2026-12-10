@@ -117,10 +117,10 @@ export const SPECIALIZED_AI_AGENTS = Object.freeze([
     subtitle: 'Cruza MotorHourReading y MotorcycleMaintenancePlan para recomendar servicio y OEM',
   },
   {
-    key: 'amazon_recommendations',
+    key: 'complementary_recommendations',
     agent_number: 17,
-    name: 'Agente 17 — Recomendador Estilo Amazon (Wishlist & 12% OFF)',
-    subtitle: 'Sugiere repuestos complementarios en MySQL según pedidos, deseos y garaje (12% OFF con 3+ pedidos)',
+    name: 'Recomendador de Deseos y Compra Complementaria',
+    subtitle: 'Sugiere repuestos complementarios en MySQL según pedidos, deseos y garaje con descuento automático por cliente frecuente (3+ pedidos)',
   },
 ]);
 
@@ -180,7 +180,7 @@ function extractSearchTokens(rawText = '') {
 function detectAssistantIntent(messageText = '', explicitKey = '') {
   const key = String(explicitKey || '').trim().toLowerCase();
   if (
-    ['compatibility', 'customs_quote', 'motor_hours_diagnosis', 'amazon_recommendations'].includes(
+    ['compatibility', 'customs_quote', 'motor_hours_diagnosis', 'complementary_recommendations'].includes(
       key
     )
   ) {
@@ -189,11 +189,11 @@ function detectAssistantIntent(messageText = '', explicitKey = '') {
 
   const lower = String(messageText || '').toLowerCase();
   if (
-    /\b(recomienda|recomendaci|amazon|comprados\s+juntos|complement|descuento.*pedido|lista\s+de\s+deseos)\b/.test(
+    /\b(recomienda|recomendaci|comprados\s+juntos|complement|descuento.*pedido|lista\s+de\s+deseos)\b/.test(
       lower
     )
   ) {
-    return 'amazon_recommendations';
+    return 'complementary_recommendations';
   }
   if (
     /\b(hor[oó]metro|horas|mantenimiento|intervalo|servicio|desgaste|aceite|cambiar ahora|toca cambio)\b/.test(
@@ -783,7 +783,7 @@ export function createAiAgentService({
     };
   }
 
-  async function runAmazonRecommendationsAgent(actorUser, payload = {}) {
+  async function runComplementaryRecommendationsAgent(actorUser, payload = {}) {
     const startedAt = performance.now();
     let targetUserId = payload.user_id ? Number(payload.user_id) : null;
     if (!targetUserId) {
@@ -801,17 +801,17 @@ export function createAiAgentService({
       }
     }
 
-    const recPayload = await wishlistSvc.getAmazonStyleRecommendations(targetUserId, {
+    const recPayload = await wishlistSvc.getComplementaryRecommendations(targetUserId, {
       limit: Number(payload.limit || 6),
     });
 
-    const summary = `Recomendaciones estilo Amazon (Agente #17) para usuario #${targetUserId}: ${recPayload.recommendations.length} repuesto(s) complementarios reales en MySQL (${recPayload.totalOrders} pedidos válidos). ${recPayload.progressMessage}`;
+    const summary = `Recomendador de Deseos y Compra Complementaria para usuario #${targetUserId}: ${recPayload.recommendations.length} repuesto(s) complementarios reales en MySQL (${recPayload.totalOrders} pedidos válidos). ${recPayload.progressMessage}`;
 
     return {
-      agent_key: 'amazon_recommendations',
+      agent_key: 'complementary_recommendations',
       agent_number: 17,
-      agent_name: 'Agente 17 — Recomendador Estilo Amazon (Wishlist & Post-Compra)',
-      engine: 'sequelize_recommendations_amazon_style',
+      agent_name: 'Recomendador de Deseos y Compra Complementaria',
+      engine: 'sequelize_complementary_recommendations',
       latency_ms: Math.max(1, Math.round(performance.now() - startedAt)),
       sources_cited: recPayload.sources_cited || [],
       summary,
@@ -827,7 +827,7 @@ export function createAiAgentService({
     runCompatibilityAndGarageAgent,
     runCustomsAndBccrQuoteAgent,
     runMotorHoursMaintenanceAgent,
-    runAmazonRecommendationsAgent,
+    runComplementaryRecommendationsAgent,
 
     async executeSpecializedAgent(actorUser, payload = {}) {
       const startedAt = performance.now();
@@ -837,11 +837,11 @@ export function createAiAgentService({
           'compatibility',
           'customs_quote',
           'motor_hours_diagnosis',
-          'amazon_recommendations',
+          'complementary_recommendations',
         ].includes(agentKey)
       ) {
         throw new AppError(
-          'agent_key inválido. Usa compatibility, customs_quote, motor_hours_diagnosis o amazon_recommendations.',
+          'agent_key inválido. Usa compatibility, customs_quote, motor_hours_diagnosis o complementary_recommendations.',
           400,
           'INVALID_SPECIALIZED_AGENT'
         );
@@ -866,8 +866,8 @@ export function createAiAgentService({
           ? await runCompatibilityAndGarageAgent(actorUser, payload)
           : agentKey === 'customs_quote'
             ? await runCustomsAndBccrQuoteAgent(actorUser, payload)
-            : agentKey === 'amazon_recommendations'
-              ? await runAmazonRecommendationsAgent(actorUser, payload)
+            : agentKey === 'complementary_recommendations'
+              ? await runComplementaryRecommendationsAgent(actorUser, payload)
               : await runMotorHoursMaintenanceAgent(actorUser, payload);
 
       await logSafeExecution({
@@ -956,8 +956,8 @@ export function createAiAgentService({
           ...payload,
           query: message,
         });
-      } else if (intent === 'amazon_recommendations') {
-        coreResult = await runAmazonRecommendationsAgent(actorUser, payload);
+      } else if (intent === 'complementary_recommendations') {
+        coreResult = await runComplementaryRecommendationsAgent(actorUser, payload);
       } else if (intent === 'orders_status') {
         const summary =
           allOrders.length === 0
