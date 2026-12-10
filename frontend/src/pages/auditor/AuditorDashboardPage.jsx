@@ -29,6 +29,10 @@ import {
   IosSegmentedTabs,
   paginateItems,
 } from '../../components/ui/IosUiControls';
+import {
+  ApexBarChartCard,
+  ApexTrendLineChartCard,
+} from '../../components/ui/ApexCharts';
 
 export function AuditorDashboardPage() {
   const [activeTab, setActiveTab] = useState('audit');
@@ -131,6 +135,7 @@ export function AuditorDashboardPage() {
   const sanitizedLogs = Array.isArray(integrity?.sanitized_ai_logs)
     ? integrity.sanitized_ai_logs
     : [];
+  const auditCharts = integrity?.charts || {};
 
   const pagedAudit = paginateItems(auditLogs, auditPage, 6);
   const pagedPayments = paginateItems(paymentTransactions, paymentsPage, 6);
@@ -246,8 +251,55 @@ export function AuditorDashboardPage() {
         </div>
       </section>
 
+      <div className="flex flex-1 min-h-0 flex-col gap-3 apple-scroll pb-6 pr-1">
+        <section className="grid shrink-0 gap-3 lg:grid-cols-3">
+          <ApexBarChartCard
+            title="Eventos por Tipo de Acción"
+            subtitle="Acciones más frecuentes en la bitácora inmutable"
+            badge={`${auditTotal} totales`}
+            data={auditCharts.eventsByAction}
+            labelKey="label"
+            valueKey="count"
+            valueLabel="Eventos"
+            orientation="horizontal"
+            loading={loading}
+            emptyMessage="Sin eventos registrados en AuditLog todavía."
+          />
+
+          <ApexTrendLineChartCard
+            title="Tendencia Diaria de Trazabilidad"
+            subtitle="Volumen de auditoría por fecha en MySQL"
+            badge="Últimos 14 días activos"
+            data={auditCharts.dailyActivityTrend}
+            labelKey="label"
+            valueKey="count"
+            valueLabel="Registros"
+            loading={loading}
+            emptyMessage="Sin actividad diaria registrada en AuditLog."
+          />
+
+          <ApexBarChartCard
+            title="Efectividad de Agentes IA"
+            subtitle="Porcentaje de ejecuciones exitosas sobre logs reales"
+            badge={`${(auditCharts.aiExecutionsByAgent || []).length} agentes`}
+            data={auditCharts.aiExecutionsByAgent}
+            labelKey="label"
+            valueKey="success_rate_pct"
+            valueLabel="Efectividad"
+            valueFormat="pct"
+            maxValue={100}
+            secondaryKey="total"
+            secondaryLabel="Ejecuciones"
+            secondaryFormat="number"
+            orientation="horizontal"
+            colorByItem={(item) => (Number(item?.error || 0) > Number(item?.success || 0) ? '#D97706' : '#059669')}
+            loading={loading}
+            emptyMessage="Sin ejecuciones de agentes IA registradas en MySQL."
+          />
+        </section>
+
       {activeTab === 'audit' && (
-        <section className="ios-card-lg flex flex-1 min-h-0 flex-col justify-between gap-2.5 overflow-hidden p-4">
+        <section className="ios-card-lg flex shrink-0 min-h-[380px] flex-col justify-between gap-2.5 overflow-hidden p-4">
           <form onSubmit={handleFilterSubmit} className="flex shrink-0 flex-wrap items-center gap-2">
             <select
               value={filterRole}
@@ -317,7 +369,7 @@ export function AuditorDashboardPage() {
       )}
 
       {activeTab === 'payments' && (
-        <section className="ios-card-lg flex flex-1 min-h-0 flex-col justify-between gap-2.5 overflow-hidden p-4">
+        <section className="ios-card-lg flex shrink-0 min-h-[380px] flex-col justify-between gap-2.5 overflow-hidden p-4">
           {paymentTransactions.length === 0 ? (
             <div className="flex flex-1 items-center justify-center text-xs text-[#52525B]">
               No hay transacciones de pago registradas todavía.
@@ -375,7 +427,7 @@ export function AuditorDashboardPage() {
       )}
 
       {activeTab === 'telemetry' && (
-        <section className="ios-card-lg flex flex-1 min-h-0 flex-col justify-between gap-2.5 overflow-hidden p-4">
+        <section className="ios-card-lg flex shrink-0 min-h-[380px] flex-col justify-between gap-2.5 overflow-hidden p-4">
           {telemetryAnomalies.length === 0 ? (
             <div className="flex flex-1 items-center justify-center rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] text-xs text-[#52525B]">
               Sin lecturas marcadas como anomalía de horómetro actualmente.
@@ -426,7 +478,7 @@ export function AuditorDashboardPage() {
       )}
 
       {activeTab === 'loyalty' && (
-        <section className="ios-card-lg flex flex-1 min-h-0 flex-col justify-between gap-2.5 overflow-hidden p-4">
+        <section className="ios-card-lg flex shrink-0 min-h-[380px] flex-col justify-between gap-2.5 overflow-hidden p-4">
           {loyaltyRedemptions.length === 0 ? (
             <div className="flex flex-1 items-center justify-center text-xs text-[#52525B]">
               No hay registros de mantenimientos o canjes de lealtad 4=1 todavía.
@@ -479,7 +531,7 @@ export function AuditorDashboardPage() {
       )}
 
       {activeTab === 'consultas' && (
-        <section className="ios-card-lg flex flex-1 min-h-0 flex-col justify-between gap-2.5 overflow-hidden p-4">
+        <section className="ios-card-lg flex shrink-0 min-h-[380px] flex-col justify-between gap-2.5 overflow-hidden p-4">
           {sanitizedLogs.length === 0 ? (
             <div className="flex flex-1 items-center justify-center text-xs text-[#52525B]">
               Sin registros de consultas automatizadas todavía.
@@ -517,7 +569,7 @@ export function AuditorDashboardPage() {
       )}
 
       {activeTab === 'privacy' && (
-        <section className="ios-card-lg flex flex-1 min-h-0 flex-col justify-between gap-2.5 overflow-hidden p-4">
+        <section className="ios-card-lg flex shrink-0 min-h-[380px] flex-col justify-between gap-2.5 overflow-hidden p-4">
           {deletions.length === 0 ? (
             <div className="flex flex-1 items-center justify-center text-xs text-[#52525B]">
               Sin solicitudes de cancelación o baja registradas.
@@ -554,7 +606,7 @@ export function AuditorDashboardPage() {
       )}
 
       {activeTab === 'bccr' && (
-        <section className="ios-card-lg flex flex-1 min-h-0 flex-col justify-between gap-2.5 overflow-hidden p-4">
+        <section className="ios-card-lg flex shrink-0 min-h-[380px] flex-col justify-between gap-2.5 overflow-hidden p-4">
           {bccrCurrent && (
             <div className="shrink-0 rounded-xl border border-[#6D28D9]/25 bg-[#F3E8FF]/45 px-4 py-2.5 font-mono-tech text-xs">
               Tasa oficial vigente ({bccrCurrent.source}): Compra ₡
@@ -595,6 +647,7 @@ export function AuditorDashboardPage() {
           />
         </section>
       )}
+      </div>
     </div>
   );
 }
