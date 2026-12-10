@@ -13,7 +13,7 @@ import {
   resolveMotoSlug,
   resolvePartSlug,
 } from './imageManifest.js';
-import { resolveExactPartImage } from '../utils/partImageMapper.js';
+import { CURATED_EXACT_PART_IMAGES, resolveExactPartImage } from '../utils/partImageMapper.js';
 
 const CURATED_PART_SUBFOLDER_REGEX =
   /^\/images\/parts\/[a-z0-9-]+\/[a-z0-9._/-]+\.(jpg|jpeg|png|webp)$/i;
@@ -436,9 +436,25 @@ function resolveCatalogMotoTargetUrl(moto, frontendDirAvailable) {
   return `/images/motos/${slug}.jpg`;
 }
 
-function resolveCatalogPartTargetUrl(part, frontendDirAvailable) {
+export function resolveCatalogPartTargetUrl(part, frontendDirAvailable) {
   const existing = String(part.image_url || '').trim();
-  if (existing.startsWith('/uploads/') || CURATED_PART_SUBFOLDER_REGEX.test(existing)) {
+  if (existing.startsWith('/uploads/')) {
+    return existing;
+  }
+
+  const upperCode = String(part.oem_code || '').trim().toUpperCase();
+  if (upperCode && CURATED_EXACT_PART_IMAGES[upperCode]) {
+    const exactCuratedUrl = resolveExactPartImage({
+      oem_code: part.oem_code,
+      name: part.name,
+      system: part.system_name,
+    });
+    if (exactCuratedUrl) {
+      return exactCuratedUrl;
+    }
+  }
+
+  if (CURATED_PART_SUBFOLDER_REGEX.test(existing)) {
     return existing;
   }
 
