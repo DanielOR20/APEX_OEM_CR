@@ -227,6 +227,18 @@ export const AGENT_REGISTRY = Object.freeze([
     description:
       'Aplica SLA diferenciado (24h local CR vs. 72h importación) sobre órdenes en_transito para clasificar riesgo_moderado y critico_estancado.',
   },
+  {
+    agent_number: 17,
+    name: 'Recomendador Inteligente de Deseos y Compra Complementaria (Amazon-Style)',
+    visibility: 'visible',
+    architecture_layer: 1,
+    layer_key: 'discovery_compatibility',
+    layer_name: 'Capa 1 · Descubrimiento, Compatibilidad y Visor 3D',
+    allowed_roles: ALL_AUTHENTICATED_ROLES,
+    engine: 'determinista_con_llm',
+    description:
+      'Analiza pedidos, WishlistAlert y UserGarage para sugerir repuestos OEM complementarios en MySQL y otorgar 12% de descuento estilo Amazon con 3 o más pedidos.',
+  },
 ]);
 
 export function getAgentDefinition(agentNumber) {
