@@ -11,7 +11,7 @@ function resolveEncryptionKey(explicitSecret = null) {
   const rawKey =
     explicitSecret ??
     process.env.DATA_ENCRYPTION_KEY ??
-    env.security?.dataEncryptionKey ??
+    (activeNodeEnv === env.nodeEnv ? env.security?.dataEncryptionKey : '') ??
     '';
 
   const trimmed = String(rawKey || '').trim();
