@@ -39,3 +39,4 @@ export {
   createPartVisionIdentifier,
   normalizeSearchText,
 } from './partVisionIdentifier.js';
+export { n8nClient, createN8nClient } from './n8nClient.js';
