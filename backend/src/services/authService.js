@@ -19,6 +19,7 @@ import { legalRepository } from '../repositories/legalRepository.js';
 import { auditRepository } from '../repositories/auditRepository.js';
 import { workshopRepository } from '../repositories/workshopRepository.js';
 import { whatsappClient } from '../integrations/whatsappClient.js';
+import { gmailClient, renderPasswordResetHtml } from '../integrations/gmailClient.js';
 
 const BCRYPT_SALT_ROUNDS = 12;
 const CR_PHONE_REGEX = /^\+506[\s-]?\d{4}[\s-]?\d{4}$/;
@@ -234,6 +235,7 @@ export function createAuthService({
   workshopRepo = workshopRepository,
   runInTransaction = defaultRunInTransaction,
   resetCodeNotifier = null,
+  emailClient = gmailClient,
   fetchFn = globalThis.fetch,
   waClient = whatsappClient,
   googleClientId = env.integrations.google?.clientId || '',
@@ -572,12 +574,54 @@ export function createAuthService({
           );
         });
 
-        if (typeof resetCodeNotifier === 'function') {
-          await resetCodeNotifier({
+        const dispatchResetCode =
+          typeof resetCodeNotifier === 'function'
+            ? resetCodeNotifier
+            : async ({ email: targetEmail, fullName, code, expiresAt: expiry }) => {
+                const expiresMinutes = Math.max(
+                  1,
+                  Math.round((new Date(expiry).getTime() - Date.now()) / 60000) || 15
+                );
+                const html = renderPasswordResetHtml({
+                  fullName: fullName || targetEmail.split('@')[0],
+                  email: targetEmail,
+                  code,
+                  expiresMinutes,
+                });
+                const mailRes = await emailClient.sendEmail({
+                  to: targetEmail,
+                  subject: 'APEX OEM CR · Código de recuperación de contraseña',
+                  html,
+                });
+                if (!mailRes?.ok) {
+                  throw new Error(mailRes?.reason || 'Fallo al despachar correo de recuperación.');
+                }
+                return mailRes;
+              };
+
+        try {
+          await dispatchResetCode({
             email: user.email,
+            fullName: user.full_name,
             code: temporaryCode,
             expiresAt,
           });
+        } catch (mailError) {
+          console.error(
+            `[Auth Reset Email] Error enviando código de recuperación a ${user.email}: ${mailError?.message || 'Error de correo'}`
+          );
+          await auditRepo
+            .logAction({
+              actor_id: user.id,
+              actor_role: user.role,
+              action: 'PASSWORD_RESET_EMAIL_FAILED',
+              entity_type: 'PasswordResetToken',
+              entity_id: user.id,
+              details: {
+                reason: String(mailError?.message || 'mail_delivery_error').slice(0, 240),
+              },
+            })
+            .catch(() => {});
         }
       }
 
