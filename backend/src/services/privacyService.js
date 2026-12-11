@@ -10,6 +10,7 @@ import {
   gmailClient,
   renderAccountDeletionConfirmationHtml,
 } from '../integrations/gmailClient.js';
+import { n8nClient } from '../integrations/n8nClient.js';
 
 const deletionReasonSchema = z.object({
   reason: z
@@ -50,6 +51,7 @@ export function createPrivacyService({
   legalRepo = legalRepository,
   auditRepo = auditRepository,
   emailClient = gmailClient,
+  n8nSvc = n8nClient,
   requirePasswordVerification = true,
   runInTransaction = defaultRunInTransaction,
 } = {}) {
@@ -241,6 +243,23 @@ export function createPrivacyService({
             `[Privacy ARCO Email] Error enviando confirmación a ${maskEmail(originalEmail)}: ${mailError?.message || 'Error de correo'}`
           );
         }
+      }
+
+      if (
+        actor?.role !== 'n8n_workflow_03' &&
+        n8nSvc &&
+        typeof n8nSvc.triggerAccountDeletionWorkflow === 'function'
+      ) {
+        void n8nSvc
+          .triggerAccountDeletionWorkflow({
+            user_id: userId,
+            reason: parsed.data.reason,
+            deletion_request_id: outcome.deletionRequest?.id ?? null,
+            status: outcome.deletionRequest?.status ?? null,
+            anonymized: Boolean(outcome.anonymized),
+            actor: actor ?? { id: userId, role: user.role },
+          })
+          .catch(() => {});
       }
 
       return outcome;
