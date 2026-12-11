@@ -264,3 +264,9 @@ npm --prefix ".\frontend" run build
 - **Frontend (Vercel):** https://apex-oem-cr.vercel.app
 - **Backend API (Render):** https://apex-oem-cr.onrender.com/api/v1/health
 
+
+## Verificación Rápida de Servicios
+- **API Health:** `GET /api/v1/health`
+- **Catálogo OEM:** `GET /api/v1/catalog/parts?limit=12`
+- **Historial BCCR:** `GET /api/v1/integrations/bccr/history`
+
