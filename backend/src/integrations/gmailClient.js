@@ -190,6 +190,82 @@ export function renderMotorHoursAlertHtml({
   });
 }
 
+export function renderPasswordResetHtml({
+  fullName = 'Usuario APEX',
+  email = '',
+  code = '000000',
+  expiresMinutes = 15,
+} = {}) {
+  const bodyHtml = `
+    <p>Hola <strong>${escapeHtml(fullName)}</strong>, recibimos una solicitud para restablecer la contraseña de tu cuenta (${escapeHtml(email)}).</p>
+    <div style="background:#FAF5FF;border:1px solid #DDD6FE;border-radius:14px;padding:18px;margin:16px 0;text-align:center;">
+      <div style="font-size:11px;color:#52525B;text-transform:uppercase;letter-spacing:0.06em;">Código OTP Temporal</div>
+      <div style="margin-top:6px;font-size:28px;font-weight:800;letter-spacing:0.22em;color:#6D28D9;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;">
+        ${escapeHtml(String(code))}
+      </div>
+      <div style="margin-top:8px;font-size:12px;color:#18181B;">
+        Válido por <strong>${Number(expiresMinutes)} minutos</strong> (un único uso).
+      </div>
+    </div>
+    <p style="margin:0;color:#52525B;">
+      <strong>Advertencia de seguridad:</strong> Si tú no solicitaste este código, ignora este mensaje y verifica el estado de tu cuenta. Nunca compartas este OTP con terceros ni con soporte telefónico.
+    </p>
+  `;
+
+  return wrapAppleEmailShell({
+    badge: 'Recuperación de Acceso',
+    title: 'Código temporal de recuperación',
+    subtitle: 'Restablecimiento seguro de contraseña en APEX OEM CR',
+    bodyHtml,
+  });
+}
+
+export function renderAccountDeletionConfirmationHtml({
+  fullName = 'Titular de Datos',
+  email = '',
+  status = 'procesado',
+  anonymized = false,
+  requestId = 'ARCO-CR',
+  retentionSummary = null,
+} = {}) {
+  const statusLabel = anonymized
+    ? 'Cuenta anonimizada conforme a la Ley N.° 8968'
+    : 'Solicitud registrada en retención legal temporal (retenido_legal)';
+
+  const bodyHtml = `
+    <p>Estimado/a <strong>${escapeHtml(fullName)}</strong>,</p>
+    <p>Confirmamos que hemos procesado tu solicitud formal de baja y ejercicio de derechos ARCO sobre la cuenta asociada a <strong>${escapeHtml(email)}</strong>.</p>
+    <div style="background:#F5F5F7;border:1px solid #E5E7EB;border-radius:14px;padding:16px;margin:16px 0;">
+      <div style="margin-bottom:6px;"><span style="color:#52525B;">Expediente:</span> <strong style="color:#6D28D9;">#${escapeHtml(String(requestId))}</strong></div>
+      <div style="margin-bottom:6px;"><span style="color:#52525B;">Estado:</span> <strong>${escapeHtml(String(status))}</strong></div>
+      <div><span style="color:#52525B;">Dictamen:</span> ${escapeHtml(statusLabel)}</div>
+      ${
+        retentionSummary && !anonymized
+          ? `<div style="margin-top:8px;padding-top:8px;border-top:1px solid #E5E7EB;color:#52525B;">Órdenes activas en tránsito: <strong>${Number(
+              retentionSummary.activeTransitOrdersCount || 0
+            )}</strong> · Reclamos abiertos: <strong>${Number(
+              retentionSummary.openWarrantyClaimsCount || 0
+            )}</strong></div>`
+          : ''
+      }
+    </div>
+    <p style="margin:0;color:#52525B;">
+      ${
+        anonymized
+          ? 'Tus datos personales identificables fueron eliminados/anonimizados manteniendo únicamente el respaldo contable obligatorio sin PII.'
+          : 'Tus datos permanecerán resguardados temporalmente hasta concluir las órdenes en tránsito o garantías activas.'
+      }
+    </p>
+  `;
+
+  return wrapAppleEmailShell({
+    badge: 'Privacidad Ley N.° 8968',
+    title: 'Confirmación de Baja de Cuenta (ARCO)',
+    subtitle: 'Notificación oficial de privacidad y protección de datos',
+    bodyHtml,
+  });
+}
+
 function buildMimeMessage({ from, to, subject, html }) {
   const encodedSubject = `=?UTF-8?B?${Buffer.from(subject, 'utf8').toString('base64')}?=`;
   return [
