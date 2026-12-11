@@ -246,7 +246,8 @@ npm --prefix frontend run build
 - [Anteproyecto Formal Exportado (Word OOXML)](./docs/entregables/Anteproyecto_APEX_OEM_CR.docx)
 - [Requerimientos Funcionales, No Funcionales e Historias de Usuario](./docs/REQUERIMIENTOS_Y_HU.md)
 - [Libro de Marca, Sistema de Diseño iOS y Mockups](./docs/LIBRO_DE_MARCA_Y_MOCKUPS.md)
-- [Mockups Vectoriales Desktop y Móvil](./docs/entregables/mockups/) (`desktop_catalogo_y_visor_3d.svg`, `desktop_panel_admin_y_trazabilidad.svg`, `mobile_garaje_y_horas_motor.svg`, `mobile_lista_deseos_y_checkout_bccr.svg`)
+- [Mockups Vectoriales Desktop (`7/7`) y Móvil (`7/7`)](./docs/entregables/mockups/) ([Índice completo en Libro de Marca](./docs/LIBRO_DE_MARCA_Y_MOCKUPS.md#5-%C3%ADndice-completo-de-mockups-vectoriales-docsentregablesmockups))
+- [Matriz de Decisión y Efecto Real de los 17 Agentes IA](./docs/AGENTES_IA_DECISION_MATRIZ.md)
 - [Cronograma de Sprints, Hitos y Entregables](./docs/CRONOGRAMA.md)
 - [Directorio de Entregables Adjuntos](./docs/entregables/.gitkeep)
 

@@ -1,8 +1,6 @@
 import { syncSessionStorageAliases } from '../migrations/storageMigrationRunner.js';
 
-export const STORAGE_TOKEN_KEY = 'apex_oem_cr_token';
 export const STORAGE_USER_KEY = 'apex_oem_cr_user';
-export const CANONICAL_TOKEN_KEY = 'apex_token';
 export const CANONICAL_USER_KEY = 'apex_user';
 
 const SENSITIVE_FIELD_KEYS = new Set(['password', 'confirmPassword', 'currentPassword', 'cvv', 'pin']);
@@ -140,24 +138,23 @@ export function extractApiError(error) {
   };
 }
 
-export function readStoredAuthToken() {
+function hasStoredUserMetadata() {
   try {
-    return (
-      localStorage.getItem(STORAGE_TOKEN_KEY) ||
-      localStorage.getItem(CANONICAL_TOKEN_KEY) ||
-      null
+    return Boolean(
+      localStorage.getItem(STORAGE_USER_KEY) || localStorage.getItem(CANONICAL_USER_KEY)
     );
   } catch {
-    return null;
+    return false;
   }
 }
 
-export function attachHttpAuthMiddleware(axiosInstance) {
+export function attachHttpAuthMiddleware(axiosInstance, tokenStore = {}) {
   axiosInstance.interceptors.request.use(
     (config) => {
-      const token = readStoredAuthToken();
+      config.headers = config.headers || {};
+      config.headers['X-Requested-With'] = 'XMLHttpRequest';
+      const token = typeof tokenStore.getToken === 'function' ? tokenStore.getToken() : null;
       if (token) {
-        config.headers = config.headers || {};
         config.headers.Authorization = `Bearer ${token}`;
       }
       if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
@@ -205,18 +202,25 @@ export function attachHttpAuthMiddleware(axiosInstance) {
       const requestUrl = String(error?.config?.url || '');
       const isLoginAttempt = requestUrl.includes('/auth/login');
       const isLogoutAttempt = requestUrl.includes('/auth/logout');
+      const isSilentAuthCheck = Boolean(error?.config?._silentAuthCheck);
       const parsedError = extractApiError(error);
 
       if (status === 401 && !isLoginAttempt && !isLogoutAttempt) {
-        const hadToken = Boolean(readStoredAuthToken());
+        const hadSession = Boolean(
+          (typeof tokenStore.getToken === 'function' && tokenStore.getToken()) ||
+            hasStoredUserMetadata()
+        );
+        if (typeof tokenStore.clearToken === 'function') {
+          tokenStore.clearToken();
+        }
         syncSessionStorageAliases(null, null);
-        if (typeof window !== 'undefined') {
+        if (!isSilentAuthCheck && typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('apex:auth-expired'));
-          if (hadToken && !window.location.pathname.startsWith('/login')) {
+          if (hadSession && !window.location.pathname.startsWith('/login')) {
             window.location.assign('/login?expired=1');
           }
         }
-      } else if (status === 403 && typeof window !== 'undefined') {
+      } else if (status === 403 && !isSilentAuthCheck && typeof window !== 'undefined') {
         window.dispatchEvent(
           new CustomEvent('apex:access-forbidden', {
             detail: { url: requestUrl, error: parsedError },
@@ -224,7 +228,11 @@ export function attachHttpAuthMiddleware(axiosInstance) {
         );
       }
 
-      if (typeof window !== 'undefined' && (status >= 300 || status === 0)) {
+      if (
+        typeof window !== 'undefined' &&
+        !isSilentAuthCheck &&
+        (status >= 300 || status === 0)
+      ) {
         window.dispatchEvent(
           new CustomEvent('apex:http-status', {
             detail: {
