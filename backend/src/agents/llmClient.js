@@ -4,6 +4,7 @@ import { env } from '../config/env.js';
 const LLM_TIMEOUT_MS = 8000;
 const EMAIL_REGEX = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
 const PHONE_REGEX = /(?:\+506[\s-]?)?\b\d{4}[\s-]?\d{4}\b/g;
+const VALID_PRIORITIES = new Set(['alta', 'media', 'baja']);
 const PII_SENSITIVE_KEYS = new Set([
   'password',
   'password_hash',
@@ -57,6 +58,140 @@ function serializeStructuredContext(structuredSystemData) {
   }
 }
 
+function clampConfidence(rawValue, fallback = 0.85) {
+  const num = Number(rawValue);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.max(0, Math.min(1, Math.round(num * 100) / 100));
+}
+
+function normalizePriority(rawValue, fallback = 'media') {
+  const clean = String(rawValue || '').trim().toLowerCase();
+  return VALID_PRIORITIES.has(clean) ? clean : fallback;
+}
+
+/**
+ * Construye una decisión estructurada determinista a partir de los registros
+ * reales de MySQL cuando el entorno es test o no existe API key LLM.
+ */
+function buildStructuredFallbackDecision({
+  agentNumber = null,
+  agentName = '',
+  structuredSystemData = null,
+  deterministicSummary = '',
+  citations = [],
+}) {
+  const d =
+    structuredSystemData && typeof structuredSystemData === 'object' ? structuredSystemData : {};
+  let clasificacion = 'consulta_tecnica_oem';
+  let prioridad = 'media';
+  const recomendaciones = [];
+
+  if (d.high_risk_count > 0 || d.anomalies_count > 0 || d.critical_count > 0 || d.risk_level === 'alto') {
+    clasificacion = 'alerta_riesgo_operativo';
+    prioridad = 'alta';
+    recomendaciones.push('Revisar manualmente los registros marcados antes de aprobar o liquidar.');
+  } else if (Array.isArray(d.urgent_services) && d.urgent_services.length > 0) {
+    clasificacion = 'mantenimiento_preventivo_urgente';
+    prioridad = 'alta';
+    recomendaciones.push(
+      `Programar servicio inmediato para ${d.urgent_services[0]?.task_title || 'mantenimiento vencido'} y cotizar repuestos OEM.`
+    );
+  } else if (d.verdict === 'compatible' || d.compatibility === 'compatible_exacto' || d.verdict === 'compatible_exacto') {
+    clasificacion = 'compatibilidad_confirmada';
+    prioridad = 'baja';
+    recomendaciones.push('Verificar disponibilidad inmediata en Costa Rica y par de apriete OEM antes de instalar.');
+  } else if (d.verdict === 'no_compatible' || d.compatibility === 'no_compatible') {
+    clasificacion = 'incompatibilidad_detectada';
+    prioridad = 'alta';
+    recomendaciones.push('Evitar la compra de esta referencia y buscar el reemplazo OEM exacto del año/cilindraje.');
+  } else if (d.customs_breakdown || d.cheapest_offer || d.fastest_offer) {
+    clasificacion = 'optimizacion_precio_y_logistica';
+    prioridad = 'media';
+    recomendaciones.push('Comparar tiempo de entrega local CR vs. costo total de importación con IVA 13% y BCCR.');
+  } else if (Array.isArray(d.recommendations) || d.discountEligible !== undefined) {
+    clasificacion = d.discountEligible ? 'compra_complementaria_con_beneficio' : 'compra_complementaria_oem';
+    prioridad = d.discountEligible ? 'alta' : 'media';
+    recomendaciones.push(
+      d.discountEligible
+        ? 'Aplicar el beneficio de 12% por cliente frecuente en repuestos complementarios.'
+        : 'Agrupar repuestos complementarios para optimizar flete y avanzar hacia el descuento por cliente frecuente.'
+    );
+  } else if (d.compliance_score !== undefined) {
+    clasificacion = Number(d.compliance_score) >= 85 ? 'cumplimiento_optimo_ley8968' : 'requiere_atencion_arco';
+    prioridad = Number(d.compliance_score) >= 85 ? 'baja' : 'alta';
+    recomendaciones.push('Auditar solicitudes ARCO pendientes/retenidas y verificar vigencia de políticas activas.');
+  } else if (d.catalog_coverage_pct !== undefined) {
+    clasificacion = 'diagnostico_ejecutivo_operativo';
+    prioridad = 'media';
+    recomendaciones.push('Priorizar cobertura de sistemas OEM con menor stock en talleres aprobados.');
+  } else if (Array.isArray(d.offers) && d.offers.length === 0) {
+    clasificacion = 'reposicion_stock_requerida';
+    prioridad = 'alta';
+    recomendaciones.push('Canalizar solicitud abierta hacia talleres colaboradores o cotización por importación.');
+  }
+
+  if (recomendaciones.length === 0) {
+    recomendaciones.push(
+      `Validar respaldo en ${citations.slice(0, 2).join(' y ') || `Agente #${agentNumber || agentName || 'APEX'}`}.`
+    );
+  }
+
+  return {
+    clasificacion,
+    prioridad,
+    recomendaciones_accionables: recomendaciones.slice(0, 4),
+    confianza: citations.length > 0 ? 0.88 : 0.72,
+    analisis_tecnico: String(deterministicSummary || '').trim() || 'Análisis determinista generado sin hallazgos.',
+  };
+}
+
+function normalizeStructuredDecision(rawObj, fallbackDecision) {
+  const source = rawObj && typeof rawObj === 'object' ? rawObj : {};
+  const recs = Array.isArray(source.recomendaciones_accionables)
+    ? source.recomendaciones_accionables.map((r) => String(r || '').trim()).filter(Boolean).slice(0, 5)
+    : [];
+
+  return {
+    clasificacion: String(source.clasificacion || fallbackDecision.clasificacion).trim(),
+    prioridad: normalizePriority(source.prioridad, fallbackDecision.prioridad),
+    recomendaciones_accionables:
+      recs.length > 0 ? recs : fallbackDecision.recomendaciones_accionables,
+    confianza: clampConfidence(source.confianza, fallbackDecision.confianza),
+    analisis_tecnico:
+      String(source.analisis_tecnico || fallbackDecision.analisis_tecnico).trim() ||
+      fallbackDecision.analisis_tecnico,
+  };
+}
+
+function parseLlmJsonDecision(rawContent, fallbackDecision) {
+  const text = String(rawContent || '').trim();
+  if (!text) return fallbackDecision;
+
+  const cleanedFence = text
+    .replace(/^```json\s*/i, '')
+    .replace(/^```\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+
+  const jsonStart = cleanedFence.indexOf('{');
+  const jsonEnd = cleanedFence.lastIndexOf('}');
+  if (jsonStart >= 0 && jsonEnd > jsonStart) {
+    try {
+      const parsed = JSON.parse(cleanedFence.slice(jsonStart, jsonEnd + 1));
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return normalizeStructuredDecision(parsed, fallbackDecision);
+      }
+    } catch {
+      // Si el modelo respondió texto plano válido sin JSON estricto, se conserva el análisis textual
+    }
+  }
+
+  return {
+    ...fallbackDecision,
+    analisis_tecnico: text,
+  };
+}
+
 function resolveProviderConfig(aiConfig) {
   const preferred = String(aiConfig?.provider || 'openrouter').toLowerCase();
 
@@ -102,6 +237,7 @@ export function createLlmClient({
   allowNetworkInTest = httpClient !== axios,
 } = {}) {
   async function generateGroundedAgentAnalysis({
+    agentNumber = null,
     agentName,
     layerName = '',
     userQuery = '',
@@ -109,13 +245,23 @@ export function createLlmClient({
     deterministicSummary = '',
     citations = [],
   }) {
+    const fallbackDecision = buildStructuredFallbackDecision({
+      agentNumber,
+      agentName,
+      structuredSystemData,
+      deterministicSummary,
+      citations,
+    });
+
     if (aiConfig?.provider === 'hybrid_local') {
       return {
         ok: false,
         usedFallback: true,
         provider: 'deterministic_local',
-        text: deterministicSummary,
-        reason: 'Modo hybrid_local activo: síntesis determinista local.',
+        execution_mode: 'determinista_respaldo_estructurado',
+        text: fallbackDecision.analisis_tecnico,
+        decision: fallbackDecision,
+        reason: 'Modo hybrid_local activo: respaldo determinista estructurado.',
       };
     }
 
@@ -125,8 +271,10 @@ export function createLlmClient({
         ok: false,
         usedFallback: true,
         provider: 'deterministic_local',
-        text: deterministicSummary,
-        reason: 'Entorno NODE_ENV=test activo: respaldo determinista sin llamadas externas LLM.',
+        execution_mode: 'determinista_respaldo_estructurado',
+        text: fallbackDecision.analisis_tecnico,
+        decision: fallbackDecision,
+        reason: 'Entorno NODE_ENV=test activo: respaldo determinista estructurado sin llamadas externas LLM.',
       };
     }
 
@@ -136,9 +284,11 @@ export function createLlmClient({
         ok: false,
         usedFallback: true,
         provider: 'deterministic_local',
-        text: deterministicSummary,
+        execution_mode: 'determinista_respaldo_estructurado',
+        text: fallbackDecision.analisis_tecnico,
+        decision: fallbackDecision,
         reason:
-          'Sin OPENROUTER_API_KEY, DEEPSEEK_API_KEY ni OPENAI_API_KEY configuradas; respaldo determinista.',
+          'Sin OPENROUTER_API_KEY, DEEPSEEK_API_KEY ni OPENAI_API_KEY configuradas; respaldo determinista estructurado.',
       };
     }
 
@@ -150,12 +300,14 @@ export function createLlmClient({
       const contextJson = serializeStructuredContext(structuredSystemData);
 
       const userPromptParts = [
-        `Agente: ${sanitizePromptText(agentName)}`,
+        `Agente: ${sanitizePromptText(agentName)}${agentNumber ? ` (#${agentNumber})` : ''}`,
         ...(safeLayer ? [`Capa arquitectónica: ${safeLayer}`] : []),
         ...(sanitizedQuery ? [`Consulta del usuario: ${sanitizedQuery}`] : []),
-        `Resumen determinista calculado en servidor: ${sanitizedSummary}`,
         `Contexto de datos reales de MySQL (structuredSystemData): ${contextJson}`,
+        `Referencia numérica base verificada: ${sanitizedSummary}`,
         `Fuentes verificadas obligatorias: ${safeCitations || 'Base de datos Sequelize APEX OEM CR'}`,
+        'Responde ÚNICAMENTE con un objeto JSON válido con estas 5 llaves exactas: ' +
+          '{"clasificacion":"<etiqueta_corta>","prioridad":"alta|media|baja","recomendaciones_accionables":["..."],"confianza":0.92,"analisis_tecnico":"..."}',
       ];
 
       const headers = {
@@ -174,12 +326,12 @@ export function createLlmClient({
         {
           model: target.model,
           temperature: 0.1,
-          max_tokens: 450,
+          max_tokens: 550,
           messages: [
             {
               role: 'system',
               content:
-                'Eres el analista técnico fundamentado de APEX OEM CR. Razona exclusivamente sobre structuredSystemData extraído de MySQL y el resumen determinista. No inventes cifras, precios, códigos OEM ni citas legales; preserva literalmente todos los montos y fuentes.',
+                'Eres el motor de decisión y clasificación técnica de APEX OEM CR. Evalúa directamente los registros de structuredSystemData extraídos de MySQL (compatibilidad vehicular, riesgo de garantía/fraude, urgencia de mantenimiento por horas-motor, reposición de stock y optimización de precios). Emite un objeto JSON con clasificacion, prioridad (alta|media|baja), recomendaciones_accionables, confianza (0-1) y analisis_tecnico sin inventar precios, códigos OEM ni citas legales.',
             },
             {
               role: 'user',
@@ -199,25 +351,33 @@ export function createLlmClient({
           ok: false,
           usedFallback: true,
           provider: 'deterministic_local',
-          text: deterministicSummary,
-          reason: 'Respuesta vacía del proveedor LLM; fallback determinista.',
+          execution_mode: 'determinista_respaldo_estructurado',
+          text: fallbackDecision.analisis_tecnico,
+          decision: fallbackDecision,
+          reason: 'Respuesta vacía del proveedor LLM; respaldo determinista estructurado.',
         };
       }
+
+      const decision = parseLlmJsonDecision(content, fallbackDecision);
 
       return {
         ok: true,
         usedFallback: false,
         provider: target.provider,
         model: target.model,
-        text: content,
+        execution_mode: 'razonamiento_llm_con_datos',
+        text: decision.analisis_tecnico,
+        decision,
       };
     } catch (error) {
       return {
         ok: false,
         usedFallback: true,
         provider: 'deterministic_local',
-        text: deterministicSummary,
-        reason: `Fallback determinista ante error de red LLM: ${error?.message || 'error desconocido'}`,
+        execution_mode: 'determinista_respaldo_estructurado',
+        text: fallbackDecision.analisis_tecnico,
+        decision: fallbackDecision,
+        reason: `Respaldo determinista estructurado ante error de red LLM: ${error?.message || 'error desconocido'}`,
       };
     }
   }
@@ -225,6 +385,7 @@ export function createLlmClient({
   return {
     generateGroundedAgentAnalysis,
     async refineSummaryIfAvailable({
+      agentNumber = null,
       agentName,
       layerName = '',
       userQuery = '',
@@ -233,6 +394,7 @@ export function createLlmClient({
       citations = [],
     }) {
       return generateGroundedAgentAnalysis({
+        agentNumber,
         agentName,
         layerName,
         userQuery,
