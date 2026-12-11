@@ -9,6 +9,7 @@ import { env } from '../config/env.js';
 import { CrmLead, MotorcycleCatalog, User, UserGarage } from '../models/index.js';
 import { AppError } from '../middlewares/errorHandler.js';
 import { aiRepository } from '../repositories/aiRepository.js';
+import { auditRepository } from '../repositories/auditRepository.js';
 import { catalogRepository } from '../repositories/catalogRepository.js';
 import { catalogService } from '../services/catalogService.js';
 import { exchangeRateService, roundCurrency } from '../services/exchangeRateService.js';
@@ -183,6 +184,7 @@ async function fetchLiveGarageAndCrmContext() {
 
 export function createAgentOrchestrator({
   aiRepo = aiRepository,
+  auditRepo = auditRepository,
   catalogRepo = catalogRepository,
   catalogSvc = catalogService,
   rateService = exchangeRateService,
@@ -192,6 +194,50 @@ export function createAgentOrchestrator({
   llmService = llmClient,
   aiConfig = env.ai,
 } = {}) {
+  function extractCitationLabels(ragResult) {
+    if (Array.isArray(ragResult?.citation_labels) && ragResult.citation_labels.length > 0) {
+      return ragResult.citation_labels;
+    }
+    return (Array.isArray(ragResult?.citations) ? ragResult.citations : []).map((c) =>
+      typeof c === 'string' ? c : `[Fuente: ${c?.title || 'Documento'} ${c?.version || 'v1.0'}]`
+    );
+  }
+
+  async function persistPriorityAlertIfNeeded({ decision, agent, actorUser }) {
+    const priority = String(decision?.prioridad || '').trim().toLowerCase();
+    if (priority !== 'alta' && priority !== 'critica') {
+      return { persisted: false, type: 'NO_ACTION_REQUIRED', alert_id: null };
+    }
+    if (typeof auditRepo?.logAction !== 'function') {
+      return { persisted: false, type: 'PRIORITY_ALERT_SKIPPED', alert_id: null };
+    }
+    try {
+      const created = await auditRepo.logAction({
+        actor_id: actorUser?.id ?? null,
+        actor_role: actorUser?.role ?? 'anonymous',
+        action: 'AI_AGENT_PRIORITY_ALERT',
+        entity_type: 'ai_agent_decision',
+        entity_id: String(agent.agent_number),
+        details: {
+          agent_number: agent.agent_number,
+          agent_name: agent.name,
+          clasificacion: decision.clasificacion,
+          prioridad: priority,
+          recomendaciones_accionables: Array.isArray(decision.recomendaciones_accionables)
+            ? decision.recomendaciones_accionables
+            : [],
+          confianza: decision.confianza ?? null,
+        },
+      });
+      return {
+        persisted: true,
+        type: 'PRIORITY_ALERT_CREATED',
+        alert_id: created?.id ?? null,
+      };
+    } catch {
+      return { persisted: false, type: 'PRIORITY_ALERT_DEFERRED', alert_id: null };
+    }
+  }
   async function persistAuditLog({
     agent,
     actorUser,
@@ -406,20 +452,22 @@ export function createAgentOrchestrator({
 
         const ragQuery = `${input.system_name || ''} ${meshNodeId} ${selectedPart?.name || ''} ${selectedPart?.oem_code || oemCode}`;
         const rag = await ragRetriever(ragQuery, { topK: 2, minScore: 0.18 });
+        const ragLabels = extractCitationLabels(rag);
 
         return {
           summary: rag.found
-            ? `${rag.chunks[0].content} Stock CR para nodo: ${crOffersCount} oferta(s). ${rag.citations.join(' ')}`
+            ? `${rag.chunks[0].content} Stock CR para nodo: ${crOffersCount} oferta(s). ${ragLabels.join(' ')}`
             : selectedPart
             ? `Nodo 3D ${meshNodeId || selectedPart.mesh_node_id} (${selectedPart.name} · ${selectedPart.oem_code}) con ${adjacentParts.length} pieza(s) adyacente(s) y ${crOffersCount} oferta(s) activas en CR.`
             : 'No hay ficha técnica o nodo 3D indexado para la selección actual.',
           sources_cited: rag.found
-            ? [...rag.citations, 'Model3DAsset / OemPart', 'WorkshopInventory']
+            ? [...ragLabels, 'Model3DAsset / OemPart', 'WorkshopInventory']
             : ['Model3DAsset / OemPart', 'WorkshopInventory'],
           data: {
             selected_part: selectedPart ? toPlain(selectedPart) : null,
             adjacent_parts: adjacentParts,
             rag_excerpts: rag.chunks,
+            citations: Array.isArray(rag.citations) ? rag.citations : [],
             local_stock_summary: {
               selected_approved_offers: crOffersCount,
               adjacent_with_stock_count: adjacentCrStockCount,
@@ -679,15 +727,17 @@ export function createAgentOrchestrator({
             (rag.chunks.reduce((acc, c) => acc + Number(c.score || 0), 0) / rag.chunks.length) * 100
           ) / 100;
         const answerText = rag.chunks.map((c) => `${c.content} ${c.citation}`).join('\n\n');
+        const ragLabels = extractCitationLabels(rag);
 
         return {
           summary: answerText,
-          sources_cited: rag.citations,
+          sources_cited: ragLabels,
           data: {
             grounded: true,
             evidence_score: avgScore,
             escalation_suggestion: escalation,
             answer: answerText,
+            citations: Array.isArray(rag.citations) ? rag.citations : [],
             excerpts: rag.chunks.map((c) => ({
               id: c.id,
               docTitle: c.docTitle,
@@ -1291,15 +1341,22 @@ export function createAgentOrchestrator({
         const finalSummary = synthesized.text || result.summary;
         const latencyMs = Math.max(0, Math.round(performance.now() - startedAt));
 
-        const executionLog = await persistAuditLog({
-          agent,
-          actorUser,
-          sanitizedInputString,
-          summary: finalSummary,
-          sourcesCited: result.sources_cited,
-          latencyMs,
-          status: AI_EXECUTION_STATUSES.EXITOSO,
-        });
+        const [executionLog, actionApplied] = await Promise.all([
+          persistAuditLog({
+            agent,
+            actorUser,
+            sanitizedInputString,
+            summary: finalSummary,
+            sourcesCited: result.sources_cited,
+            latencyMs,
+            status: AI_EXECUTION_STATUSES.EXITOSO,
+          }),
+          persistPriorityAlertIfNeeded({
+            decision: synthesized.decision || null,
+            agent,
+            actorUser,
+          }),
+        ]);
 
         return {
           agent_number: agent.agent_number,
@@ -1313,6 +1370,7 @@ export function createAgentOrchestrator({
           status: AI_EXECUTION_STATUSES.EXITOSO,
           summary: finalSummary,
           decision: synthesized.decision || null,
+          action_applied: actionApplied,
           sources_cited: result.sources_cited,
           data: result.data,
           execution_log_id: executionLog?.id ?? null,
