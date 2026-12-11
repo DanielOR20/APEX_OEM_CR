@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" width="1440" height="900">
+  <defs>
+    <filter id="ad2Shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#09090B" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+  <rect width="1440" height="900" fill="#F5F5F7"/>
+
+  <g filter="url(#ad2Shadow)">
+    <rect x="40" y="16" width="1360" height="58" rx="29" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="80" y="50" font-family="Inter, sans-serif" font-size="15" font-weight="800" fill="#09090B">APEX OEM CR · Admin (Moderación, Selector Fotos Curadas, CRM, Modelos 3D y Usuarios)</text>
+    <circle cx="1328" cy="45" r="18" fill="#6D28D9"/>
+    <text x="1328" y="50" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF">AD</text>
+  </g>
+
+  <!-- Panel 1: Moderacion + Selector Fotos Curadas (/admin/moderacion) -->
+  <g filter="url(#ad2Shadow)">
+    <rect x="40" y="92" width="668" height="360" rx="24" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="64" y="126" font-family="Inter, sans-serif" font-size="16" font-weight="800" fill="#09090B">Moderación y Selector Visual de Fotos Curadas (/admin/moderacion)</text>
+    <rect x="64" y="144" width="300" height="120" rx="16" fill="#FAF5FF" stroke="#DDD6FE"/>
+    <text x="82" y="170" font-family="Inter, sans-serif" font-size="12" font-weight="800" fill="#6D28D9">Cola Talleres y Publicaciones OEM</text>
+    <text x="82" y="194" font-family="Inter, sans-serif" font-size="11" fill="#18181B">• Alerta Agente #13/#14 si precio &gt; 40%</text>
+    <text x="82" y="214" font-family="Inter, sans-serif" font-size="11" fill="#18181B">• Aprobación dispara workflow n8n 02</text>
+    <rect x="82" y="226" width="106" height="26" rx="10" fill="#059669"/>
+    <text x="135" y="243" text-anchor="middle" font-family="Inter, sans-serif" font-size="10" font-weight="700" fill="#FFFFFF">Aprobar</text>
+    <rect x="196" y="226" width="106" height="26" rx="10" fill="#DC2626"/>
+    <text x="249" y="243" text-anchor="middle" font-family="Inter, sans-serif" font-size="10" font-weight="700" fill="#FFFFFF">Rechazar</text>
+
+    <!-- Selector Fotos Curadas -->
+    <rect x="380" y="144" width="304" height="288" rx="16" fill="#F5F5F7" stroke="#E5E7EB"/>
+    <text x="396" y="170" font-family="Inter, sans-serif" font-size="12" font-weight="800" fill="#09090B">Galería Curada (19 Subcarpetas + expo)</text>
+    <text x="396" y="190" font-family="JetBrains Mono, monospace" font-size="10" fill="#6D28D9">PATCH /admin/catalog/parts/:id/image</text>
+    <rect x="396" y="206" width="84" height="68" rx="10" fill="#F3E8FF" stroke="#6D28D9" stroke-width="2"/>
+    <text x="438" y="244" text-anchor="middle" font-family="Inter, sans-serif" font-size="9" font-weight="700" fill="#6D28D9">expo/01</text>
+    <rect x="490" y="206" width="84" height="68" rx="10" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="532" y="244" text-anchor="middle" font-family="Inter, sans-serif" font-size="9" fill="#52525B">cylinders</text>
+    <rect x="584" y="206" width="84" height="68" rx="10" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="626" y="244" text-anchor="middle" font-family="Inter, sans-serif" font-size="9" fill="#52525B">fork/01</text>
+    <rect x="396" y="286" width="84" height="68" rx="10" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="438" y="324" text-anchor="middle" font-family="Inter, sans-serif" font-size="9" fill="#52525B">cooling</text>
+    <rect x="490" y="286" width="84" height="68" rx="10" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="532" y="324" text-anchor="middle" font-family="Inter, sans-serif" font-size="9" fill="#52525B">brakes</text>
+    <rect x="584" y="286" width="84" height="68" rx="10" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="626" y="324" text-anchor="middle" font-family="Inter, sans-serif" font-size="9" fill="#52525B">clutch</text>
+    <rect x="396" y="370" width="272" height="44" rx="12" fill="#6D28D9"/>
+    <text x="532" y="396" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF">Guardar Foto en Aiven/MySQL</text>
+  </g>
+
+  <!-- Panel 2: CRM Postventa MX/Enduro (/admin CRM Tab) -->
+  <g filter="url(#ad2Shadow)">
+    <rect x="728" y="92" width="672" height="360" rx="24" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="752" y="126" font-family="Inter, sans-serif" font-size="16" font-weight="800" fill="#09090B">CRM &amp; Postventa MX/Enduro (AdminCrmTab)</text>
+    <rect x="1080" y="106" width="296" height="32" rx="12" fill="#F3E8FF"/>
+    <text x="1228" y="126" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="700" fill="#6D28D9">Sincronizar Alertas Garaje y Órdenes</text>
+
+    <rect x="752" y="152" width="624" height="84" rx="14" fill="#F5F5F7"/>
+    <text x="770" y="178" font-family="Inter, sans-serif" font-size="12" font-weight="800" fill="#09090B">Daniel Mora · Yamaha YZ450F (2024) · 48h motor</text>
+    <text x="770" y="200" font-family="Inter, sans-serif" font-size="11" fill="#6D28D9">Etapa: postventa_horometro · Acción: Ofrecer Kit Top-End 50h</text>
+    <rect x="1224" y="182" width="136" height="32" rx="10" fill="#059669"/>
+    <text x="1292" y="202" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF">WhatsApp CR</text>
+
+    <rect x="752" y="250" width="624" height="180" rx="16" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="770" y="278" font-family="Inter, sans-serif" font-size="13" font-weight="800" fill="#09090B">Embudo Pipeline Real (USD) desde Sequelize CrmLead</text>
+    <rect x="770" y="298" width="140" height="106" rx="12" fill="#F5F5F7"/>
+    <text x="840" y="344" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="16" font-weight="800" fill="#09090B">Nuevo</text>
+    <text x="840" y="368" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" fill="#6D28D9">$2,140</text>
+    <rect x="922" y="298" width="140" height="106" rx="12" fill="#F3E8FF"/>
+    <text x="992" y="344" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="16" font-weight="800" fill="#6D28D9">Cotizado</text>
+    <text x="992" y="368" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" fill="#09090B">$4,620</text>
+    <rect x="1074" y="298" width="140" height="106" rx="12" fill="#ECFDF5"/>
+    <text x="1144" y="344" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="16" font-weight="800" fill="#059669">Horómetro</text>
+    <text x="1144" y="368" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" fill="#09090B">$5,180</text>
+    <rect x="1226" y="298" width="136" height="106" rx="12" fill="#18181B"/>
+    <text x="1294" y="344" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="16" font-weight="800" fill="#FFFFFF">Ganado</text>
+    <text x="1294" y="368" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12" fill="#A7F3D0">$2,880</text>
+  </g>
+
+  <!-- Fila Inferior: Modelos 3D (.glb) + Usuarios/Roles + Operaciones/Garantias -->
+  <g filter="url(#ad2Shadow)">
+    <rect x="40" y="468" width="446" height="368" rx="24" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="64" y="502" font-family="Inter, sans-serif" font-size="15" font-weight="800" fill="#09090B">Modelos 3D (/admin/modelos-3d)</text>
+    <rect x="64" y="524" width="398" height="142" rx="16" fill="#F5F5F7" stroke="#E5E7EB"/>
+    <text x="82" y="554" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#09090B">Carga Controlada .glb / .gltf (máx 25 MB)</text>
+    <text x="82" y="578" font-family="JetBrains Mono, monospace" font-size="11" fill="#6D28D9">Validación binaria glTF magic bytes (0x46546C67)</text>
+    <text x="82" y="602" font-family="Inter, sans-serif" font-size="11" fill="#52525B">Asociación directa con MotorcycleCatalog y OemPart</text>
+    <rect x="82" y="620" width="210" height="32" rx="10" fill="#6D28D9"/>
+    <text x="187" y="640" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF">Subir Ensamble 3D</text>
+
+    <rect x="502" y="468" width="446" height="368" rx="24" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="526" y="502" font-family="Inter, sans-serif" font-size="15" font-weight="800" fill="#09090B">Usuarios y Roles (/admin/usuarios)</text>
+    <rect x="526" y="524" width="398" height="128" rx="16" fill="#F5F5F7"/>
+    <text x="544" y="552" font-family="Inter, sans-serif" font-size="12" font-weight="800" fill="#09090B">Gobernanza RBAC Normalizada (tabla roles)</text>
+    <text x="544" y="576" font-family="JetBrains Mono, monospace" font-size="11" fill="#6D28D9">roles: comprador | colaborador | admin | auditor</text>
+    <text x="544" y="598" font-family="Inter, sans-serif" font-size="11" fill="#059669">Verificación manual Cliente de Confianza</text>
+    <text x="544" y="620" font-family="Inter, sans-serif" font-size="11" fill="#52525B">Suspensión revoca acceso JWT en vivo (User.findByPk)</text>
+
+    <rect x="964" y="468" width="436" height="368" rx="24" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="988" y="502" font-family="Inter, sans-serif" font-size="15" font-weight="800" fill="#09090B">Operaciones y Garantías (/admin/operaciones)</text>
+    <rect x="988" y="524" width="388" height="150" rx="16" fill="#FFFBEB" stroke="#FDE68A"/>
+    <text x="1008" y="554" font-family="Inter, sans-serif" font-size="12" font-weight="800" fill="#92400E">Resolución de Reclamos de Garantía (Humano)</text>
+    <text x="1008" y="578" font-family="Inter, sans-serif" font-size="11" fill="#78350F">• Gráficas SVG de hitos logísticos y reclamos</text>
+    <text x="1008" y="600" font-family="Inter, sans-serif" font-size="11" fill="#78350F">• Sugerencia Agente #9 sin cierre automático</text>
+    <text x="1008" y="622" font-family="Inter, sans-serif" font-size="11" fill="#78350F">• Embebido: Reporte Trazabilidad Repuestos OEM</text>
+  </g>
+
+  <rect x="0" y="856" width="1440" height="44" fill="#FFFFFF" stroke="#E5E7EB"/>
+  <text x="28" y="883" font-family="Inter, sans-serif" font-size="12" fill="#52525B">© 2026 APEX OEM CR · Trazabilidad 3D, Ley N.° 8968, Ley N.° 8454 y BCCR</text>
+</svg>
