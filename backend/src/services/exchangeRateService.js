@@ -18,6 +18,8 @@ function normalizeRateRecord(record, extra = {}) {
     effective_date: plain.effective_date,
     source: plain.source || 'BCCR',
     status: plain.status,
+    created_at: plain.created_at ?? null,
+    updated_at: plain.updated_at ?? null,
     is_fallback: Boolean(extra.is_fallback),
     warning: extra.warning ?? null,
     latency_ms: extra.latency_ms ?? null,
@@ -126,6 +128,15 @@ export function createExchangeRateService({
     });
   }
 
+  async function getRateHistory({ limit = 30, currency = 'USD' } = {}) {
+    const safeLimit = Math.min(Math.max(Number.parseInt(String(limit ?? 30), 10) || 30, 1), 180);
+    const rows =
+      typeof integrationRepo.getExchangeRateHistory === 'function'
+        ? await integrationRepo.getExchangeRateHistory({ currency, limit: safeLimit })
+        : [];
+    return (rows || []).map((row) => normalizeRateRecord(row));
+  }
+
   async function convertUsdToCrc(amountUsd, rateType = 'venta') {
     const numericAmount = Number(amountUsd);
     if (!Number.isFinite(numericAmount) || numericAmount < 0) {
@@ -163,6 +174,7 @@ export function createExchangeRateService({
   return {
     syncBccrRate,
     getCurrentRate,
+    getRateHistory,
     convertUsdToCrc,
   };
 }
@@ -170,4 +182,5 @@ export function createExchangeRateService({
 export const exchangeRateService = createExchangeRateService();
 export const syncBccrRate = (...args) => exchangeRateService.syncBccrRate(...args);
 export const getCurrentRate = (...args) => exchangeRateService.getCurrentRate(...args);
+export const getRateHistory = (...args) => exchangeRateService.getRateHistory(...args);
 export const convertUsdToCrc = (...args) => exchangeRateService.convertUsdToCrc(...args);
