@@ -20,6 +20,7 @@ import {
   WORKSHOP_APPROVAL_STATUSES,
 } from '../config/constants.js';
 import {
+  Role,
   User,
   LegalPolicy,
   UserConsent,
@@ -41,6 +42,7 @@ import {
   AuditLog,
   CrmLead,
 } from '../models/index.js';
+import { ROLE_DEFINITIONS } from '../models/Role.js';
 import { seedMassiveOemCatalog } from './massiveOemCatalogSeeder.js';
 import { seedSealAndOringCatalog } from './sealAndOringCatalogSeeder.js';
 import { seedMotorHoursAndHardware } from './motorHoursAndHardwareSeeder.js';
@@ -63,7 +65,19 @@ function resolveSeedPassword(explicitPassword, envKey, devFallback) {
   return devFallback;
 }
 
-async function seedUsers(seedPasswords = {}) {
+async function seedRoles() {
+  const rolesMap = {};
+  for (const def of ROLE_DEFINITIONS) {
+    const [roleRow] = await Role.findOrCreate({
+      where: { code: def.code },
+      defaults: def,
+    });
+    rolesMap[def.code] = roleRow;
+  }
+  return rolesMap;
+}
+
+async function seedUsers(seedPasswords = {}, rolesMap = {}) {
   const adminPassword = resolveSeedPassword(seedPasswords.admin, 'SEED_ADMIN_PASSWORD', 'Admin1234!');
   const auditorPassword = resolveSeedPassword(
     seedPasswords.auditor,
@@ -134,8 +148,12 @@ async function seedUsers(seedPasswords = {}) {
 
   const seededUsers = {};
   for (const spec of usersSpec) {
+    const roleId = rolesMap[spec.role]?.id ?? null;
     const existing = await User.findOne({ where: { email: spec.email } });
     if (existing) {
+      if (roleId && !existing.role_id) {
+        await existing.update({ role_id: roleId });
+      }
       seededUsers[spec.email] = existing;
       continue;
     }
@@ -149,6 +167,7 @@ async function seedUsers(seedPasswords = {}) {
         phone: spec.phone,
         password_hash: passwordHash,
         role: spec.role,
+        role_id: roleId,
         status: spec.status,
       },
     });
@@ -165,15 +184,21 @@ async function seedLegalPoliciesAndConsents(usersMap) {
       version: 'v2.1',
       title: 'Política de Privacidad y Protección de Datos Personales (Ley 8968)',
       content:
-        'APEX OEM CR trata los datos personales conforme a la Ley N.º 8968 de Costa Rica y los lineamientos PRODHAB. Los usuarios pueden ejercer sus derechos ARCO (acceso, rectificación, cancelación y oposición) desde su perfil.',
+        'APEX OEM CR cumple la Ley N.° 8968 de Costa Rica y el Decreto N.° 37554-JP (PRODHAB). ' +
+        '1) Categorías de datos recopilados: identidad (nombre completo, correo, hash contraseña bcrypt, google_id opcional), contacto y entrega (+506, provincia, cantón, distrito, notas, además de cédula national_id y señas exactas exact_address cifradas en reposo con AES-256-GCM y llave HKDF-SHA256 derivada de DATA_ENCRYPTION_KEY), garaje (UserGarage con VIN opcional) y telemetría de horómetro (HourMeterDevice y MotorHourReading). ' +
+        '2) Transferencia y procesamiento con terceros: las consultas analíticas hacia proveedores externos de IA (OpenRouter, DeepSeek y OpenAI) aplican redacción previa de PII eliminando correos, teléfonos +506, cédulas y direcciones exactas; se integran APIs oficiales sin compartir PII de compra (BCCR para tasa USD/CRC, NHTSA vPIC para catálogo de motos, Ministerio de Hacienda y Registro Civil TSE bajo sesión JWT autenticada). ' +
+        '3) Plazos de conservación y retención legal tributaria: los registros de cuenta se conservan mientras permanezca activa o hasta solicitud de supresión; las órdenes y transacciones tributarias se preservan por el plazo mínimo legal (5 años) manteniendo integridad referencial contable sin datos personales. Si existen órdenes en tránsito o reclamos de garantía abiertos, aplica estado retenido_legal temporal. ' +
+        '4) Derechos ARCO: los titulares ejercen Acceso, Rectificación, Cancelación (verificando contraseña actual con bcrypt.compare y notificación al correo original previo a la anonimización) y Oposición desde Mi Perfil y Privacidad.',
       is_active: true,
     },
     {
       policy_type: LEGAL_POLICY_TYPES.TERMINOS,
       version: 'v2.0',
-      title: 'Términos y Condiciones de Uso de la Plataforma APEX OEM CR',
+      title: 'Términos y Condiciones de Uso, IA y Supervisión Humana APEX OEM CR',
       content:
-        'La plataforma conecta compradores de motocicletas especializadas con talleres autorizados y proveedores OEM verificados en Costa Rica, manteniendo trazabilidad de cotizaciones, órdenes y garantías.',
+        'APEX OEM CR conecta compradores de motocicletas especializadas MX/Enduro con talleres autorizados y proveedores OEM verificados en Costa Rica bajo modalidad Contacto Directo o Logística Integral con cálculo determinista en USD/CRC (tasa oficial BCCR, IVA 13% y arancel). ' +
+        'Uso de los 17 agentes de IA: los 17 módulos especializados operan bajo arquitectura determinista_con_llm (proveedor por defecto OpenRouter sobre datos estructurados reales de MySQL) para búsqueda OEM, compatibilidad de garaje, visor 3D, comparativa de ofertas, kits, moderación, RAG normativo, garantías, reportes ejecutivos, conciliación BCCR, cumplimiento Ley 8968, precios y compras complementarias (12% cliente frecuente con 3+ pedidos). ' +
+        'Límites de responsabilidad y supervisión humana obligatoria (human-in-the-loop): ningún agente de IA sustituye el criterio mecánico profesional ni ejecuta unilateralmente decisiones de alto impacto; la aprobación de talleres e inventario exige decisión de Administrador humano, los reclamos WarrantyClaim devuelven siempre auto_closed=false para resolución administrativa, las anomalías de horómetro bloquean sobrescritura (HTTP 409) hasta confirmación humana y toda baja ARCO valida retención legal.',
       is_active: true,
     },
     {
@@ -181,7 +206,7 @@ async function seedLegalPoliciesAndConsents(usersMap) {
       version: 'v1.4',
       title: 'Política de Garantía y Originalidad de Repuestos OEM',
       content:
-        'Los repuestos OEM publicados por talleres aprobados cuentan con declaración de originalidad, trazabilidad documental y cobertura mínima según los días de garantía declarados en cada oferta.',
+        'Los repuestos OEM publicados por talleres aprobados cuentan con declaración de originalidad, trazabilidad documental y cobertura mínima según los días de garantía declarados en cada oferta (resolución final aprobada siempre por Administrador humano).',
       is_active: true,
     },
     {
@@ -189,20 +214,27 @@ async function seedLegalPoliciesAndConsents(usersMap) {
       version: 'v1.2',
       title: 'Política de Logística Integral, Aduanas CR y Tipo de Cambio',
       content:
-        'Las órdenes bajo modalidad logística integral incluyen desglose transparente de flete internacional, impuestos aduanales en Costa Rica, entrega local y tipo de cambio oficial de referencia del BCCR.',
+        'Las órdenes bajo modalidad logística integral incluyen desglose transparente de flete internacional, impuestos aduanales en Costa Rica (IVA 13% y arancel), entrega local y tipo de cambio oficial de referencia del BCCR con trazabilidad de hitos inmutable.',
       is_active: true,
     },
   ];
 
   const policies = [];
   for (const spec of policiesSpec) {
-    const [policy] = await LegalPolicy.findOrCreate({
+    const [policy, created] = await LegalPolicy.findOrCreate({
       where: {
         policy_type: spec.policy_type,
         version: spec.version,
       },
       defaults: spec,
     });
+    if (!created && (policy.content !== spec.content || policy.title !== spec.title || !policy.is_active)) {
+      await policy.update({
+        title: spec.title,
+        content: spec.content,
+        is_active: true,
+      });
+    }
     policies.push(policy);
   }
 
@@ -1928,7 +1960,8 @@ export async function seedCrmLeads(existingUsersMap = null) {
 export async function runInitialSeed({ sync = true, seedPasswords = {} } = {}) {
   await connectDatabase({ sync });
 
-  const usersMap = await seedUsers(seedPasswords);
+  const rolesMap = await seedRoles();
+  const usersMap = await seedUsers(seedPasswords, rolesMap);
   const policies = await seedLegalPoliciesAndConsents(usersMap);
   const workshops = await seedWorkshops(usersMap);
   const catalogCtx = await seedCatalogGarageAnd3D(usersMap['daniel@apexcr.com']);
@@ -1976,6 +2009,7 @@ export async function ensureInitialCatalogSeeded({
   minOemParts = 3000,
   seedPasswords = {},
 } = {}) {
+  await seedRoles().catch(() => ({}));
   const [
     partsCount,
     b2wPart,
