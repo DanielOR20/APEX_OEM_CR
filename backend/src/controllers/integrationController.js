@@ -49,6 +49,20 @@ export async function getCurrentBccrRate(_req, res, next) {
   }
 }
 
+export async function getBccrHistory(req, res, next) {
+  try {
+    const parsedLimit = Number.parseInt(req.query?.limit ?? '30', 10);
+    const limit = Number.isNaN(parsedLimit) || parsedLimit <= 0 ? 30 : Math.min(parsedLimit, 180);
+    const logs = await exchangeRateService.getRateHistory({ limit });
+    return res.status(200).json({
+      success: true,
+      data: logs,
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
 export async function forceSyncBccrRate(req, res, next) {
   try {
     const result = await runDailyBccrSync({ actor: req.user });
