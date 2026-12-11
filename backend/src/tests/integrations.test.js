@@ -1,3 +1,10 @@
+import jwt from 'jsonwebtoken';
+import { jest } from '@jest/globals';
+import request from 'supertest';
+import { env } from '../config/env.js';
+import { USER_ROLES, USER_STATUSES } from '../config/constants.js';
+import { app } from '../app.js';
+import { ExchangeRateLog, sequelize } from '../models/index.js';
 import {
   createBccrIntegration,
   parseBccrXml,
@@ -47,6 +54,12 @@ function createInMemoryIntegrationRepo(initialRates = []) {
         )
         .sort((a, b) => String(b.effective_date).localeCompare(String(a.effective_date)));
       return valid[0] || null;
+    },
+    async getExchangeRateHistory({ currency = 'USD', limit = 30 } = {}) {
+      return rates
+        .filter((r) => r.currency === currency)
+        .sort((a, b) => String(b.effective_date).localeCompare(String(a.effective_date)))
+        .slice(0, limit);
     },
     async logExternalIntegration(entry) {
       const created = { id: auditLogs.length + 1, ...entry };
@@ -300,5 +313,69 @@ describe('Deterministic PricingService (Modalidad A vs Modalidad B)', () => {
     expect(quote.modality_b.total_crc).toBe(123713);
     expect(quote.difference_usd).toBe(91.25);
     expect(quote.difference_crc).toBe(46793);
+  });
+
+  test('GET /api/v1/integrations/bccr/history requiere JWT y retorna historial real desde Sequelize', async () => {
+    const repo = createInMemoryIntegrationRepo([
+      {
+        id: 1,
+        currency: 'USD',
+        buy_rate: 505.2,
+        sell_rate: 511.4,
+        effective_date: '2026-12-01',
+        source: 'BCCR',
+        status: 'exitoso',
+      },
+      {
+        id: 2,
+        currency: 'USD',
+        buy_rate: 506.4,
+        sell_rate: 512.8,
+        effective_date: '2026-12-02',
+        source: 'BCCR',
+        status: 'exitoso',
+      },
+    ]);
+    const unitSvc = createExchangeRateService({ integrationRepo: repo });
+    const unitHistory = await unitSvc.getRateHistory({ limit: 10 });
+    expect(unitHistory).toHaveLength(2);
+    expect(unitHistory[0].effective_date).toBe('2026-12-02');
+
+    const unauthRes = await request(app).get('/api/v1/integrations/bccr/history');
+    expect(unauthRes.status).toBe(401);
+
+    const findSpy = jest.spyOn(ExchangeRateLog, 'findAll').mockResolvedValueOnce([
+      {
+        id: 12,
+        currency: 'USD',
+        buy_rate: 507.1,
+        sell_rate: 513.5,
+        effective_date: '2026-12-10',
+        source: 'BCCR',
+        status: 'exitoso',
+        created_at: new Date('2026-12-10T07:00:00Z'),
+        updated_at: new Date('2026-12-10T07:00:00Z'),
+      },
+    ]);
+
+    try {
+      const token = jwt.sign(
+        { id: 4, email: 'daniel@apexcr.com', role: USER_ROLES.COMPRADOR, status: USER_STATUSES.ACTIVO },
+        env.jwt.secret,
+        { expiresIn: '1h' }
+      );
+      const httpRes = await request(app)
+        .get('/api/v1/integrations/bccr/history?limit=15')
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(httpRes.status).toBe(200);
+      expect(httpRes.body.success).toBe(true);
+      expect(httpRes.body.data).toHaveLength(1);
+      expect(httpRes.body.data[0].sell_rate).toBe(513.5);
+      expect(httpRes.body.data[0].effective_date).toBe('2026-12-10');
+    } finally {
+      findSpy.mockRestore();
+      await sequelize.close().catch(() => {});
+    }
   });
 });
