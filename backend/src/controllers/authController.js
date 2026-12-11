@@ -1,4 +1,35 @@
+import { env } from '../config/env.js';
+import { AUTH_COOKIE_NAME, extractAuthToken } from '../middlewares/authMiddleware.js';
 import { authService } from '../services/authService.js';
+
+function getAuthCookieOptions() {
+  const isProd = env.nodeEnv === 'production';
+  return {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: isProd ? 'none' : 'lax',
+    maxAge: 8 * 3600 * 1000,
+    path: '/',
+  };
+}
+
+function attachAuthCookie(res, token) {
+  if (token && typeof res?.cookie === 'function') {
+    res.cookie(AUTH_COOKIE_NAME, token, getAuthCookieOptions());
+  }
+}
+
+function clearAuthCookie(res) {
+  if (typeof res?.clearCookie === 'function') {
+    const isProd = env.nodeEnv === 'production';
+    res.clearCookie(AUTH_COOKIE_NAME, {
+      httpOnly: true,
+      secure: isProd,
+      sameSite: isProd ? 'none' : 'lax',
+      path: '/',
+    });
+  }
+}
 
 function extractClientIp(req) {
   const forwarded = req.headers?.['x-forwarded-for'];
@@ -11,6 +42,7 @@ function extractClientIp(req) {
 export async function register(req, res, next) {
   try {
     const result = await authService.registerBuyer(req.body, extractClientIp(req));
+    attachAuthCookie(res, result?.token);
     return res.status(201).json({
       success: true,
       data: result,
@@ -36,6 +68,7 @@ export async function login(req, res, next) {
   try {
     const { email, password } = req.body ?? {};
     const result = await authService.login(email, password);
+    attachAuthCookie(res, result?.token);
     return res.status(200).json({
       success: true,
       data: result,
@@ -59,8 +92,9 @@ export async function me(req, res, next) {
 
 export async function logout(req, res, next) {
   try {
-    const rawToken = req.headers?.authorization?.slice(7).trim() || null;
+    const rawToken = extractAuthToken(req) || null;
     const result = await authService.logout(req.user, rawToken);
+    clearAuthCookie(res);
     return res.status(200).json({
       success: true,
       data: result,
@@ -97,6 +131,7 @@ export async function resetPassword(req, res, next) {
 export async function googleAuth(req, res, next) {
   try {
     const result = await authService.authenticateWithGoogle(req.body, extractClientIp(req));
+    attachAuthCookie(res, result?.token);
     return res.status(200).json({
       success: true,
       data: result,
@@ -121,6 +156,7 @@ export async function requestPhoneOtp(req, res, next) {
 export async function verifyPhoneOtp(req, res, next) {
   try {
     const result = await authService.verifyPhoneOtp(req.body, extractClientIp(req));
+    attachAuthCookie(res, result?.token);
     return res.status(200).json({
       success: true,
       data: result,
