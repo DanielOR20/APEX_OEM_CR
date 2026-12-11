@@ -1,12 +1,28 @@
 import axios from 'axios';
 import {
   attachHttpAuthMiddleware,
-  CANONICAL_TOKEN_KEY,
   CANONICAL_USER_KEY,
   extractApiError,
-  STORAGE_TOKEN_KEY,
   STORAGE_USER_KEY,
 } from '../middlewares/httpAuthMiddleware.js';
+
+// Token de respaldo efímero únicamente en memoria RAM durante la pestaña activa
+// (nunca se escribe en localStorage ni sessionStorage).
+let inMemoryAuthToken = null;
+
+export function setInMemoryAuthToken(nextToken) {
+  inMemoryAuthToken =
+    typeof nextToken === 'string' && nextToken.trim() ? nextToken.trim() : null;
+  return inMemoryAuthToken;
+}
+
+export function getInMemoryAuthToken() {
+  return inMemoryAuthToken;
+}
+
+export function clearInMemoryAuthToken() {
+  inMemoryAuthToken = null;
+}
 
 export const API_BASE_URL =
   import.meta.env.VITE_API_URL || 'http://localhost:4000/api/v1';
@@ -27,16 +43,18 @@ export const apiClient = axios.create({
   withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
+    'X-Requested-With': 'XMLHttpRequest',
   },
 });
 
-attachHttpAuthMiddleware(apiClient);
+attachHttpAuthMiddleware(apiClient, {
+  getToken: getInMemoryAuthToken,
+  clearToken: clearInMemoryAuthToken,
+});
 
 export const httpClient = apiClient;
 export {
-  STORAGE_TOKEN_KEY,
   STORAGE_USER_KEY,
-  CANONICAL_TOKEN_KEY,
   CANONICAL_USER_KEY,
   extractApiError,
 };
