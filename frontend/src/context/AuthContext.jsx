@@ -1,9 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
-  STORAGE_TOKEN_KEY,
   STORAGE_USER_KEY,
-  CANONICAL_TOKEN_KEY,
   CANONICAL_USER_KEY,
+  setInMemoryAuthToken,
+  getInMemoryAuthToken,
+  clearInMemoryAuthToken,
 } from '../services/apiClient.js';
 import { authService } from '../services/authService.js';
 import { syncSessionStorageAliases } from '../migrations/storageMigrationRunner.js';
@@ -27,19 +28,16 @@ function readStoredUser() {
 }
 
 export function AuthProvider({ children }) {
-  const [token, setToken] = useState(
-    () => localStorage.getItem(STORAGE_TOKEN_KEY) || localStorage.getItem(CANONICAL_TOKEN_KEY)
-  );
+  const [token, setToken] = useState(() => getInMemoryAuthToken());
   const [user, setUser] = useState(() => readStoredUser());
-  const [loading, setLoading] = useState(() =>
-    Boolean(localStorage.getItem(STORAGE_TOKEN_KEY) || localStorage.getItem(CANONICAL_TOKEN_KEY))
-  );
+  const [loading, setLoading] = useState(true);
 
   const persistSession = useCallback((nextToken, nextUser) => {
     const cleanUser = nextUser ? normalizeUser(nextUser) : null;
-    syncSessionStorageAliases(nextToken || undefined, cleanUser || undefined);
+    syncSessionStorageAliases(undefined, cleanUser || undefined);
     if (nextToken) {
-      setToken(nextToken);
+      const storedMemToken = setInMemoryAuthToken(nextToken);
+      setToken(storedMemToken);
     }
     if (cleanUser) {
       setUser(cleanUser);
@@ -47,26 +45,22 @@ export function AuthProvider({ children }) {
   }, []);
 
   const clearSession = useCallback(() => {
+    clearInMemoryAuthToken();
     syncSessionStorageAliases(null, null);
     setToken(null);
     setUser(null);
   }, []);
 
   const refreshProfile = useCallback(async () => {
-    const activeToken =
-      localStorage.getItem(STORAGE_TOKEN_KEY) || localStorage.getItem(CANONICAL_TOKEN_KEY);
-    if (!activeToken) {
-      setLoading(false);
-      return null;
-    }
-
     try {
-      const profile = await authService.getCurrentProfile();
+      const profile = await authService.getCurrentProfile({ silent: true });
       if (profile) {
-        syncSessionStorageAliases(activeToken, profile);
+        syncSessionStorageAliases(undefined, profile);
         setUser(profile);
+        return profile;
       }
-      return profile;
+      clearSession();
+      return null;
     } catch {
       clearSession();
       return null;
@@ -144,7 +138,7 @@ export function AuthProvider({ children }) {
 
   const logout = useCallback(async () => {
     try {
-      if (localStorage.getItem(STORAGE_TOKEN_KEY) || localStorage.getItem(CANONICAL_TOKEN_KEY)) {
+      if (user || getInMemoryAuthToken()) {
         await authService.logout();
       }
     } catch {
@@ -152,7 +146,7 @@ export function AuthProvider({ children }) {
     } finally {
       clearSession();
     }
-  }, [clearSession]);
+  }, [user, clearSession]);
 
   const value = useMemo(() => {
     const role = user?.role || null;
@@ -160,7 +154,7 @@ export function AuthProvider({ children }) {
       user,
       token,
       loading,
-      isAuthenticated: Boolean(token && user),
+      isAuthenticated: Boolean(user),
       isBuyer: role === 'comprador',
       isWorkshop: role === 'colaborador',
       isAdmin: role === 'admin',
