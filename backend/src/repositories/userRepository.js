@@ -1,5 +1,6 @@
 import { Op } from 'sequelize';
 import {
+  Role,
   User,
   UserConsent,
   LegalPolicy,
@@ -79,9 +80,27 @@ export const userRepository = {
     });
   },
 
+  async findRoleByCode(code, { transaction } = {}) {
+    if (!code) return null;
+    try {
+      return await Role.findOne({
+        where: { code: String(code).trim().toLowerCase() },
+        transaction,
+      });
+    } catch {
+      return null;
+    }
+  },
+
   async createUser(userData, { transaction } = {}) {
+    let resolvedRoleId = userData.role_id ?? null;
+    if (!resolvedRoleId && userData.role) {
+      const roleRow = await this.findRoleByCode(userData.role, { transaction });
+      resolvedRoleId = roleRow?.id ?? null;
+    }
     const payload = {
       ...userData,
+      ...(resolvedRoleId ? { role_id: resolvedRoleId } : {}),
       email: String(userData.email).trim().toLowerCase(),
     };
     const user = await User.create(payload, { transaction });
