@@ -887,6 +887,7 @@ export function createAiAgentService({
       const synthesized =
         result.sources_cited?.length > 0
           ? await llmAnalyzeFn({
+              agentNumber: result.agent_number,
               agentName: result.agent_name,
               layerName: 'Capa 1-2 · Agente Especializado APEX',
               userQuery: payload.query || payload.question || payload.oem_code || agentKey,
@@ -894,7 +895,7 @@ export function createAiAgentService({
               deterministicSummary: result.summary,
               citations: result.sources_cited,
             })
-          : { text: result.summary, provider: 'deterministic_local' };
+          : { text: result.summary, provider: 'deterministic_local', decision: null };
 
       const groundedSummary = synthesized.text || result.summary;
 
@@ -911,6 +912,8 @@ export function createAiAgentService({
       return {
         ...result,
         summary: groundedSummary,
+        decision: synthesized.decision || null,
+        execution_mode: 'razonamiento_llm_con_datos',
         engine: `${result.engine} (${synthesized.provider || env.ai.provider})`,
       };
     },
@@ -1057,6 +1060,7 @@ export function createAiAgentService({
       const synthesized =
         coreResult.sources_cited?.length > 0
           ? await llmAnalyzeFn({
+              agentNumber: coreResult.agent_number || 8,
               agentName: coreResult.agent_name,
               layerName: 'Capa 1-2 · Asistente Técnico APEX',
               userQuery: message,
@@ -1064,7 +1068,7 @@ export function createAiAgentService({
               deterministicSummary: coreResult.summary,
               citations: coreResult.sources_cited,
             })
-          : { text: coreResult.summary, provider: 'deterministic_local' };
+          : { text: coreResult.summary, provider: 'deterministic_local', decision: null };
 
       const finalReply = synthesized.text || coreResult.summary;
       const latencyMs = Math.max(1, Math.round(performance.now() - startedAt));
@@ -1082,6 +1086,8 @@ export function createAiAgentService({
       return {
         reply: finalReply,
         summary: finalReply,
+        decision: synthesized.decision || null,
+        execution_mode: 'razonamiento_llm_con_datos',
         agent_used: coreResult.agent_key,
         agent_name: coreResult.agent_name,
         engine: `${coreResult.engine} (${synthesized.provider || env.ai.provider})`,
