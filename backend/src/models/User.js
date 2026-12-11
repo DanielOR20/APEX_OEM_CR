@@ -106,6 +106,10 @@ export const User = sequelize.define(
       type: DataTypes.STRING(255),
       allowNull: false,
     },
+    role_id: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+    },
     role: {
       type: DataTypes.ENUM(...Object.values(USER_ROLES)),
       allowNull: false,
