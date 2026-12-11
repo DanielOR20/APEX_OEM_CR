@@ -95,6 +95,8 @@ export function ProfilePrivacyPage() {
 
   // Estado ARCO (Ley N.° 8968)
   const [reason, setReason] = useState('');
+  const [deletionPassword, setDeletionPassword] = useState('');
+  const [showDeletionPassword, setShowDeletionPassword] = useState(false);
   const [confirmDeletion, setConfirmDeletion] = useState(false);
   const [submittingDeletion, setSubmittingDeletion] = useState(false);
   const [deletionError, setDeletionError] = useState('');
@@ -258,6 +260,11 @@ export function ProfilePrivacyPage() {
       return;
     }
 
+    if (!deletionPassword) {
+      setDeletionError('Debes ingresar tu contraseña actual para confirmar la eliminación de cuenta.');
+      return;
+    }
+
     if (!confirmDeletion) {
       setDeletionError('Debes marcar la casilla de confirmación antes de enviar la solicitud ARCO.');
       return;
@@ -267,7 +274,9 @@ export function ProfilePrivacyPage() {
     try {
       const { data } = await httpClient.post('/privacy/deletion-request', {
         reason: reason.trim(),
+        password: deletionPassword,
       });
+      setDeletionPassword('');
       setDeletionResult(data?.data || { message: 'Solicitud procesada.' });
     } catch (err) {
       const apiErr = extractApiError(err);
@@ -778,6 +787,35 @@ export function ProfilePrivacyPage() {
                     placeholder="Ej. Ya no utilizo la plataforma y deseo ejercer mi derecho de cancelación de datos personales."
                     className="ios-input resize-none text-xs"
                   />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="deletion-password"
+                    className="mb-1 block text-xs font-semibold text-[#18181B]"
+                  >
+                    Contraseña actual para confirmar
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="deletion-password"
+                      type={showDeletionPassword ? 'text' : 'password'}
+                      autoComplete="current-password"
+                      required
+                      value={deletionPassword}
+                      onChange={(e) => setDeletionPassword(e.target.value)}
+                      placeholder="Ingresa tu contraseña actual"
+                      className="ios-input py-2 pr-9 text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowDeletionPassword((prev) => !prev)}
+                      aria-label={showDeletionPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#52525B]"
+                    >
+                      {showDeletionPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                    </button>
+                  </div>
                 </div>
 
                 <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] p-3 text-xs text-[#18181B]">
