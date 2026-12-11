@@ -1273,6 +1273,7 @@ export function createAgentOrchestrator({
         const synthesized =
           result.sources_cited.length > 0
             ? await llmAnalyzeFn({
+                agentNumber: agent.agent_number,
                 agentName: agent.name,
                 layerName: agent.layer_name,
                 userQuery:
@@ -1285,7 +1286,7 @@ export function createAgentOrchestrator({
                 deterministicSummary: result.summary,
                 citations: result.sources_cited,
               })
-            : { text: result.summary, provider: 'deterministic_local' };
+            : { text: result.summary, provider: 'deterministic_local', decision: null };
 
         const finalSummary = synthesized.text || result.summary;
         const latencyMs = Math.max(0, Math.round(performance.now() - startedAt));
@@ -1306,10 +1307,12 @@ export function createAgentOrchestrator({
           visibility: agent.visibility,
           architecture_layer: agent.architecture_layer,
           layer_name: agent.layer_name,
+          execution_mode: agent.execution_mode || agent.engine || 'razonamiento_llm_con_datos',
           engine: `${agent.engine} (${synthesized.provider || aiConfig.provider})`,
           latency_ms: latencyMs,
           status: AI_EXECUTION_STATUSES.EXITOSO,
           summary: finalSummary,
+          decision: synthesized.decision || null,
           sources_cited: result.sources_cited,
           data: result.data,
           execution_log_id: executionLog?.id ?? null,
