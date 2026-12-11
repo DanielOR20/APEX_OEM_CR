@@ -1,3 +1,4 @@
+import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { sequelize } from '../config/database.js';
 import { DATA_DELETION_STATUSES, USER_STATUSES } from '../config/constants.js';
@@ -5,6 +6,10 @@ import { AppError } from '../middlewares/errorHandler.js';
 import { userRepository } from '../repositories/userRepository.js';
 import { legalRepository } from '../repositories/legalRepository.js';
 import { auditRepository } from '../repositories/auditRepository.js';
+import {
+  gmailClient,
+  renderAccountDeletionConfirmationHtml,
+} from '../integrations/gmailClient.js';
 
 const deletionReasonSchema = z.object({
   reason: z
@@ -12,6 +17,7 @@ const deletionReasonSchema = z.object({
     .trim()
     .min(5, 'El motivo debe tener al menos 5 caracteres.')
     .max(1000, 'El motivo no puede exceder 1000 caracteres.'),
+  password: z.string().optional(),
 });
 
 function maskEmail(email) {
@@ -43,6 +49,8 @@ export function createPrivacyService({
   userRepo = userRepository,
   legalRepo = legalRepository,
   auditRepo = auditRepository,
+  emailClient = gmailClient,
+  requirePasswordVerification = true,
   runInTransaction = defaultRunInTransaction,
 } = {}) {
   return {
@@ -50,8 +58,15 @@ export function createPrivacyService({
       return legalRepo.getActivePolicies();
     },
 
-    async requestDataDeletion(userId, reason, actor = null) {
-      const parsed = deletionReasonSchema.safeParse({ reason });
+    async requestDataDeletion(userId, payloadOrReason, actor = null) {
+      const isPayloadObject = payloadOrReason !== null && typeof payloadOrReason === 'object';
+      const rawReason = isPayloadObject ? payloadOrReason.reason : payloadOrReason;
+      const rawPassword = isPayloadObject ? payloadOrReason.password : actor?.password;
+
+      const parsed = deletionReasonSchema.safeParse({
+        reason: rawReason,
+        password: typeof rawPassword === 'string' ? rawPassword : undefined,
+      });
       if (!parsed.success) {
         const issues = parsed.error.issues.map((i) => ({
           path: i.path.join('.'),
@@ -65,7 +80,7 @@ export function createPrivacyService({
         );
       }
 
-      const user = await userRepo.findById(userId);
+      const user = await userRepo.findById(userId, { includePassword: true });
       if (!user) {
         throw new AppError('Usuario no encontrado.', 404, 'USER_NOT_FOUND');
       }
@@ -78,96 +93,157 @@ export function createPrivacyService({
         );
       }
 
+      const isAuthorizedSystemWorkflow = actor?.role === 'n8n_workflow_03';
+      if (requirePasswordVerification && !isAuthorizedSystemWorkflow) {
+        const providedPassword = parsed.data.password ?? '';
+        if (!providedPassword) {
+          throw new AppError(
+            'Debes confirmar tu contraseña actual para solicitar la baja de cuenta.',
+            401,
+            'INVALID_PASSWORD'
+          );
+        }
+        if (!user.password_hash) {
+          throw new AppError(
+            'La contraseña actual es incorrecta o no verificable.',
+            401,
+            'INVALID_PASSWORD'
+          );
+        }
+        const passwordValid = await bcrypt.compare(providedPassword, user.password_hash);
+        if (!passwordValid) {
+          throw new AppError(
+            'La contraseña actual ingresada es incorrecta.',
+            401,
+            'INVALID_PASSWORD'
+          );
+        }
+      }
+
+      const originalEmail = user.email;
+      const originalFullName = user.full_name;
       const retentionSummary = await legalRepo.getUserRetentionSummary(userId);
       const hasBlockingObligations =
         retentionSummary.activeTransitOrdersCount > 0 ||
         retentionSummary.openWarrantyClaimsCount > 0;
 
-      if (hasBlockingObligations) {
-        return runInTransaction(async (transaction) => {
-          const deletionRequest = await legalRepo.createDeletionRequest(
-            {
-              user_id: userId,
-              reason: parsed.data.reason,
-              status: DATA_DELETION_STATUSES.RETENIDO_LEGAL,
-              processed_by: actor?.id ?? userId,
-              resolution_notes:
-                'Retenido temporalmente por existir órdenes en tránsito o reclamos de garantía abiertos.',
-              processed_at: new Date(),
-            },
-            { transaction }
-          );
-
-          await auditRepo.logAction(
-            {
-              actor_id: actor?.id ?? userId,
-              actor_role: actor?.role ?? user.role,
-              action: 'DATA_DELETION_RETAINED_LEGAL',
-              entity_type: 'DataDeletionRequest',
-              entity_id: deletionRequest.id,
-              details: {
+      const outcome = hasBlockingObligations
+        ? await runInTransaction(async (transaction) => {
+            const deletionRequest = await legalRepo.createDeletionRequest(
+              {
                 user_id: userId,
-                retention_summary: retentionSummary,
+                reason: parsed.data.reason,
+                status: DATA_DELETION_STATUSES.RETENIDO_LEGAL,
+                processed_by: actor?.id ?? userId,
+                resolution_notes:
+                  'Retenido temporalmente por existir órdenes en tránsito o reclamos de garantía abiertos.',
+                processed_at: new Date(),
               },
-            },
-            { transaction }
-          );
+              { transaction }
+            );
 
-          return {
-            deletionRequest,
-            anonymized: false,
+            await auditRepo.logAction(
+              {
+                actor_id: actor?.id ?? userId,
+                actor_role: actor?.role ?? user.role,
+                action: 'DATA_DELETION_RETAINED_LEGAL',
+                entity_type: 'DataDeletionRequest',
+                entity_id: deletionRequest.id,
+                details: {
+                  user_id: userId,
+                  retention_summary: retentionSummary,
+                },
+              },
+              { transaction }
+            );
+
+            return {
+              deletionRequest,
+              anonymized: false,
+              retentionSummary,
+              message:
+                'Solicitud registrada en estado retenido_legal mientras existan órdenes en tránsito o reclamos de garantía abiertos.',
+            };
+          })
+        : await runInTransaction(async (transaction) => {
+            const resolutionNotes =
+              retentionSummary.totalOrdersCount > 0
+                ? `PII anonimizado bajo Ley N.° 8968 (ARCO). Se conserva integridad referencial de ${retentionSummary.totalOrdersCount} registro(s) contable(s) sin datos personales.`
+                : 'PII anonimizado bajo Ley N.° 8968 (derecho de supresión/cancelación ARCO).';
+
+            const deletionRequest = await legalRepo.createDeletionRequest(
+              {
+                user_id: userId,
+                reason: parsed.data.reason,
+                status: DATA_DELETION_STATUSES.PROCESADO,
+                processed_by: actor?.id ?? userId,
+                resolution_notes: resolutionNotes,
+                processed_at: new Date(),
+              },
+              { transaction }
+            );
+
+            const anonymizedUser = await userRepo.anonymizePersonalData(userId, { transaction });
+
+            await auditRepo.logAction(
+              {
+                actor_id: actor?.id ?? userId,
+                actor_role: actor?.role ?? user.role,
+                action: 'USER_DATA_ANONYMIZED',
+                entity_type: 'User',
+                entity_id: userId,
+                details: {
+                  deletion_request_id: deletionRequest.id,
+                  preserved_accounting_orders: retentionSummary.totalOrdersCount,
+                  ley_8968_arco: true,
+                },
+              },
+              { transaction }
+            );
+
+            return {
+              deletionRequest,
+              anonymized: true,
+              user: anonymizedUser,
+              retentionSummary,
+              message:
+                'Datos personales anonimizados conforme a la Ley N.° 8968 conservando la integridad referencial contable.',
+            };
+          });
+
+      if (
+        originalEmail &&
+        !String(originalEmail).endsWith('@anonimizado.apexcr.local') &&
+        emailClient &&
+        typeof emailClient.sendEmail === 'function'
+      ) {
+        try {
+          const html = renderAccountDeletionConfirmationHtml({
+            fullName: originalFullName || 'Titular de Datos',
+            email: originalEmail,
+            status: outcome.deletionRequest?.status || DATA_DELETION_STATUSES.PROCESADO,
+            anonymized: Boolean(outcome.anonymized),
+            requestId: outcome.deletionRequest?.id || 'ARCO-CR',
             retentionSummary,
-            message:
-              'Solicitud registrada en estado retenido_legal mientras existan órdenes en tránsito o reclamos de garantía abiertos.',
-          };
-        });
+          });
+          const mailRes = await emailClient.sendEmail({
+            to: originalEmail,
+            subject: outcome.anonymized
+              ? 'APEX OEM CR · Confirmación de Baja y Anonimización (Ley N.° 8968)'
+              : 'APEX OEM CR · Registro de Solicitud de Baja ARCO (Retención Legal)',
+            html,
+          });
+          if (!mailRes?.ok) {
+            throw new Error(mailRes?.reason || 'Fallo enviando notificación ARCO.');
+          }
+        } catch (mailError) {
+          console.error(
+            `[Privacy ARCO Email] Error enviando confirmación a ${maskEmail(originalEmail)}: ${mailError?.message || 'Error de correo'}`
+          );
+        }
       }
 
-      return runInTransaction(async (transaction) => {
-        const resolutionNotes =
-          retentionSummary.totalOrdersCount > 0
-            ? `PII anonimizado bajo Ley N.° 8968 (ARCO). Se conserva integridad referencial de ${retentionSummary.totalOrdersCount} registro(s) contable(s) sin datos personales.`
-            : 'PII anonimizado bajo Ley N.° 8968 (derecho de supresión/cancelación ARCO).';
-
-        const deletionRequest = await legalRepo.createDeletionRequest(
-          {
-            user_id: userId,
-            reason: parsed.data.reason,
-            status: DATA_DELETION_STATUSES.PROCESADO,
-            processed_by: actor?.id ?? userId,
-            resolution_notes: resolutionNotes,
-            processed_at: new Date(),
-          },
-          { transaction }
-        );
-
-        const anonymizedUser = await userRepo.anonymizePersonalData(userId, { transaction });
-
-        await auditRepo.logAction(
-          {
-            actor_id: actor?.id ?? userId,
-            actor_role: actor?.role ?? user.role,
-            action: 'USER_DATA_ANONYMIZED',
-            entity_type: 'User',
-            entity_id: userId,
-            details: {
-              deletion_request_id: deletionRequest.id,
-              preserved_accounting_orders: retentionSummary.totalOrdersCount,
-              ley_8968_arco: true,
-            },
-          },
-          { transaction }
-        );
-
-        return {
-          deletionRequest,
-          anonymized: true,
-          user: anonymizedUser,
-          retentionSummary,
-          message:
-            'Datos personales anonimizados conforme a la Ley N.° 8968 conservando la integridad referencial contable.',
-        };
-      });
+      return outcome;
     },
 
     async getDeletionRequestsForAudit() {
