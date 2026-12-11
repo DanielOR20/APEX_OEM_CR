@@ -27,7 +27,7 @@ import {
   calculateLocalDeliveryUsd,
   pricingService,
 } from './pricingService.js';
-import { retrieveAuthorizedChunks } from '../agents/ragKnowledgeBase.js';
+import { retrieveAuthorizedChunksLive } from '../agents/ragKnowledgeBase.js';
 import { llmClient } from '../agents/llmClient.js';
 
 const CR_IVA_RATE = 0.13;
@@ -237,7 +237,7 @@ export function createAiAgentService({
   rateService = exchangeRateService,
   pricingSvc = pricingService,
   wishlistSvc = wishlistService,
-  ragRetriever = retrieveAuthorizedChunks,
+  ragRetriever = retrieveAuthorizedChunksLive,
   llmService = llmClient,
 } = {}) {
   async function findCandidateOemPart({ oem_part_id, oem_code, query, motorcycle_id } = {}) {
@@ -880,17 +880,39 @@ export function createAiAgentService({
               ? await runComplementaryRecommendationsAgent(actorUser, payload)
               : await runMotorHoursMaintenanceAgent(actorUser, payload);
 
+      const llmAnalyzeFn =
+        typeof llmService.generateGroundedAgentAnalysis === 'function'
+          ? llmService.generateGroundedAgentAnalysis.bind(llmService)
+          : llmService.refineSummaryIfAvailable.bind(llmService);
+      const synthesized =
+        result.sources_cited?.length > 0
+          ? await llmAnalyzeFn({
+              agentName: result.agent_name,
+              layerName: 'Capa 1-2 · Agente Especializado APEX',
+              userQuery: payload.query || payload.question || payload.oem_code || agentKey,
+              structuredSystemData: result.data,
+              deterministicSummary: result.summary,
+              citations: result.sources_cited,
+            })
+          : { text: result.summary, provider: 'deterministic_local' };
+
+      const groundedSummary = synthesized.text || result.summary;
+
       await logSafeExecution({
         agentNumber: result.agent_number,
         agentName: result.agent_name,
         actorUser,
         rawInput: payload,
-        summary: result.summary,
+        summary: groundedSummary,
         sourcesCited: result.sources_cited,
         latencyMs: result.latency_ms,
       });
 
-      return result;
+      return {
+        ...result,
+        summary: groundedSummary,
+        engine: `${result.engine} (${synthesized.provider || env.ai.provider})`,
+      };
     },
 
     async handleAssistantChat(actorUser, payload = {}) {
@@ -991,7 +1013,7 @@ export function createAiAgentService({
           },
         };
       } else {
-        const rag = ragRetriever(message, { topK: 3, minScore: 0.16 });
+        const rag = await ragRetriever(message, { topK: 3, minScore: 0.16 });
         if (rag.found) {
           const answerText = rag.chunks.map((c) => `${c.content} ${c.citation}`).join('\n\n');
           coreResult = {
@@ -1028,10 +1050,17 @@ export function createAiAgentService({
         }
       }
 
+      const llmAnalyzeFn =
+        typeof llmService.generateGroundedAgentAnalysis === 'function'
+          ? llmService.generateGroundedAgentAnalysis.bind(llmService)
+          : llmService.refineSummaryIfAvailable.bind(llmService);
       const synthesized =
         coreResult.sources_cited?.length > 0
-          ? await llmService.refineSummaryIfAvailable({
+          ? await llmAnalyzeFn({
               agentName: coreResult.agent_name,
+              layerName: 'Capa 1-2 · Asistente Técnico APEX',
+              userQuery: message,
+              structuredSystemData: coreResult.data,
               deterministicSummary: coreResult.summary,
               citations: coreResult.sources_cited,
             })
