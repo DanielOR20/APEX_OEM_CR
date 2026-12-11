@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   getCurrentBccrRate,
+  getBccrHistory,
   forceSyncBccrRate,
   lookupHaciendaTaxpayer,
   lookupCivilRegistryByCedula,
@@ -27,6 +28,7 @@ import { USER_ROLES } from '../config/constants.js';
 const router = Router();
 
 router.get('/bccr/current', getCurrentBccrRate);
+router.get('/bccr/history', authenticateJWT, getBccrHistory);
 router.get(
   '/civil-registry/:cedula',
   integrationRateLimiter,
