@@ -15,7 +15,7 @@ import { exchangeRateService, roundCurrency } from '../services/exchangeRateServ
 import { pricingService } from '../services/pricingService.js';
 import { wishlistService } from '../services/wishlistService.js';
 import { getAgentDefinition, listAgentsForRole } from './agentRegistry.js';
-import { retrieveAuthorizedChunks } from './ragKnowledgeBase.js';
+import { retrieveAuthorizedChunksLive } from './ragKnowledgeBase.js';
 import { llmClient } from './llmClient.js';
 
 const PROMPT_INJECTION_PATTERNS = [
@@ -188,7 +188,7 @@ export function createAgentOrchestrator({
   rateService = exchangeRateService,
   pricingSvc = pricingService,
   wishlistSvc = wishlistService,
-  ragRetriever = retrieveAuthorizedChunks,
+  ragRetriever = retrieveAuthorizedChunksLive,
   llmService = llmClient,
   aiConfig = env.ai,
 } = {}) {
@@ -405,7 +405,7 @@ export function createAgentOrchestrator({
           });
 
         const ragQuery = `${input.system_name || ''} ${meshNodeId} ${selectedPart?.name || ''} ${selectedPart?.oem_code || oemCode}`;
-        const rag = ragRetriever(ragQuery, { topK: 2, minScore: 0.18 });
+        const rag = await ragRetriever(ragQuery, { topK: 2, minScore: 0.18 });
 
         return {
           summary: rag.found
@@ -655,7 +655,7 @@ export function createAgentOrchestrator({
         if (!question) {
           throw new AppError('Debes proporcionar una pregunta en question o query.', 400, 'VALIDATION_ERROR');
         }
-        const rag = ragRetriever(question, { topK: 3, minScore: 0.2 });
+        const rag = await ragRetriever(question, { topK: 3, minScore: 0.2 });
         const escalation = detectRagEscalationSuggestion(question);
 
         if (!rag.found) {
@@ -1266,10 +1266,22 @@ export function createAgentOrchestrator({
 
       try {
         const result = await runAgentLogic(agent.agent_number, actorUser, input);
+        const llmAnalyzeFn =
+          typeof llmService.generateGroundedAgentAnalysis === 'function'
+            ? llmService.generateGroundedAgentAnalysis.bind(llmService)
+            : llmService.refineSummaryIfAvailable.bind(llmService);
         const synthesized =
           result.sources_cited.length > 0
-            ? await llmService.refineSummaryIfAvailable({
+            ? await llmAnalyzeFn({
                 agentName: agent.name,
+                layerName: agent.layer_name,
+                userQuery:
+                  input.question ||
+                  input.query ||
+                  input.oem_code ||
+                  input.part_name ||
+                  sanitizedInputString,
+                structuredSystemData: result.data,
                 deterministicSummary: result.summary,
                 citations: result.sources_cited,
               })
