@@ -15,6 +15,7 @@ import { parsePositiveId, parseSchema } from '../middlewares/validateMiddleware.
 import { operationsRepository } from '../repositories/operationsRepository.js';
 import { auditRepository } from '../repositories/auditRepository.js';
 import { exchangeRateService } from './exchangeRateService.js';
+import { n8nClient } from '../integrations/n8nClient.js';
 
 const reviewWorkshopSchema = z.object({
   decision: z.enum([
@@ -108,6 +109,7 @@ export function createAdminModerationService({
   operationsRepo = operationsRepository,
   auditRepo = auditRepository,
   rateService = exchangeRateService,
+  n8nSvc = n8nClient,
   runInTransaction = defaultRunInTransaction,
 } = {}) {
   return {
@@ -128,7 +130,7 @@ export function createAdminModerationService({
         throw new AppError('Taller no encontrado.', 404, 'WORKSHOP_NOT_FOUND');
       }
 
-      return runInTransaction(async (transaction) => {
+      const result = await runInTransaction(async (transaction) => {
         const updated = await operationsRepo.updateWorkshopReview(
           workshopId,
           {
@@ -156,6 +158,24 @@ export function createAdminModerationService({
 
         return updated;
       });
+
+      if (
+        data.decision === WORKSHOP_APPROVAL_STATUSES.APROBADO &&
+        n8nSvc &&
+        typeof n8nSvc.triggerLogisticsAndApprovalWorkflow === 'function'
+      ) {
+        void n8nSvc
+          .triggerLogisticsAndApprovalWorkflow({
+            event_type: 'taller_aprobado',
+            entity_id: workshopId,
+            recipient_channel: 'email_interno',
+            details: { business_name: existing.business_name },
+            actor: { id: adminId, role: USER_ROLES.ADMIN },
+          })
+          .catch(() => {});
+      }
+
+      return result;
     },
 
     async getPendingInventory() {
@@ -212,7 +232,7 @@ export function createAdminModerationService({
         );
       }
 
-      return runInTransaction(async (transaction) => {
+      const result = await runInTransaction(async (transaction) => {
         const updated = await operationsRepo.updateInventoryModeration(
           itemId,
           {
@@ -240,6 +260,27 @@ export function createAdminModerationService({
 
         return updated;
       });
+
+      if (
+        data.decision === MODERATION_STATUSES.APROBADO_PRODUCCION &&
+        n8nSvc &&
+        typeof n8nSvc.triggerLogisticsAndApprovalWorkflow === 'function'
+      ) {
+        void n8nSvc
+          .triggerLogisticsAndApprovalWorkflow({
+            event_type: 'repuesto_publicado',
+            entity_id: itemId,
+            recipient_channel: 'email_interno',
+            details: {
+              oem_part_id: existing.oem_part_id,
+              workshop_id: existing.workshop_id,
+            },
+            actor: { id: adminId, role: USER_ROLES.ADMIN },
+          })
+          .catch(() => {});
+      }
+
+      return result;
     },
 
     async getAdminOverview() {
