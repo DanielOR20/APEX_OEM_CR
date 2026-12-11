@@ -1017,9 +1017,14 @@ describe('Arquitectura 4 Capas y Lógica Enriquecida de los 16 Agentes', () => {
       { topK: 4, minScore: 0.15, policyModel: mockPolicyModel }
     );
     expect(liveRag.found).toBe(true);
-    expect(liveRag.citations.some((c) => c.includes('Política Dinámica BD Ley 8968 v9.9-live'))).toBe(
-      true
-    );
+    expect(
+      liveRag.citations.some(
+        (c) =>
+          c.source === 'LegalPolicy_MySQL' &&
+          c.title === 'Política Dinámica BD Ley 8968' &&
+          c.version === 'v9.9-live'
+      )
+    ).toBe(true);
 
     // Respaldo seguro cuando BD no responde
     const offlineRag = await retrieveAuthorizedChunksLive('supervision humana agentes OpenRouter', {
@@ -1033,6 +1038,13 @@ describe('Arquitectura 4 Capas y Lógica Enriquecida de los 16 Agentes', () => {
     });
     expect(offlineRag.found).toBe(true);
     expect(offlineRag.citations.length).toBeGreaterThan(0);
+    expect(offlineRag.citations[0]).toEqual(
+      expect.objectContaining({
+        source: expect.any(String),
+        title: expect.any(String),
+        version: expect.any(String),
+      })
+    );
   });
 
   test('n8nClient y servicios disparan webhooks 02 y 03 con x-n8n-secret sin bloquear ante fallo de red', async () => {
@@ -1258,5 +1270,65 @@ describe('Arquitectura 4 Capas y Lógica Enriquecida de los 16 Agentes', () => {
     expect(fb.decision.clasificacion).toBe('mantenimiento_preventivo_urgente');
     expect(fb.decision.prioridad).toBe('alta');
     expect(fb.decision.recomendaciones_accionables.length).toBeGreaterThan(0);
+  });
+
+  test('persistPriorityAlert registra AI_AGENT_PRIORITY_ALERT en AuditLog y devuelve action_applied cuando prioridad es alta o critica', async () => {
+    const priorityAlerts = [];
+    const customOrchestrator = createAgentOrchestrator({
+      aiRepo: {
+        async logExecution(entry) {
+          return { id: 501, ...entry };
+        },
+        async getPendingModerationItems() {
+          return [
+            {
+              id: 88,
+              workshop_id: 2,
+              oem_part_id: 10,
+              price_usd: 390,
+              evidence_url: null,
+              moderation_status: MODERATION_STATUSES.PENDIENTE_APROBACION,
+              oemPart: { id: 10, oem_code: '5TA-11311-00-00', name: 'Cilindro', reference_usd: 200 },
+            },
+          ];
+        },
+      },
+      auditRepo: {
+        async logAction(entry) {
+          const saved = { id: 700 + priorityAlerts.length, ...entry };
+          priorityAlerts.push(saved);
+          return saved;
+        },
+      },
+    });
+
+    const alertRes = await customOrchestrator.executeAgent(
+      13,
+      { id: 1, role: USER_ROLES.ADMIN },
+      {}
+    );
+    expect(alertRes.decision.prioridad).toBe('alta');
+    expect(alertRes.action_applied).toEqual({
+      persisted: true,
+      type: 'PRIORITY_ALERT_CREATED',
+      alert_id: 700,
+    });
+    expect(priorityAlerts).toHaveLength(1);
+    expect(priorityAlerts[0].action).toBe('AI_AGENT_PRIORITY_ALERT');
+    expect(priorityAlerts[0].details.clasificacion).toBe('alerta_riesgo_operativo');
+    expect(priorityAlerts[0].details.prioridad).toBe('alta');
+    expect(priorityAlerts[0].details.recomendaciones_accionables.length).toBeGreaterThan(0);
+
+    // Agentes especializados validan rol antes de ejecutarse
+    const guardedSvc = aiAgentsFacade.createAiAgentService({
+      models: { AiExecutionLog: { create: async (e) => e } },
+      auditRepo: { async logAction(e) { return { id: 1, ...e }; } },
+    });
+    await expect(
+      guardedSvc.executeSpecializedAgent(
+        { id: 9, role: 'invitado_no_valido' },
+        { agent_key: 'compatibility', oem_code: '5TA-11311-00-00' }
+      )
+    ).rejects.toMatchObject({ statusCode: 403, code: 'FORBIDDEN' });
   });
 });

@@ -33,7 +33,9 @@ import {
   ApexBarChartCard,
   ApexTrendLineChartCard,
 } from '../../components/ui/ApexCharts';
+import { AiDecisionCard } from '../../components/ui/AiDecisionCard';
 import { PartsTraceabilityReportPanel } from '../../components/PartsTraceabilityReportPanel';
+import { httpClient } from '../../api/httpClient';
 
 export function AuditorDashboardPage() {
   const [activeTab, setActiveTab] = useState('audit');
@@ -58,6 +60,25 @@ export function AuditorDashboardPage() {
   const [consultasPage, setConsultasPage] = useState(1);
   const [privacyPage, setPrivacyPage] = useState(1);
   const [bccrPage, setBccrPage] = useState(1);
+
+  const [complianceDecisionLoading, setComplianceDecisionLoading] = useState(false);
+  const [complianceDecisionResult, setComplianceDecisionResult] = useState(null);
+  const [complianceDecisionError, setComplianceDecisionError] = useState('');
+
+  const handleRunComplianceAuditAgent = async () => {
+    setComplianceDecisionLoading(true);
+    setComplianceDecisionError('');
+    try {
+      const { data } = await httpClient.post('/ai/agents/12/execute', {});
+      setComplianceDecisionResult(data?.data ?? data);
+      await loadAll(filterRole, filterAction);
+    } catch (err) {
+      const apiErr = workshopAndAdminController.extractError(err);
+      setComplianceDecisionError(apiErr.message || 'No fue posible ejecutar el Auditor IA Ley N.° 8968.');
+    } finally {
+      setComplianceDecisionLoading(false);
+    }
+  };
 
   const loadAll = async (roleParam = filterRole, actionParam = filterAction) => {
     setLoading(true);
@@ -538,6 +559,42 @@ export function AuditorDashboardPage() {
 
       {activeTab === 'consultas' && (
         <section className="ios-card-lg flex shrink-0 min-h-[380px] flex-col justify-between gap-2.5 overflow-hidden p-4">
+          <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#DDD6FE] bg-[#FAF5FF] p-3">
+            <div>
+              <span className="text-xs font-bold text-[#09090B]">
+                Auditor Autónomo de Cumplimiento Ley N.° 8968 (Agente #12)
+              </span>
+              <p className="text-[11px] text-[#52525B]">
+                Evalúa políticas activas, consentimientos, solicitudes ARCO pendientes/retenidas y registra alertas prioritarias en AuditLog.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleRunComplianceAuditAgent}
+              disabled={complianceDecisionLoading}
+              className="ios-btn-primary shrink-0 px-3.5 py-1.5 text-xs"
+            >
+              <Cpu className={`h-3.5 w-3.5 ${complianceDecisionLoading ? 'animate-spin' : ''}`} />
+              {complianceDecisionLoading ? 'Auditando...' : 'Evaluar Cumplimiento IA (#12)'}
+            </button>
+          </div>
+
+          {complianceDecisionError && (
+            <div className="shrink-0 rounded-xl border border-red-200 bg-red-50 p-2.5 text-xs text-red-800">
+              {complianceDecisionError}
+            </div>
+          )}
+
+          {complianceDecisionResult?.decision && (
+            <AiDecisionCard
+              decision={complianceDecisionResult.decision}
+              actionApplied={complianceDecisionResult.action_applied}
+              executionMode={complianceDecisionResult.execution_mode}
+              title="Dictamen IA Cumplimiento Ley N.° 8968 · Agente #12"
+              className="shrink-0"
+            />
+          )}
+
           {sanitizedLogs.length === 0 ? (
             <div className="flex flex-1 items-center justify-center text-xs text-[#52525B]">
               Sin registros de consultas automatizadas todavía.

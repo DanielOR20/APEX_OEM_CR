@@ -11,6 +11,8 @@ import { sequelize } from '../config/database.js';
 import { User } from '../models/index.js';
 import { app } from '../app.js';
 import { encryptPII } from '../utils/cryptoVault.js';
+import { authService } from '../services/authService.js';
+import { login as loginController, logout as logoutController } from '../controllers/authController.js';
 import { verifyWebhookAuth } from '../middlewares/webhookAuthMiddleware.js';
 import { createAiAgentService } from '../services/aiAgentService.js';
 import {
@@ -402,5 +404,100 @@ describe('Paso 9: Offensive Security Audit (Magic Bytes, Anti-XSS, Anti-SSRF & C
     expect(devCheck.ok).toBe(false);
     expect(exitCalls).toEqual([1]);
     expect(logs[0]).toContain('JWT_SECRET');
+  });
+
+  test('cookie httpOnly apex_access_token se establece en login, se autentica en middleware y se limpia en logout + validate() Zod en rutas', async () => {
+    const cookieCalls = [];
+    const clearedCookies = [];
+    const fakeRes = {
+      statusCode: 200,
+      payload: null,
+      cookie(name, val, opts) {
+        cookieCalls.push({ name, val, opts });
+      },
+      clearCookie(name, opts) {
+        clearedCookies.push({ name, opts });
+      },
+      status(code) {
+        this.statusCode = code;
+        return this;
+      },
+      json(body) {
+        this.payload = body;
+        return this;
+      },
+    };
+
+    const buyerToken = jwt.sign(
+      { id: 4, email: 'daniel@apexcr.com', role: USER_ROLES.COMPRADOR, status: USER_STATUSES.ACTIVO },
+      env.jwt.secret,
+      { expiresIn: '1h' }
+    );
+
+    const loginSpy = jest.spyOn(authService, 'login').mockResolvedValueOnce({
+      token: buyerToken,
+      user: { id: 4, email: 'daniel@apexcr.com', role: USER_ROLES.COMPRADOR },
+    });
+    const logoutSpy = jest.spyOn(authService, 'logout').mockResolvedValueOnce({ logged_out: true });
+
+    try {
+      await loginController(
+        { body: { email: 'daniel@apexcr.com', password: 'Comprador1234!' } },
+        fakeRes,
+        (e) => {
+          throw e;
+        }
+      );
+
+      expect(cookieCalls).toHaveLength(1);
+      expect(cookieCalls[0].name).toBe('apex_access_token');
+      expect(cookieCalls[0].val).toBe(buyerToken);
+      expect(cookieCalls[0].opts.httpOnly).toBe(true);
+
+      // Autentica petición HTTP únicamente vía cookie httpOnly sin Authorization header
+      const aiWithCookie = await request(app)
+        .get('/api/v1/ai/agents')
+        .set('Cookie', `apex_access_token=${encodeURIComponent(buyerToken)}`);
+      expect(aiWithCookie.status).toBe(200);
+
+      await logoutController(
+        { user: { id: 4 }, headers: { cookie: `apex_access_token=${buyerToken}` } },
+        fakeRes,
+        (e) => {
+          throw e;
+        }
+      );
+      expect(clearedCookies).toHaveLength(1);
+      expect(clearedCookies[0].name).toBe('apex_access_token');
+    } finally {
+      loginSpy.mockRestore();
+      logoutSpy.mockRestore();
+    }
+
+    // Rutas protegidas por middleware validate() Zod devuelven 400 VALIDATION_ERROR ante payload inválido
+    const badLogin = await request(app).post('/api/v1/auth/login').send({ email: 'no-es-correo', password: '' });
+    expect(badLogin.status).toBe(400);
+    expect(badLogin.body.error.code).toBe('VALIDATION_ERROR');
+
+    const badOrder = await request(app)
+      .post('/api/v1/orders')
+      .set('Cookie', `apex_access_token=${buyerToken}`)
+      .send({ workshop_id: 'no-num', acquisition_mode: '' });
+    expect(badOrder.status).toBe(400);
+    expect(badOrder.body.error.code).toBe('VALIDATION_ERROR');
+
+    const badPrivacy = await request(app)
+      .post('/api/v1/privacy/deletion-request')
+      .set('Cookie', `apex_access_token=${buyerToken}`)
+      .send({ reason: '12' });
+    expect(badPrivacy.status).toBe(400);
+    expect(badPrivacy.body.error.code).toBe('VALIDATION_ERROR');
+
+    const badAi = await request(app)
+      .post('/api/v1/ai/specialized/execute')
+      .set('Cookie', `apex_access_token=${buyerToken}`)
+      .send({});
+    expect(badAi.status).toBe(400);
+    expect(badAi.body.error.code).toBe('VALIDATION_ERROR');
   });
 });

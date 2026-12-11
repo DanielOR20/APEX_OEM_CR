@@ -4,7 +4,7 @@ import { env } from '../config/env.js';
 const LLM_TIMEOUT_MS = 8000;
 const EMAIL_REGEX = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
 const PHONE_REGEX = /(?:\+506[\s-]?)?\b\d{4}[\s-]?\d{4}\b/g;
-const VALID_PRIORITIES = new Set(['alta', 'media', 'baja']);
+const VALID_PRIORITIES = new Set(['alta', 'critica', 'media', 'baja']);
 const PII_SENSITIVE_KEYS = new Set([
   'password',
   'password_hash',
@@ -131,8 +131,11 @@ function buildStructuredFallbackDecision({
   }
 
   if (recomendaciones.length === 0) {
+    const labelList = citations.slice(0, 2).map((c) =>
+      typeof c === 'string' ? c : `${c.title} ${c.version}`.trim()
+    );
     recomendaciones.push(
-      `Validar respaldo en ${citations.slice(0, 2).join(' y ') || `Agente #${agentNumber || agentName || 'APEX'}`}.`
+      `Validar respaldo en ${labelList.join(' y ') || `Agente #${agentNumber || agentName || 'APEX'}`}.`
     );
   }
 
@@ -296,7 +299,13 @@ export function createLlmClient({
       const sanitizedSummary = sanitizePromptText(deterministicSummary);
       const sanitizedQuery = sanitizePromptText(userQuery);
       const safeLayer = sanitizePromptText(layerName);
-      const safeCitations = citations.map((c) => sanitizePromptText(c)).join(', ');
+      const safeCitations = citations
+        .map((c) =>
+          sanitizePromptText(
+            typeof c === 'string' ? c : `${c?.title || ''} ${c?.version || ''} (${c?.source || 'RAG'})`.trim()
+          )
+        )
+        .join(', ');
       const contextJson = serializeStructuredContext(structuredSystemData);
 
       const userPromptParts = [
