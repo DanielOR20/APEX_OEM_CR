@@ -15,6 +15,7 @@ import {
   PaymentTransaction,
   WarrantyClaim,
   LegalPolicy,
+  Role,
   AiExecutionLog,
   LoyaltyServiceLog,
 } from '../models/index.js';
@@ -839,7 +840,21 @@ export const operationsRepository = {
     if (!user) return null;
 
     const updates = {};
-    if (role !== undefined) updates.role = role;
+    if (role !== undefined) {
+      updates.role = role;
+      try {
+        const roleRow = await Role.findOne({
+          where: { code: role },
+          attributes: ['id'],
+          transaction,
+        });
+        if (roleRow?.id) {
+          updates.role_id = roleRow.id;
+        }
+      } catch {
+        // Ignorar si tabla roles no existe aún en entorno mockeado
+      }
+    }
     if (status !== undefined) updates.status = status;
     if (is_trusted_customer !== undefined) {
       updates.is_trusted_customer = Boolean(is_trusted_customer);
