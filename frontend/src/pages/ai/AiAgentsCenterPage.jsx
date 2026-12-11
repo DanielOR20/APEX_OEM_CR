@@ -27,6 +27,7 @@ import {
   IosSegmentedTabs,
   paginateItems,
 } from '../../components/ui/IosUiControls';
+import { AiDecisionCard } from '../../components/ui/AiDecisionCard';
 
 const SPECIALIZED_META = [
   {
@@ -1128,6 +1129,13 @@ export function AiAgentsCenterPage() {
                 <p className="whitespace-pre-line leading-relaxed text-[#18181B]">
                   {execResult.summary}
                 </p>
+
+                <AiDecisionCard
+                  decision={execResult.decision}
+                  actionApplied={execResult.action_applied}
+                  executionMode={execResult.execution_mode}
+                  title={`Decisión IA · ${execResult.agent_name || 'Motor APEX'}`}
+                />
 
                 {Array.isArray(execResult.sources_cited) && execResult.sources_cited.length > 0 && (
                   <div className="flex flex-wrap items-center gap-1.5">
