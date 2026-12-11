@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" width="1440" height="900">
+  <defs>
+    <filter id="wsShadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#09090B" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+  <rect width="1440" height="900" fill="#F5F5F7"/>
+
+  <g filter="url(#wsShadow)">
+    <rect x="40" y="16" width="1360" height="58" rx="29" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="80" y="50" font-family="Inter, sans-serif" font-size="15" font-weight="800" fill="#09090B">APEX OEM CR · Portal Taller Colaborador (/taller, /inventario, /cotizaciones, /pedidos)</text>
+    <rect x="1150" y="31" width="144" height="28" rx="14" fill="#ECFDF5" stroke="#A7F3D0"/>
+    <text x="1222" y="49" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="700" fill="#059669">Hacienda CR Verificado</text>
+    <circle cx="1328" cy="45" r="18" fill="#09090B"/>
+    <text x="1328" y="50" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF">MA</text>
+  </g>
+
+  <!-- Panel Superior KPIs + Graficas + Copiloto IA #7 -->
+  <g filter="url(#wsShadow)">
+    <rect x="40" y="92" width="1360" height="356" rx="24" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="64" y="124" font-family="Inter, sans-serif" font-size="16" font-weight="800" fill="#09090B">Panel Taller &amp; Copiloto Técnico (#7)</text>
+
+    <!-- 4 KPIs Taller -->
+    <rect x="64" y="142" width="312" height="74" rx="14" fill="#F5F5F7"/>
+    <text x="80" y="164" font-family="Inter, sans-serif" font-size="11" fill="#52525B">VENTAS DEL MES</text>
+    <text x="80" y="196" font-family="JetBrains Mono, monospace" font-size="22" font-weight="800" fill="#059669">$3,840 · ₡1,969,152</text>
+
+    <rect x="394" y="142" width="312" height="74" rx="14" fill="#F5F5F7"/>
+    <text x="410" y="164" font-family="Inter, sans-serif" font-size="11" fill="#52525B">PENDIENTES DESPACHO</text>
+    <text x="410" y="196" font-family="JetBrains Mono, monospace" font-size="22" font-weight="800" fill="#09090B">4 órdenes</text>
+
+    <rect x="724" y="142" width="312" height="74" rx="14" fill="#F5F5F7"/>
+    <text x="740" y="164" font-family="Inter, sans-serif" font-size="11" fill="#52525B">COTIZACIONES ABIERTAS</text>
+    <text x="740" y="196" font-family="JetBrains Mono, monospace" font-size="22" font-weight="800" fill="#6D28D9">7 activas</text>
+
+    <rect x="1054" y="142" width="322" height="74" rx="14" fill="#F3E8FF"/>
+    <text x="1070" y="164" font-family="Inter, sans-serif" font-size="11" fill="#6D28D9">CONVENIO LEALTAD 4=1</text>
+    <text x="1070" y="196" font-family="JetBrains Mono, monospace" font-size="22" font-weight="800" fill="#6D28D9">₡125,000 por liquidar</text>
+
+    <!-- Copiloto IA Taller #7 (AiDecisionCard) -->
+    <rect x="64" y="232" width="760" height="194" rx="18" fill="#FAF5FF" stroke="#DDD6FE"/>
+    <text x="84" y="260" font-family="Inter, sans-serif" font-size="13" font-weight="800" fill="#6D28D9">Copiloto Taller Colaborador · Agente #7 (AiDecisionCard)</text>
+    <text x="84" y="284" font-family="JetBrains Mono, monospace" font-size="11" fill="#09090B">OEM: 5TA-11311-00-00 · $295 USD · Inmediato CR (1 día) -> Pre-validación OK</text>
+    <rect x="84" y="298" width="720" height="110" rx="14" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="102" y="322" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="#059669">Clasificación: optimizacion_precio_y_logistica · Prioridad: Media · Confianza: 88%</text>
+    <text x="102" y="346" font-family="Inter, sans-serif" font-size="11" fill="#18181B">• Formato OEM válido (^[A-Za-z0-9.-]{5,30}$), desviación menor al 40% vs referencia.</text>
+    <text x="102" y="368" font-family="Inter, sans-serif" font-size="11" fill="#18181B">• Coherencia logística aprobada: inmediato_cr compatible con entrega 1–2 días.</text>
+    <text x="102" y="390" font-family="Inter, sans-serif" font-size="11" fill="#6D28D9">• Recomendación: Adjuntar factura de respaldo antes de enviar a cola de moderación.</text>
+
+    <!-- Grafica Barras Taller -->
+    <rect x="844" y="232" width="532" height="194" rx="18" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="866" y="260" font-family="Inter, sans-serif" font-size="13" font-weight="800" fill="#09090B">Embudo Cotizaciones vs. Órdenes</text>
+    <rect x="866" y="282" width="440" height="18" rx="9" fill="#6D28D9"/>
+    <rect x="866" y="314" width="340" height="18" rx="9" fill="#0284C7"/>
+    <rect x="866" y="346" width="260" height="18" rx="9" fill="#059669"/>
+    <rect x="866" y="378" width="180" height="18" rx="9" fill="#D97706"/>
+  </g>
+
+  <!-- Fila Inferior: Inventario + Cotizaciones + Despacho Pedidos -->
+  <g filter="url(#wsShadow)">
+    <rect x="40" y="464" width="446" height="372" rx="24" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="64" y="498" font-family="Inter, sans-serif" font-size="15" font-weight="800" fill="#09090B">Inventario OEM (/taller/inventario)</text>
+    <text x="64" y="524" font-family="Inter, sans-serif" font-size="11" fill="#52525B">4,219 repuestos base · Publicación con evidencia</text>
+    <rect x="64" y="542" width="398" height="80" rx="14" fill="#F5F5F7"/>
+    <text x="80" y="568" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700" fill="#6D28D9">5TA-11311-00-00 · Stock: 3</text>
+    <text x="80" y="592" font-family="Inter, sans-serif" font-size="11" fill="#059669">$295.00 · aprobado_produccion</text>
+    <rect x="64" y="636" width="398" height="80" rx="14" fill="#FFFBEB"/>
+    <text x="80" y="662" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700" fill="#92400E">B2W-23102-00-00 · Stock: 2</text>
+    <text x="80" y="686" font-family="Inter, sans-serif" font-size="11" fill="#D97706">$410.00 · pendiente_aprobacion</text>
+    <rect x="64" y="736" width="398" height="44" rx="14" fill="#6D28D9"/>
+    <text x="263" y="763" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF">+ Publicar Oferta OEM Local</text>
+
+    <rect x="502" y="464" width="446" height="372" rx="24" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="526" y="498" font-family="Inter, sans-serif" font-size="15" font-weight="800" fill="#09090B">Cotizaciones Clientes (/taller/cotizaciones)</text>
+    <rect x="526" y="522" width="398" height="122" rx="14" fill="#F5F5F7"/>
+    <text x="544" y="550" font-family="Inter, sans-serif" font-size="12" font-weight="800" fill="#09090B">Solicitud: Kit Biela Husqvarna TE300</text>
+    <text x="544" y="574" font-family="Inter, sans-serif" font-size="11" fill="#52525B">Comprador en Alajuela · Importación 8 días</text>
+    <rect x="544" y="592" width="180" height="34" rx="10" fill="#6D28D9"/>
+    <text x="634" y="613" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF">Enviar Cotización OEM</text>
+    <rect x="526" y="660" width="398" height="120" rx="14" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="544" y="688" font-family="Inter, sans-serif" font-size="12" font-weight="800" fill="#09090B">Validar Cupón Lealtad 4=1 en Recepción</text>
+    <text x="544" y="714" font-family="JetBrains Mono, monospace" font-size="11" fill="#6D28D9">POST /api/v1/workshop/loyalty/validate-voucher</text>
+    <text x="544" y="738" font-family="Inter, sans-serif" font-size="11" fill="#059669">Transacción atómica con reembolso ₡25,000</text>
+
+    <rect x="964" y="464" width="436" height="372" rx="24" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="988" y="498" font-family="Inter, sans-serif" font-size="15" font-weight="800" fill="#09090B">Despacho y Guías (/taller/pedidos)</text>
+    <rect x="988" y="522" width="388" height="130" rx="14" fill="#F5F5F7"/>
+    <text x="1008" y="550" font-family="JetBrains Mono, monospace" font-size="12" font-weight="800" fill="#6D28D9">#APEX-20261210-41B0 · Confirmada</text>
+    <text x="1008" y="574" font-family="Inter, sans-serif" font-size="11" fill="#18181B">Registrar hito: despacho_origen / ruta_local</text>
+    <text x="1008" y="596" font-family="Inter, sans-serif" font-size="11" fill="#059669">Dispara workflow n8n 02 (x-n8n-secret)</text>
+    <rect x="1008" y="610" width="180" height="30" rx="10" fill="#059669"/>
+    <text x="1098" y="629" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF">Actualizar Tracking</text>
+  </g>
+
+  <rect x="0" y="856" width="1440" height="44" fill="#FFFFFF" stroke="#E5E7EB"/>
+  <text x="28" y="883" font-family="Inter, sans-serif" font-size="12" fill="#52525B">© 2026 APEX OEM CR · Trazabilidad 3D, Ley N.° 8968, Ley N.° 8454 y BCCR</text>
+</svg>
