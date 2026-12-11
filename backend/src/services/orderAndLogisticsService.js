@@ -19,6 +19,7 @@ import { operationsRepository } from '../repositories/operationsRepository.js';
 import { auditRepository } from '../repositories/auditRepository.js';
 import { integrationRepository } from '../repositories/integrationRepository.js';
 import { gmailClient, renderOrderConfirmationHtml } from '../integrations/gmailClient.js';
+import { n8nClient } from '../integrations/n8nClient.js';
 import { loyaltyService } from './loyaltyService.js';
 import { pricingService } from './pricingService.js';
 import { roundCurrency } from './exchangeRateService.js';
@@ -109,6 +110,7 @@ export function createOrderAndLogisticsService({
   comparatorPricingService = pricingService,
   loyaltySvc = loyaltyService,
   emailClient = gmailClient,
+  n8nSvc = n8nClient,
   runInTransaction = defaultRunInTransaction,
 } = {}) {
   return {
@@ -421,7 +423,7 @@ export function createOrderAndLogisticsService({
         );
       }
 
-      return runInTransaction(async (transaction) => {
+      const milestoneResult = await runInTransaction(async (transaction) => {
         const event = await operationsRepo.createTrackingEvent(
           {
             order_id: order.id,
@@ -486,6 +488,25 @@ export function createOrderAndLogisticsService({
           ...(trustProgress ? { buyer_trust_progress: trustProgress } : {}),
         };
       });
+
+      if (n8nSvc && typeof n8nSvc.triggerLogisticsAndApprovalWorkflow === 'function') {
+        void n8nSvc
+          .triggerLogisticsAndApprovalWorkflow({
+            event_type: 'hito_logistico',
+            entity_id: order.id,
+            recipient_channel: 'email_interno',
+            milestone: data.milestone,
+            details: {
+              order_code: order.order_code,
+              location: data.location,
+              tracking_number: data.tracking_number || order.tracking_number || null,
+            },
+            actor: { id: actorUser.id, role: actorUser.role },
+          })
+          .catch(() => {});
+      }
+
+      return milestoneResult;
     },
 
     async confirmOrderDelivery(buyerId, rawOrderId) {
