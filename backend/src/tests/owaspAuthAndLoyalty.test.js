@@ -399,4 +399,73 @@ describe('OWASP Hardening, Google/Phone Auth, Delivery Profile & Loyalty Server 
     expect(typeof migTables.up).toBe('function');
     expect(crypto.randomInt(100000, 1000000)).toBeGreaterThanOrEqual(100000);
   });
+
+  test('forgotPassword envía código OTP de 6 dígitos mediante gmailClient/resetCodeNotifier y maneja errores de correo sin romper el flujo', async () => {
+    const users = [
+      {
+        id: 10,
+        full_name: 'María Rojas',
+        email: 'maria.reset@apexcr.com',
+        role: USER_ROLES.COMPRADOR,
+        status: USER_STATUSES.ACTIVO,
+      },
+    ];
+    const resetTokens = [];
+    const auditLogs = [];
+    const sentMessages = [];
+    let shouldFailSend = false;
+
+    const authSvc = createAuthService({
+      userRepo: {
+        async findByEmail(email) {
+          return users.find((u) => u.email === String(email).toLowerCase()) || null;
+        },
+        async createPasswordResetToken(data) {
+          const rec = { id: resetTokens.length + 1, ...data };
+          resetTokens.push(rec);
+          return rec;
+        },
+      },
+      legalRepo: { async getActivePolicies() { return []; }, async recordConsent() {} },
+      auditRepo: {
+        async logAction(entry) {
+          const rec = { id: auditLogs.length + 1, ...entry };
+          auditLogs.push(rec);
+          return rec;
+        },
+      },
+      emailClient: {
+        async sendEmail(msg) {
+          if (shouldFailSend) {
+            throw new Error('SMTP connection timeout');
+          }
+          sentMessages.push(msg);
+          return { ok: true, provider: 'gmail_smtp_tls' };
+        },
+      },
+      runInTransaction: (cb) => cb({}),
+    });
+
+    const okRes = await authSvc.forgotPassword('maria.reset@apexcr.com');
+    expect(okRes.message).toContain('15 minutos');
+    expect(resetTokens).toHaveLength(1);
+    expect(sentMessages).toHaveLength(1);
+    expect(sentMessages[0].to).toBe('maria.reset@apexcr.com');
+    expect(sentMessages[0].subject).toContain('Código de recuperación');
+    expect(sentMessages[0].html).toMatch(/\b\d{6}\b/);
+    expect(sentMessages[0].html).toContain('15 minutos');
+    expect(sentMessages[0].html).toContain('Advertencia de seguridad');
+
+    // Si Gmail/SMTP falla, registra auditoría PASSWORD_RESET_EMAIL_FAILED sin romper la respuesta
+    shouldFailSend = true;
+    const errSpy = console.error;
+    console.error = () => {};
+    try {
+      const safeRes = await authSvc.forgotPassword('maria.reset@apexcr.com');
+      expect(safeRes.message).toContain('15 minutos');
+      expect(auditLogs.some((a) => a.action === 'PASSWORD_RESET_EMAIL_FAILED')).toBe(true);
+    } finally {
+      console.error = errSpy;
+    }
+  });
 });
