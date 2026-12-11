@@ -39,6 +39,7 @@ import {
 } from '../../models/motorcycleModel.js';
 import MotorHoursSyncModal from '../../components/MotorHoursSyncModal';
 import { PartVisualIdentifierModal } from '../../components/PartVisualIdentifierModal';
+import { AiDecisionCard } from '../../components/ui/AiDecisionCard';
 
 function resolveGaragePhotoUrl(entry) {
   const moto = entry?.motorcycle || {};
@@ -1242,6 +1243,13 @@ export function BuyerGaragePage() {
                   <p className="leading-relaxed text-[#18181B]">
                     {activeAgentState.result.summary}
                   </p>
+
+                  <AiDecisionCard
+                    decision={activeAgentState.result.decision}
+                    actionApplied={activeAgentState.result.action_applied}
+                    executionMode={activeAgentState.result.execution_mode}
+                    title="Dictamen IA de Compatibilidad OEM"
+                  />
 
                   <div className="grid gap-2 sm:grid-cols-2 rounded-xl border border-[#E5E7EB] bg-white p-3">
                     <div>

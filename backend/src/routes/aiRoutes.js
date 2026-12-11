@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import {
   listAgents,
   executeAgent,
@@ -9,18 +10,55 @@ import {
   assistantChat,
 } from '../controllers/aiController.js';
 import { authenticateJWT, authorizeRoles } from '../middlewares/authMiddleware.js';
+import { validate } from '../middlewares/validateMiddleware.js';
 import { USER_ROLES } from '../config/constants.js';
 
 const router = Router();
 
+const agentNumberParamSchema = z.object({
+  agentNumber: z.coerce.number().int().positive('Número de agente inválido.'),
+});
+
+const executeAgentBodySchema = z.object({}).passthrough();
+
+const specializedExecuteBodySchema = z
+  .object({
+    agent_key: z.string().trim().min(1, 'Debes indicar agent_key.'),
+  })
+  .passthrough();
+
+const assistantChatBodySchema = z
+  .object({
+    message: z.string().optional(),
+    question: z.string().optional(),
+    query: z.string().optional(),
+  })
+  .passthrough();
+
+const backgroundCycleBodySchema = z.object({}).passthrough();
+
 router.use(authenticateJWT);
 
 router.get('/agents', listAgents);
-router.post('/agents/:agentNumber/execute', executeAgent);
+router.post(
+  '/agents/:agentNumber/execute',
+  validate(agentNumberParamSchema, 'params'),
+  validate(executeAgentBodySchema),
+  executeAgent
+);
 router.get('/specialized', listSpecializedAgents);
-router.post('/specialized/execute', executeSpecializedAgent);
-router.post('/assistant/chat', assistantChat);
-router.post('/background/run-cycle', authorizeRoles(USER_ROLES.ADMIN), runBackgroundCycle);
+router.post(
+  '/specialized/execute',
+  validate(specializedExecuteBodySchema),
+  executeSpecializedAgent
+);
+router.post('/assistant/chat', validate(assistantChatBodySchema), assistantChat);
+router.post(
+  '/background/run-cycle',
+  authorizeRoles(USER_ROLES.ADMIN),
+  validate(backgroundCycleBodySchema),
+  runBackgroundCycle
+);
 router.get('/logs', authorizeRoles(USER_ROLES.ADMIN, USER_ROLES.AUDITOR), getExecutionLogs);
 
 export default router;

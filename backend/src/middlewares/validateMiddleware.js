@@ -37,7 +37,9 @@ export function parsePositiveId(rawId, label = 'recurso') {
 export function validate(schema, source = 'body') {
   return (req, _res, next) => {
     try {
-      const parsed = schema.parse(req[source]);
+      const target =
+        source === 'body' && (req.body === undefined || req.body === null) ? {} : req[source];
+      const parsed = schema.parse(target);
       req[source] = parsed;
       return next();
     } catch (error) {

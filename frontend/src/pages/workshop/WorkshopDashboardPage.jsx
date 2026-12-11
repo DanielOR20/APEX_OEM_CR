@@ -35,6 +35,8 @@ import {
   ApexBarChartCard,
   ApexDonutChartCard,
 } from '../../components/ui/ApexCharts';
+import { AiDecisionCard } from '../../components/ui/AiDecisionCard';
+import { httpClient, extractApiError } from '../../api/httpClient';
 
 export function WorkshopDashboardPage() {
   const [dashboard, setDashboard] = useState(null);
@@ -50,6 +52,14 @@ export function WorkshopDashboardPage() {
   const [validatingVoucher, setValidatingVoucher] = useState(false);
   const [voucherNotice, setVoucherNotice] = useState('');
   const [voucherError, setVoucherError] = useState('');
+
+  const [copilotOemCode, setCopilotOemCode] = useState('5TA-11311-00-00');
+  const [copilotPriceUsd, setCopilotPriceUsd] = useState('295');
+  const [copilotAvailability, setCopilotAvailability] = useState('inmediato_cr');
+  const [copilotDeliveryDays, setCopilotDeliveryDays] = useState('1');
+  const [copilotLoading, setCopilotLoading] = useState(false);
+  const [copilotError, setCopilotError] = useState('');
+  const [copilotResult, setCopilotResult] = useState(null);
 
   const loadDashboard = async () => {
     setLoading(true);
@@ -157,6 +167,26 @@ export function WorkshopDashboardPage() {
       setVoucherError(apiErr.message || 'No se pudo validar el código de mantenimiento.');
     } finally {
       setValidatingVoucher(false);
+    }
+  };
+
+  const handleRunCopilotCheck = async (e) => {
+    e.preventDefault();
+    setCopilotLoading(true);
+    setCopilotError('');
+    try {
+      const { data } = await httpClient.post('/ai/agents/7/execute', {
+        oem_code: copilotOemCode.trim(),
+        price_usd: Number(copilotPriceUsd || 0),
+        availability_type: copilotAvailability,
+        delivery_days: Number(copilotDeliveryDays || 1),
+      });
+      setCopilotResult(data?.data ?? data);
+    } catch (err) {
+      const apiErr = extractApiError(err);
+      setCopilotError(apiErr.message || 'No fue posible ejecutar el Copiloto IA del taller.');
+    } finally {
+      setCopilotLoading(false);
     }
   };
 
@@ -408,6 +438,7 @@ export function WorkshopDashboardPage() {
           onChange={setActiveTab}
           tabs={[
             { id: 'convenio', label: `Convenio y Cupones (${workshopVouchers.length})` },
+            { id: 'copiloto', label: 'Copiloto IA OEM (#7)' },
             { id: 'solicitudes', label: `Solicitudes Abiertas (${openRequests.length})` },
             { id: 'pedidos', label: `Órdenes Asignadas (${assignedOrders.length})` },
           ]}
@@ -593,6 +624,104 @@ export function WorkshopDashboardPage() {
                 itemLabel="cupones"
                 onPageChange={setVoucherPage}
               />
+            </div>
+          </div>
+        ) : activeTab === 'copiloto' ? (
+          <div className="flex flex-1 min-h-0 flex-col gap-3 overflow-hidden">
+            <form
+              onSubmit={handleRunCopilotCheck}
+              className="shrink-0 grid gap-2.5 rounded-2xl border border-[#DDD6FE] bg-[#FAF5FF] p-3.5 sm:grid-cols-5 items-end"
+            >
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-[#6D28D9] mb-1">
+                  Código OEM
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={copilotOemCode}
+                  onChange={(e) => setCopilotOemCode(e.target.value)}
+                  className="ios-input py-1.5 font-mono-tech text-xs"
+                  placeholder="5TA-11311-00-00"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-[#6D28D9] mb-1">
+                  Precio USD
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  step="0.01"
+                  required
+                  value={copilotPriceUsd}
+                  onChange={(e) => setCopilotPriceUsd(e.target.value)}
+                  className="ios-input py-1.5 font-mono-tech text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-[#6D28D9] mb-1">
+                  Disponibilidad
+                </label>
+                <select
+                  value={copilotAvailability}
+                  onChange={(e) => setCopilotAvailability(e.target.value)}
+                  className="ios-input py-1.5 text-xs"
+                >
+                  <option value="inmediato_cr">Inmediato CR</option>
+                  <option value="pedido_local">Pedido Local</option>
+                  <option value="importacion">Importación</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-[#6D28D9] mb-1">
+                  Días Entrega
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  max="45"
+                  required
+                  value={copilotDeliveryDays}
+                  onChange={(e) => setCopilotDeliveryDays(e.target.value)}
+                  className="ios-input py-1.5 font-mono-tech text-xs"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={copilotLoading}
+                className="ios-btn-primary py-1.5 px-4 text-xs"
+              >
+                {copilotLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Pre-validar Oferta'}
+              </button>
+            </form>
+
+            {copilotError && (
+              <div className="rounded-xl border border-red-200 bg-red-50 p-2.5 text-xs text-red-800">
+                {copilotError}
+              </div>
+            )}
+
+            <div className="flex-1 min-h-0 apple-scroll pb-4 pr-1 space-y-2.5">
+              {copilotResult ? (
+                <>
+                  <AiDecisionCard
+                    decision={copilotResult.decision}
+                    actionApplied={copilotResult.action_applied}
+                    executionMode={copilotResult.execution_mode}
+                    title="Copiloto Taller Colaborador · Agente #7"
+                  />
+                  {copilotResult.summary && (
+                    <div className="rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] p-3 text-xs text-[#18181B]">
+                      {copilotResult.summary}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="flex h-full items-center justify-center rounded-xl border border-dashed border-[#E5E7EB] bg-[#F5F5F7] p-6 text-center text-xs text-[#52525B]">
+                  Ejecuta una pre-validación técnica antes de publicar inventario OEM para obtener clasificación, desviación de tarifa y recomendaciones accionables.
+                </div>
+              )}
             </div>
           </div>
         ) : activeTab === 'solicitudes' ? (

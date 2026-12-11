@@ -1,0 +1,147 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" width="1440" height="900">
+  <defs>
+    <filter id="buyShadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#09090B" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+  <rect width="1440" height="900" fill="#F5F5F7"/>
+
+  <!-- Navbar Comprador -->
+  <g filter="url(#buyShadow)">
+    <rect x="40" y="16" width="1360" height="58" rx="29" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="80" y="50" font-family="Inter, sans-serif" font-size="15" font-weight="800" fill="#09090B">APEX OEM CR · Comprador (Perfil, Solicitudes, Checkout y Órdenes)</text>
+    <circle cx="1328" cy="45" r="18" fill="#6D28D9"/>
+    <text x="1328" y="50" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF">DM</text>
+  </g>
+
+  <!-- Izquierda: Perfil Circular, Foto, Datos CR y Mi Panel (/comprador/perfil) -->
+  <g filter="url(#buyShadow)">
+    <rect x="40" y="92" width="446" height="744" rx="24" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="64" y="126" font-family="Inter, sans-serif" font-size="16" font-weight="800" fill="#09090B">Mi Perfil, Foto y Panel Personal (/comprador/perfil)</text>
+
+    <!-- Avatar & Segmented Tabs -->
+    <circle cx="96" cy="176" r="28" fill="#6D28D9"/>
+    <text x="96" y="182" text-anchor="middle" font-family="Inter, sans-serif" font-size="16" font-weight="800" fill="#FFFFFF">DM</text>
+    <text x="138" y="170" font-family="Inter, sans-serif" font-size="14" font-weight="700" fill="#09090B">Daniel Mora · Cliente de Confianza</text>
+    <rect x="138" y="180" width="160" height="24" rx="12" fill="#F3E8FF"/>
+    <text x="218" y="196" text-anchor="middle" font-family="Inter, sans-serif" font-size="10" font-weight="700" fill="#6D28D9">Cambiar Foto (/users/me/avatar)</text>
+
+    <rect x="64" y="220" width="398" height="36" rx="12" fill="#F5F5F7" stroke="#E5E7EB"/>
+    <rect x="70" y="224" width="122" height="28" rx="10" fill="#FFFFFF"/>
+    <text x="131" y="242" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="700" fill="#6D28D9">Perfil y Foto</text>
+    <text x="262" y="242" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="600" fill="#52525B">Mi Panel &amp; Pedidos</text>
+    <text x="394" y="242" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="600" fill="#52525B">Ley 8968</text>
+
+    <!-- Datos Entrega AES-256 -->
+    <rect x="64" y="272" width="398" height="174" rx="16" fill="#F5F5F7" stroke="#E5E7EB"/>
+    <text x="82" y="298" font-family="Inter, sans-serif" font-size="12" font-weight="800" fill="#09090B">Dirección Exacta y Cédula (AES-256-GCM en reposo)</text>
+    <text x="82" y="322" font-family="Inter, sans-serif" font-size="11" fill="#52525B">San José · Curridabat · Sánchez (de las cañas 200m este)</text>
+    <text x="82" y="346" font-family="JetBrains Mono, monospace" font-size="11" fill="#6D28D9">Tel: +506 8845-2210 · Cédula cifrada enc:v1:...</text>
+    <text x="82" y="376" font-family="Inter, sans-serif" font-size="12" font-weight="800" fill="#09090B">Derechos ARCO (Ley N.° 8968):</text>
+    <text x="82" y="398" font-family="Inter, sans-serif" font-size="11" fill="#52525B">Exportación JSON y Baja de cuenta con confirmación</text>
+    <text x="82" y="418" font-family="Inter, sans-serif" font-size="11" fill="#DC2626">de contraseña actual (401 INVALID_PASSWORD si falla)</text>
+
+    <!-- Inversión y Lealtad 4=1 -->
+    <rect x="64" y="462" width="398" height="174" rx="16" fill="#FFFFFF" stroke="#DDD6FE"/>
+    <text x="82" y="490" font-family="Inter, sans-serif" font-size="13" font-weight="800" fill="#09090B">Mi Panel Personal y Gráficas Reales</text>
+    <rect x="82" y="508" width="174" height="58" rx="12" fill="#F3E8FF"/>
+    <text x="96" y="528" font-family="Inter, sans-serif" font-size="10" font-weight="600" fill="#6D28D9">ÓRDENES HECHAS</text>
+    <text x="96" y="552" font-family="JetBrains Mono, monospace" font-size="20" font-weight="800" fill="#09090B">4 pedidos</text>
+    <rect x="270" y="508" width="174" height="58" rx="12" fill="#ECFDF5"/>
+    <text x="284" y="528" font-family="Inter, sans-serif" font-size="10" font-weight="600" fill="#059669">SELLOS LEALTAD 4=1</text>
+    <text x="284" y="552" font-family="JetBrains Mono, monospace" font-size="20" font-weight="800" fill="#059669">1 Cupón Libre</text>
+    <text x="82" y="596" font-family="Inter, sans-serif" font-size="11" fill="#52525B">Inversión por Sistema OEM · Progreso Horómetro</text>
+    <rect x="82" y="608" width="360" height="12" rx="6" fill="#E5E7EB"/>
+    <rect x="82" y="608" width="248" height="12" rx="6" fill="#6D28D9"/>
+
+    <rect x="64" y="654" width="398" height="160" rx="16" fill="#FAF5FF" stroke="#DDD6FE"/>
+    <text x="82" y="682" font-family="Inter, sans-serif" font-size="13" font-weight="800" fill="#6D28D9">Dictamen IA en Garaje (AiDecisionCard)</text>
+    <text x="82" y="706" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="#09090B">Clasificación: compatibilidad_confirmada</text>
+    <text x="82" y="728" font-family="Inter, sans-serif" font-size="11" fill="#059669">Prioridad Baja · Confianza 92% · Torque: 32–38 Nm</text>
+    <text x="82" y="752" font-family="Inter, sans-serif" font-size="11" fill="#52525B">Recomendación: Verificar disponibilidad CR antes de ordenar</text>
+  </g>
+
+  <!-- Centro: Solicitudes y Cotizaciones (/comprador/solicitudes) + Checkout (/comprador/checkout) -->
+  <g filter="url(#buyShadow)">
+    <rect x="502" y="92" width="446" height="744" rx="24" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="526" y="126" font-family="Inter, sans-serif" font-size="16" font-weight="800" fill="#09090B">Solicitudes OEM y Checkout (/solicitudes &amp; /checkout)</text>
+
+    <rect x="526" y="148" width="398" height="284" rx="18" fill="#F5F5F7" stroke="#E5E7EB"/>
+    <text x="546" y="176" font-family="Inter, sans-serif" font-size="13" font-weight="800" fill="#09090B">Solicitudes Abiertas de Repuestos (/comprador/solicitudes)</text>
+    <rect x="546" y="192" width="358" height="106" rx="14" fill="#FFFFFF" stroke="#DDD6FE"/>
+    <text x="564" y="216" font-family="Inter, sans-serif" font-size="12" font-weight="800" fill="#09090B">Bomba Embrague Hidráulico KTM 300 EXC</text>
+    <text x="564" y="236" font-family="JetBrains Mono, monospace" font-size="11" fill="#6D28D9">Ref: 54802030144 · Urgencia: Inmediata</text>
+    <text x="564" y="258" font-family="Inter, sans-serif" font-size="11" fill="#059669">Cotización recibida: MotoASAP Escazú · $185.00</text>
+    <rect x="756" y="264" width="132" height="24" rx="10" fill="#6D28D9"/>
+    <text x="822" y="280" text-anchor="middle" font-family="Inter, sans-serif" font-size="10" font-weight="700" fill="#FFFFFF">Aceptar Cotización</text>
+
+    <rect x="546" y="310" width="358" height="104" rx="14" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="564" y="334" font-family="Inter, sans-serif" font-size="12" font-weight="800" fill="#09090B">+ Nueva Solicitud Asistida (Agente #5)</text>
+    <text x="564" y="358" font-family="Inter, sans-serif" font-size="11" fill="#52525B">Detecta códigos OEM candidatos, clasifica criticidad</text>
+    <text x="564" y="380" font-family="Inter, sans-serif" font-size="11" fill="#52525B">(inmoviliza_moto vs preventivo) y notifica talleres</text>
+
+    <!-- Checkout Multi-Metodo -->
+    <rect x="526" y="448" width="398" height="366" rx="18" fill="#FFFFFF" stroke="#DDD6FE"/>
+    <text x="546" y="478" font-family="Inter, sans-serif" font-size="14" font-weight="800" fill="#09090B">Checkout Atómico Multi-Método (/comprador/checkout)</text>
+    <rect x="546" y="494" width="358" height="66" rx="12" fill="#F5F5F7"/>
+    <text x="564" y="518" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#09090B">Modalidad B · Logística Integral Puerta a Puerta</text>
+    <text x="564" y="540" font-family="JetBrains Mono, monospace" font-size="11" fill="#6D28D9">BCCR ₡512.80 · Total: $241.25 (₡123,713)</text>
+
+    <text x="546" y="586" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#09090B">Selecciona Pasarela Segura:</text>
+    <rect x="546" y="600" width="110" height="44" rx="12" fill="#F3E8FF" stroke="#6D28D9"/>
+    <text x="601" y="626" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="700" fill="#6D28D9">Tarjeta Luhn</text>
+    <rect x="668" y="600" width="110" height="44" rx="12" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="723" y="626" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="700" fill="#18181B">PayPal REST</text>
+    <rect x="790" y="600" width="114" height="44" rx="12" fill="#ECFDF5" stroke="#A7F3D0"/>
+    <text x="847" y="626" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="700" fill="#059669">Efectivo CR</text>
+
+    <text x="546" y="674" font-family="Inter, sans-serif" font-size="11" fill="#52525B">• Deducción de stock con LOCK.UPDATE + idempotency_key</text>
+    <text x="546" y="694" font-family="Inter, sans-serif" font-size="11" fill="#52525B">• Efectivo contra entrega habilitado &lt;= $500 + Confianza</text>
+    <rect x="546" y="726" width="358" height="48" rx="16" fill="#6D28D9"/>
+    <text x="725" y="755" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" font-weight="800" fill="#FFFFFF">Confirmar Pago y Orden</text>
+  </g>
+
+  <!-- Derecha: Ordenes, Tracking 6 Hitos y Garantias (/comprador/ordenes) -->
+  <g filter="url(#buyShadow)">
+    <rect x="964" y="92" width="436" height="744" rx="24" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="988" y="126" font-family="Inter, sans-serif" font-size="16" font-weight="800" fill="#09090B">Órdenes, 6 Hitos y Garantías (/comprador/ordenes)</text>
+
+    <rect x="988" y="148" width="388" height="398" rx="18" fill="#F5F5F7" stroke="#E5E7EB"/>
+    <text x="1008" y="176" font-family="JetBrains Mono, monospace" font-size="13" font-weight="800" fill="#6D28D9">Orden #APEX-20261211-9FA2</text>
+    <text x="1008" y="198" font-family="Inter, sans-serif" font-size="11" fill="#52525B">Cilindro YZ450F OEM · Guía: DHL-CR-88210</text>
+
+    <!-- 6 Hitos -->
+    <g font-family="Inter, sans-serif" font-size="11">
+      <circle cx="1024" cy="232" r="7" fill="#059669"/>
+      <text x="1044" y="236" font-weight="700" fill="#09090B">1. Orden Confirmada y Reserva Stock</text>
+      <circle cx="1024" cy="272" r="7" fill="#059669"/>
+      <text x="1044" y="276" font-weight="700" fill="#09090B">2. Despacho Origen (Miami / Taller CR)</text>
+      <circle cx="1024" cy="312" r="7" fill="#059669"/>
+      <text x="1044" y="316" font-weight="700" fill="#09090B">3. Tránsito Aéreo Internacional</text>
+      <circle cx="1024" cy="352" r="7" fill="#059669"/>
+      <text x="1044" y="356" font-weight="700" fill="#09090B">4. Aduana Santamaría Costa Rica</text>
+      <circle cx="1024" cy="392" r="7" fill="#6D28D9"/>
+      <text x="1044" y="396" font-weight="700" fill="#6D28D9">5. En Ruta Local GAM / Provincia</text>
+      <circle cx="1024" cy="432" r="7" fill="#FFFFFF" stroke="#E5E7EB" stroke-width="2"/>
+      <text x="1044" y="436" fill="#52525B">6. Confirmar Recepción por Comprador</text>
+    </g>
+
+    <rect x="1008" y="468" width="166" height="44" rx="14" fill="#059669"/>
+    <text x="1091" y="494" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF">Confirmar Entrega</text>
+    <rect x="1186" y="468" width="170" height="44" rx="14" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="1271" y="494" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="700" fill="#18181B">Recibo Digital 8454</text>
+
+    <!-- Garantias Postventa -->
+    <rect x="988" y="564" width="388" height="250" rx="18" fill="#FFFFFF" stroke="#FDE68A"/>
+    <text x="1008" y="592" font-family="Inter, sans-serif" font-size="13" font-weight="800" fill="#09090B">Reclamo de Garantía OEM (Ley 7472)</text>
+    <text x="1008" y="616" font-family="Inter, sans-serif" font-size="11" fill="#52525B">Sube evidencia (/uploads/warranties) y detalle técnico.</text>
+    <rect x="1008" y="636" width="348" height="72" rx="12" fill="#FFFBEB"/>
+    <text x="1022" y="660" font-family="Inter, sans-serif" font-size="11" font-weight="700" fill="#92400E">Evaluación IA (#9): revisión_para_reposicion</text>
+    <text x="1022" y="682" font-family="JetBrains Mono, monospace" font-size="10" fill="#78350F">auto_closed: false · Requiere resolución humana Admin</text>
+    <rect x="1008" y="726" width="348" height="44" rx="14" fill="#18181B"/>
+    <text x="1182" y="752" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF">Abrir Reclamo con Evidencia</text>
+  </g>
+
+  <rect x="0" y="856" width="1440" height="44" fill="#FFFFFF" stroke="#E5E7EB"/>
+  <text x="28" y="883" font-family="Inter, sans-serif" font-size="12" fill="#52525B">© 2026 APEX OEM CR · Trazabilidad 3D, Ley N.° 8968, Ley N.° 8454 y BCCR</text>
+</svg>

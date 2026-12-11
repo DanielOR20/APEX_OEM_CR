@@ -164,23 +164,37 @@ export const swaggerSpec = {
         responses: { 200: { description: 'Eliminada' } },
       },
     },
+    '/workshop/dashboard': {
+      get: { tags: ['Workshops'], security: [{ BearerAuth: [] }], summary: 'Panel canónico del taller colaborador', responses: { 200: { description: 'Dashboard' } } },
+    },
+    '/workshop/offers': {
+      post: { tags: ['Workshops'], security: [{ BearerAuth: [] }], summary: 'Publicar oferta en inventario (ruta canónica; nace en pendiente_aprobacion)', responses: { 201: { description: 'Publicación en cola de moderación' } } },
+    },
+    '/workshop/orders': {
+      get: { tags: ['Workshops'], security: [{ BearerAuth: [] }], summary: 'Órdenes asignadas al taller (ruta canónica)', responses: { 200: { description: 'Listado de órdenes' } } },
+    },
+    '/workshop/quotes': {
+      get: { tags: ['Workshops'], security: [{ BearerAuth: [] }], summary: 'Cotizaciones enviadas por el taller (ruta canónica)', responses: { 200: { description: 'Listado de cotizaciones' } } },
+      post: { tags: ['Workshops'], security: [{ BearerAuth: [] }], summary: 'Enviar cotización declarando originalidad OEM (ruta canónica)', responses: { 201: { description: 'Cotización enviada' } } },
+    },
     '/workshops/me/dashboard': {
-      get: { tags: ['Workshops'], security: [{ BearerAuth: [] }], summary: 'Panel del taller colaborador', responses: { 200: { description: 'Dashboard' } } },
+      get: { tags: ['Workshops'], deprecated: true, security: [{ BearerAuth: [] }], summary: 'Alias retrocompatible de /workshop/dashboard', responses: { 200: { description: 'Dashboard' } } },
     },
     '/workshops/me/inventory': {
-      post: { tags: ['Workshops'], security: [{ BearerAuth: [] }], summary: 'Publicar oferta en inventario (nace en pendiente_aprobacion)', responses: { 201: { description: 'Publicación en cola de moderación' } } },
+      post: { tags: ['Workshops'], deprecated: true, security: [{ BearerAuth: [] }], summary: 'Alias retrocompatible de /workshop/offers (nace en pendiente_aprobacion)', responses: { 201: { description: 'Publicación en cola de moderación' } } },
     },
     '/workshops/me/orders': {
-      get: { tags: ['Workshops'], security: [{ BearerAuth: [] }], summary: 'Órdenes asignadas al taller', responses: { 200: { description: 'Listado de órdenes' } } },
+      get: { tags: ['Workshops'], deprecated: true, security: [{ BearerAuth: [] }], summary: 'Alias retrocompatible de /workshop/orders', responses: { 200: { description: 'Listado de órdenes' } } },
     },
     '/workshops/me/quotes': {
-      get: { tags: ['Workshops'], security: [{ BearerAuth: [] }], summary: 'Cotizaciones enviadas por el taller', responses: { 200: { description: 'Listado de cotizaciones' } } },
+      get: { tags: ['Workshops'], deprecated: true, security: [{ BearerAuth: [] }], summary: 'Alias retrocompatible de /workshop/quotes', responses: { 200: { description: 'Listado de cotizaciones' } } },
     },
     '/workshops/requests/{requestId}/quotes': {
       post: {
         tags: ['Workshops'],
+        deprecated: true,
         security: [{ BearerAuth: [] }],
-        summary: 'Enviar cotización declarando originalidad OEM',
+        summary: 'Alias retrocompatible de POST /workshop/quotes',
         parameters: [{ name: 'requestId', in: 'path', required: true, schema: { type: 'integer' } }],
         responses: { 201: { description: 'Cotización enviada' } },
       },

@@ -29,6 +29,7 @@ import {
 } from './pricingService.js';
 import { retrieveAuthorizedChunksLive } from '../agents/ragKnowledgeBase.js';
 import { llmClient } from '../agents/llmClient.js';
+import { auditRepository } from '../repositories/auditRepository.js';
 
 const CR_IVA_RATE = 0.13;
 const DEFAULT_DUTY_RATE = 0.1;
@@ -97,30 +98,41 @@ const SYSTEM_TORQUE_SPECS = Object.freeze([
   },
 ]);
 
+const VALID_USER_ROLES = Object.freeze([
+  USER_ROLES.COMPRADOR,
+  USER_ROLES.COLABORADOR,
+  USER_ROLES.ADMIN,
+  USER_ROLES.AUDITOR,
+]);
+
 export const SPECIALIZED_AI_AGENTS = Object.freeze([
   {
     key: 'compatibility',
     agent_number: 1,
     name: 'Agente 1 — Compatibilidad y Garaje OEM',
     subtitle: 'Valida encaje contra UserGarage y OemPart con par de apriete y equivalentes',
+    allowed_roles: VALID_USER_ROLES,
   },
   {
     key: 'customs_quote',
     agent_number: 2,
     name: 'Agente 2 — Cotizador y Logística Aduanal CR',
     subtitle: 'Consulta WorkshopInventory y BCCR para desglosar USD/CRC, IVA 13%, arancel y entrega',
+    allowed_roles: VALID_USER_ROLES,
   },
   {
     key: 'motor_hours_diagnosis',
     agent_number: 3,
     name: 'Agente 3 — Diagnóstico de Horómetro y Mantenimiento',
     subtitle: 'Cruza MotorHourReading y MotorcycleMaintenancePlan para recomendar servicio y OEM',
+    allowed_roles: VALID_USER_ROLES,
   },
   {
     key: 'complementary_recommendations',
     agent_number: 17,
     name: 'Recomendador de Deseos y Compra Complementaria',
     subtitle: 'Sugiere repuestos complementarios en MySQL según pedidos, deseos y garaje con descuento automático por cliente frecuente (3+ pedidos)',
+    allowed_roles: VALID_USER_ROLES,
   },
 ]);
 
@@ -239,7 +251,52 @@ export function createAiAgentService({
   wishlistSvc = wishlistService,
   ragRetriever = retrieveAuthorizedChunksLive,
   llmService = llmClient,
+  auditRepo = auditRepository,
 } = {}) {
+  function extractCitationLabels(ragResult) {
+    if (Array.isArray(ragResult?.citation_labels) && ragResult.citation_labels.length > 0) {
+      return ragResult.citation_labels;
+    }
+    return (Array.isArray(ragResult?.citations) ? ragResult.citations : []).map((c) =>
+      typeof c === 'string' ? c : `[Fuente: ${c?.title || 'Documento'} ${c?.version || 'v1.0'}]`
+    );
+  }
+
+  async function persistPriorityAlertIfHigh({ decision, agentNumber, agentName, actorUser }) {
+    const priority = String(decision?.prioridad || '').trim().toLowerCase();
+    if (priority !== 'alta' && priority !== 'critica') {
+      return { persisted: false, type: 'NO_ACTION_REQUIRED', alert_id: null };
+    }
+    if (typeof auditRepo?.logAction !== 'function') {
+      return { persisted: false, type: 'PRIORITY_ALERT_SKIPPED', alert_id: null };
+    }
+    try {
+      const alertRecord = await auditRepo.logAction({
+        actor_id: actorUser?.id ?? null,
+        actor_role: actorUser?.role ?? 'anonymous',
+        action: 'AI_AGENT_PRIORITY_ALERT',
+        entity_type: 'ai_agent_decision',
+        entity_id: String(agentNumber || 0),
+        details: {
+          agent_number: Number(agentNumber || 0),
+          agent_name: agentName || 'Agente Especializado APEX',
+          clasificacion: decision.clasificacion,
+          prioridad: priority,
+          recomendaciones_accionables: Array.isArray(decision.recomendaciones_accionables)
+            ? decision.recomendaciones_accionables
+            : [],
+          confianza: decision.confianza ?? null,
+        },
+      });
+      return {
+        persisted: true,
+        type: 'PRIORITY_ALERT_CREATED',
+        alert_id: alertRecord?.id ?? null,
+      };
+    } catch {
+      return { persisted: false, type: 'PRIORITY_ALERT_DEFERRED', alert_id: null };
+    }
+  }
   async function findCandidateOemPart({ oem_part_id, oem_code, query, motorcycle_id } = {}) {
     if (oem_part_id) {
       const byId = await models.OemPart.findByPk(Number(oem_part_id), {
@@ -842,18 +899,19 @@ export function createAiAgentService({
     async executeSpecializedAgent(actorUser, payload = {}) {
       const startedAt = performance.now();
       const agentKey = String(payload.agent_key || '').trim();
-      if (
-        ![
-          'compatibility',
-          'customs_quote',
-          'motor_hours_diagnosis',
-          'complementary_recommendations',
-        ].includes(agentKey)
-      ) {
+      const matchedSpec = SPECIALIZED_AI_AGENTS.find((a) => a.key === agentKey);
+      if (!matchedSpec) {
         throw new AppError(
           'agent_key inválido. Usa compatibility, customs_quote, motor_hours_diagnosis o complementary_recommendations.',
           400,
           'INVALID_SPECIALIZED_AGENT'
+        );
+      }
+      if (!matchedSpec.allowed_roles.includes(actorUser?.role)) {
+        throw new AppError(
+          `Acceso denegado: tu rol (${actorUser?.role || 'sin_rol'}) no está autorizado para ejecutar este agente.`,
+          403,
+          'FORBIDDEN'
         );
       }
 
@@ -899,20 +957,29 @@ export function createAiAgentService({
 
       const groundedSummary = synthesized.text || result.summary;
 
-      await logSafeExecution({
-        agentNumber: result.agent_number,
-        agentName: result.agent_name,
-        actorUser,
-        rawInput: payload,
-        summary: groundedSummary,
-        sourcesCited: result.sources_cited,
-        latencyMs: result.latency_ms,
-      });
+      const [, actionApplied] = await Promise.all([
+        logSafeExecution({
+          agentNumber: result.agent_number,
+          agentName: result.agent_name,
+          actorUser,
+          rawInput: payload,
+          summary: groundedSummary,
+          sourcesCited: result.sources_cited,
+          latencyMs: result.latency_ms,
+        }),
+        persistPriorityAlertIfHigh({
+          decision: synthesized.decision || null,
+          agentNumber: result.agent_number,
+          agentName: result.agent_name,
+          actorUser,
+        }),
+      ]);
 
       return {
         ...result,
         summary: groundedSummary,
         decision: synthesized.decision || null,
+        action_applied: actionApplied,
         execution_mode: 'razonamiento_llm_con_datos',
         engine: `${result.engine} (${synthesized.provider || env.ai.provider})`,
       };
@@ -920,6 +987,13 @@ export function createAiAgentService({
 
     async handleAssistantChat(actorUser, payload = {}) {
       const startedAt = performance.now();
+      if (!VALID_USER_ROLES.includes(actorUser?.role)) {
+        throw new AppError(
+          `Acceso denegado: tu rol (${actorUser?.role || 'sin_rol'}) no tiene permisos para usar el Asistente APEX.`,
+          403,
+          'FORBIDDEN'
+        );
+      }
       const message = String(payload.message || payload.question || payload.query || '').trim();
       if (!message) {
         throw new AppError('Debes enviar un mensaje o consulta técnica.', 400, 'VALIDATION_ERROR');
@@ -1025,8 +1099,12 @@ export function createAiAgentService({
             agent_name: 'Asistente Técnico APEX',
             engine: 'rag_determinista',
             summary: answerText,
-            sources_cited: rag.citations,
-            data: { grounded: true, excerpts: rag.chunks },
+            sources_cited: extractCitationLabels(rag),
+            data: {
+              grounded: true,
+              citations: Array.isArray(rag.citations) ? rag.citations : [],
+              excerpts: rag.chunks,
+            },
           };
         } else {
           const matchedPart = await findCandidateOemPart({
@@ -1073,20 +1151,29 @@ export function createAiAgentService({
       const finalReply = synthesized.text || coreResult.summary;
       const latencyMs = Math.max(1, Math.round(performance.now() - startedAt));
 
-      await logSafeExecution({
-        agentNumber: coreResult.agent_number || 8,
-        agentName: coreResult.agent_name || 'Asistente Técnico APEX',
-        actorUser,
-        rawInput: message,
-        summary: finalReply,
-        sourcesCited: coreResult.sources_cited,
-        latencyMs,
-      });
+      const [, actionApplied] = await Promise.all([
+        logSafeExecution({
+          agentNumber: coreResult.agent_number || 8,
+          agentName: coreResult.agent_name || 'Asistente Técnico APEX',
+          actorUser,
+          rawInput: message,
+          summary: finalReply,
+          sourcesCited: coreResult.sources_cited,
+          latencyMs,
+        }),
+        persistPriorityAlertIfHigh({
+          decision: synthesized.decision || null,
+          agentNumber: coreResult.agent_number || 8,
+          agentName: coreResult.agent_name || 'Asistente Técnico APEX',
+          actorUser,
+        }),
+      ]);
 
       return {
         reply: finalReply,
         summary: finalReply,
         decision: synthesized.decision || null,
+        action_applied: actionApplied,
         execution_mode: 'razonamiento_llm_con_datos',
         agent_used: coreResult.agent_key,
         agent_name: coreResult.agent_name,

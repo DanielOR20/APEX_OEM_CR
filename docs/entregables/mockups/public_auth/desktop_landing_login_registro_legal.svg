@@ -1,0 +1,140 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" width="1440" height="900">
+  <defs>
+    <filter id="pubShadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#09090B" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+  <rect width="1440" height="900" fill="#F5F5F7"/>
+
+  <!-- Navbar Publica -->
+  <g filter="url(#pubShadow)">
+    <rect x="40" y="16" width="1360" height="58" rx="29" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <polygon points="80,27 94,35 94,51 80,59 66,51 66,35" fill="#09090B" stroke="#6D28D9" stroke-width="2"/>
+    <path d="M80 33 L87 47 H82.5 L80 41.5 L77.5 47 H73 Z" fill="#FFFFFF"/>
+    <circle cx="80" cy="48.5" r="2" fill="#9D00FF"/>
+    <text x="108" y="45" font-family="Inter, sans-serif" font-size="15" font-weight="800" fill="#09090B">APEX OEM CR</text>
+    <text x="108" y="59" font-family="JetBrains Mono, monospace" font-size="10" fill="#6D28D9">PÚBLICO &amp; AUTENTICACIÓN</text>
+    <text x="580" y="50" font-family="Inter, sans-serif" font-size="13" font-weight="700" fill="#6D28D9">Explorar OEM</text>
+    <text x="700" y="50" font-family="Inter, sans-serif" font-size="13" font-weight="600" fill="#52525B">Políticas Ley 8968</text>
+    <text x="850" y="50" font-family="Inter, sans-serif" font-size="13" font-weight="600" fill="#52525B">Soy Taller</text>
+    <rect x="1220" y="30" width="84" height="32" rx="16" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="1262" y="50" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#18181B">Ingresar</text>
+    <rect x="1312" y="30" width="76" height="32" rx="16" fill="#6D28D9"/>
+    <text x="1350" y="50" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF">Crear</text>
+  </g>
+
+  <!-- Panel 1: Landing + Login + Google Sign-In -->
+  <g filter="url(#pubShadow)">
+    <rect x="40" y="92" width="440" height="744" rx="24" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <rect x="64" y="114" width="164" height="24" rx="12" fill="#F3E8FF"/>
+    <text x="146" y="130" text-anchor="middle" font-family="Inter, sans-serif" font-size="10" font-weight="700" fill="#6D28D9">LANDING &amp; LOGIN (/login)</text>
+    <text x="64" y="170" font-family="Inter, sans-serif" font-size="22" font-weight="800" fill="#09090B">Repuestos OEM 3D</text>
+    <text x="64" y="196" font-family="Inter, sans-serif" font-size="14" font-weight="600" fill="#52525B">para Motocross y Enduro en CR</text>
+
+    <rect x="64" y="220" width="392" height="44" rx="14" fill="#F5F5F7" stroke="#E5E7EB"/>
+    <text x="80" y="247" font-family="Inter, sans-serif" font-size="12" fill="#52525B">Correo electrónico institucional / piloto</text>
+    <rect x="64" y="276" width="392" height="44" rx="14" fill="#F5F5F7" stroke="#E5E7EB"/>
+    <text x="80" y="303" font-family="Inter, sans-serif" font-size="12" fill="#52525B">Contraseña (cookie httpOnly + JWT)</text>
+    <rect x="64" y="334" width="392" height="44" rx="16" fill="#6D28D9"/>
+    <text x="260" y="361" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">Iniciar Sesión · Ir al Catálogo</text>
+
+    <rect x="64" y="392" width="190" height="38" rx="12" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="159" y="415" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="700" fill="#18181B">Continuar con Google</text>
+    <rect x="266" y="392" width="190" height="38" rx="12" fill="#ECFDF5" stroke="#A7F3D0"/>
+    <text x="361" y="415" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="700" fill="#059669">Acceso 2FA SMS OTP</text>
+
+    <text x="64" y="460" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#6D28D9">¿Olvidaste tu contraseña? (/recuperar -> Email OTP 6 dígitos)</text>
+    <rect x="64" y="486" width="392" height="164" rx="18" fill="#F5F5F7" stroke="#E5E7EB"/>
+    <text x="82" y="516" font-family="Inter, sans-serif" font-size="13" font-weight="800" fill="#09090B">Recuperación Segura (/recuperar-contrasena)</text>
+    <text x="82" y="542" font-family="Inter, sans-serif" font-size="11" fill="#52525B">1. Envío SMTP/Gmail con OTP de 6 dígitos (expira 15 min)</text>
+    <text x="82" y="564" font-family="Inter, sans-serif" font-size="11" fill="#52525B">2. Respuesta anti-enumeración uniforme</text>
+    <text x="82" y="586" font-family="Inter, sans-serif" font-size="11" fill="#52525B">3. Restablecimiento con bcrypt (12 rondas) y revocación JWT</text>
+    <text x="82" y="616" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="#059669">Estado HTTP catálogo disponible en /estado/:code</text>
+
+    <rect x="64" y="668" width="392" height="142" rx="18" fill="#FAF5FF" stroke="#DDD6FE"/>
+    <text x="82" y="696" font-family="Inter, sans-serif" font-size="13" font-weight="800" fill="#6D28D9">Marco Legal Transparente (/legal y /politicas)</text>
+    <text x="82" y="720" font-family="Inter, sans-serif" font-size="11" fill="#18181B">• Ley N.° 8968 (PRODHAB, cifrado AES-256-GCM y ARCO)</text>
+    <text x="82" y="742" font-family="Inter, sans-serif" font-size="11" fill="#18181B">• Ley N.° 8454 (Comprobantes y evidencias digitales)</text>
+    <text x="82" y="764" font-family="Inter, sans-serif" font-size="11" fill="#18181B">• Ley N.° 7472 (Garantías OEM y tasa oficial BCCR)</text>
+    <text x="82" y="786" font-family="Inter, sans-serif" font-size="11" fill="#18181B">• Supervisión humana obligatoria de 17 motores IA</text>
+  </g>
+
+  <!-- Panel 2: Registro Comprador Ley 8968 -->
+  <g filter="url(#pubShadow)">
+    <rect x="500" y="92" width="440" height="744" rx="24" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <rect x="524" y="114" width="218" height="24" rx="12" fill="#ECFDF5"/>
+    <text x="633" y="130" text-anchor="middle" font-family="Inter, sans-serif" font-size="10" font-weight="700" fill="#059669">REGISTRO COMPRADOR (/registro)</text>
+    <text x="524" y="170" font-family="Inter, sans-serif" font-size="20" font-weight="800" fill="#09090B">Alta Piloto · Consentimiento 8968</text>
+
+    <rect x="524" y="196" width="392" height="40" rx="12" fill="#F5F5F7" stroke="#E5E7EB"/>
+    <text x="540" y="220" font-family="Inter, sans-serif" font-size="12" fill="#52525B">Nombre Completo · Ej. Daniel Mora</text>
+    <rect x="524" y="248" width="190" height="40" rx="12" fill="#F5F5F7" stroke="#E5E7EB"/>
+    <text x="540" y="272" font-family="JetBrains Mono, monospace" font-size="11" fill="#52525B">+506 8845-2210</text>
+    <rect x="726" y="248" width="190" height="40" rx="12" fill="#F5F5F7" stroke="#E5E7EB"/>
+    <text x="742" y="272" font-family="JetBrains Mono, monospace" font-size="11" fill="#52525B">Cédula (AES-256)</text>
+
+    <rect x="524" y="300" width="392" height="40" rx="12" fill="#F5F5F7" stroke="#E5E7EB"/>
+    <text x="540" y="324" font-family="Inter, sans-serif" font-size="12" fill="#52525B">Correo electrónico verificado</text>
+    <rect x="524" y="352" width="392" height="40" rx="12" fill="#F5F5F7" stroke="#E5E7EB"/>
+    <text x="540" y="376" font-family="Inter, sans-serif" font-size="12" fill="#52525B">Contraseña fuerte (8+ chars, mayús/minús/núm)</text>
+
+    <rect x="524" y="410" width="392" height="106" rx="16" fill="#FAF5FF" stroke="#DDD6FE"/>
+    <rect x="540" y="428" width="16" height="16" rx="4" fill="#6D28D9"/>
+    <text x="566" y="440" font-family="Inter, sans-serif" font-size="11" font-weight="700" fill="#09090B">Acepto Política de Privacidad Ley N.° 8968 (UserConsent)</text>
+    <rect x="540" y="458" width="16" height="16" rx="4" fill="#6D28D9"/>
+    <text x="566" y="470" font-family="Inter, sans-serif" font-size="11" font-weight="700" fill="#09090B">Acepto Términos, Garantía OEM y Uso Supervisado IA</text>
+    <text x="540" y="498" font-family="JetBrains Mono, monospace" font-size="10" fill="#6D28D9">Bloqueo HTTP 400 CONSENT_REQUIRED sin aceptación</text>
+
+    <rect x="524" y="534" width="392" height="44" rx="16" fill="#6D28D9"/>
+    <text x="720" y="561" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">Crear Cuenta Comprador</text>
+
+    <rect x="524" y="596" width="392" height="214" rx="18" fill="#F5F5F7" stroke="#E5E7EB"/>
+    <text x="544" y="626" font-family="Inter, sans-serif" font-size="13" font-weight="800" fill="#09090B">Garantías de Registro Comprador</text>
+    <text x="544" y="652" font-family="Inter, sans-serif" font-size="11" fill="#52525B">• Validación Zod en authRoutes + authService</text>
+    <text x="544" y="674" font-family="Inter, sans-serif" font-size="11" fill="#52525B">• Registro de IP, versión de política y finalidad en UserConsent</text>
+    <text x="544" y="696" font-family="Inter, sans-serif" font-size="11" fill="#52525B">• Emisión automática de cookie httpOnly apex_access_token</text>
+    <text x="544" y="718" font-family="Inter, sans-serif" font-size="11" fill="#52525B">• Redirección inmediata al Catálogo OEM (/comprador/catalogo)</text>
+    <text x="544" y="750" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="#059669">Rol asignado vía roles.id -> comprador</text>
+  </g>
+
+  <!-- Panel 3: Afiliacion Taller Colaborador -->
+  <g filter="url(#pubShadow)">
+    <rect x="960" y="92" width="440" height="744" rx="24" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <rect x="984" y="114" width="234" height="24" rx="12" fill="#F3E8FF"/>
+    <text x="1101" y="130" text-anchor="middle" font-family="Inter, sans-serif" font-size="10" font-weight="700" fill="#6D28D9">AFILIAR TALLER (/registro-taller)</text>
+    <text x="984" y="170" font-family="Inter, sans-serif" font-size="20" font-weight="800" fill="#09090B">Validación Tributaria Hacienda CR</text>
+
+    <rect x="984" y="196" width="392" height="40" rx="12" fill="#F5F5F7" stroke="#E5E7EB"/>
+    <text x="1000" y="220" font-family="Inter, sans-serif" font-size="12" fill="#52525B">Nombre Comercial · MotoASAP Performance CR</text>
+    <rect x="984" y="248" width="260" height="40" rx="12" fill="#F5F5F7" stroke="#E5E7EB"/>
+    <text x="1000" y="272" font-family="JetBrains Mono, monospace" font-size="11" fill="#52525B">Cédula Jurídica: 3-101-745210</text>
+    <rect x="1256" y="248" width="120" height="40" rx="12" fill="#ECFDF5" stroke="#A7F3D0"/>
+    <text x="1316" y="272" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="700" fill="#059669">Validar Hacienda</text>
+
+    <rect x="984" y="300" width="190" height="40" rx="12" fill="#F5F5F7" stroke="#E5E7EB"/>
+    <text x="1000" y="324" font-family="Inter, sans-serif" font-size="12" fill="#52525B">Provincia: San José</text>
+    <rect x="1186" y="300" width="190" height="40" rx="12" fill="#F5F5F7" stroke="#E5E7EB"/>
+    <text x="1202" y="324" font-family="Inter, sans-serif" font-size="12" fill="#52525B">Cantón: Escazú</text>
+
+    <rect x="984" y="352" width="392" height="40" rx="12" fill="#F5F5F7" stroke="#E5E7EB"/>
+    <text x="1000" y="376" font-family="Inter, sans-serif" font-size="12" fill="#52525B">Marcas OEM: Yamaha, KTM, Honda, Husqvarna</text>
+
+    <rect x="984" y="410" width="392" height="106" rx="16" fill="#FFFBEB" stroke="#FDE68A"/>
+    <text x="1002" y="438" font-family="Inter, sans-serif" font-size="12" font-weight="800" fill="#92400E">Estado Inicial: pendiente de aprobación</text>
+    <text x="1002" y="462" font-family="Inter, sans-serif" font-size="11" fill="#78350F">Un Administrador revisa cédula Hacienda CR, convenio 4=1</text>
+    <text x="1002" y="484" font-family="Inter, sans-serif" font-size="11" fill="#78350F">y dispara workflow n8n 02 tras aprobar el taller.</text>
+
+    <rect x="984" y="534" width="392" height="44" rx="16" fill="#6D28D9"/>
+    <text x="1180" y="561" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">Enviar Solicitud de Taller</text>
+
+    <rect x="984" y="596" width="392" height="214" rx="18" fill="#F5F5F7" stroke="#E5E7EB"/>
+    <text x="1004" y="626" font-family="Inter, sans-serif" font-size="13" font-weight="800" fill="#09090B">Verificación API Hacienda (`/fe/ae`)</text>
+    <text x="1004" y="652" font-family="Inter, sans-serif" font-size="11" fill="#52525B">• Consulta automática de régimen y actividad económica</text>
+    <text x="1004" y="674" font-family="Inter, sans-serif" font-size="11" fill="#52525B">• Degradación segura si API tributaria excede 6000 ms</text>
+    <text x="1004" y="696" font-family="Inter, sans-serif" font-size="11" fill="#52525B">• Consentimiento obligatorio Ley N.° 8968 registrado</text>
+    <text x="1004" y="718" font-family="Inter, sans-serif" font-size="11" fill="#52525B">• Registro asignado al rol colaborador en MySQL</text>
+  </g>
+
+  <rect x="0" y="856" width="1440" height="44" fill="#FFFFFF" stroke="#E5E7EB"/>
+  <text x="28" y="883" font-family="Inter, sans-serif" font-size="12" fill="#52525B">© 2026 APEX OEM CR · Trazabilidad 3D, Ley N.° 8968, Ley N.° 8454 y BCCR</text>
+</svg>
