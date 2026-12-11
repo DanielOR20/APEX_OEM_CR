@@ -1,0 +1,11 @@
+{
+  "name": "apex-oem-cr-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "APEX OEM CR - Monorepo Full Stack de trazabilidad 3D, cotizacion OEM, telemetria e IA para motocicletas en Costa Rica",
+  "scripts": {
+    "test": "npm --prefix backend test",
+    "test:backend": "npm --prefix backend test",
+    "build:frontend": "npm --prefix frontend run build"
+  }
+}

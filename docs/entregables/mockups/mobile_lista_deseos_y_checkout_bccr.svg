@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 844" width="390" height="844">
+  <defs>
+    <filter id="mob2Shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#09090B" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+
+  <rect width="390" height="844" rx="40" fill="#F5F5F7" stroke="#E5E7EB" stroke-width="2"/>
+
+  <!-- Mobile Header -->
+  <text x="32" y="34" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#09090B">09:42</text>
+  <rect x="16" y="50" width="358" height="52" rx="26" fill="#FFFFFF" stroke="#E5E7EB"/>
+  <rect x="28" y="61" width="30" height="30" rx="9" fill="#6D28D9"/>
+  <text x="43" y="81" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" font-weight="800" fill="#FFFFFF">A</text>
+  <text x="68" y="75" font-family="Inter, sans-serif" font-size="13" font-weight="800" fill="#09090B">Deseos y Checkout</text>
+  <text x="68" y="89" font-family="JetBrains Mono, monospace" font-size="9" fill="#059669">Cliente Frecuente 3+ Pedidos</text>
+  <circle cx="346" cy="76" r="16" fill="#6D28D9"/>
+  <text x="346" y="80" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF">DM</text>
+
+  <!-- Banner Descuento Cliente Frecuente >= 3 Pedidos -->
+  <g filter="url(#mob2Shadow)">
+    <rect x="16" y="116" width="358" height="120" rx="22" fill="#FFFFFF" stroke="#A7F3D0"/>
+    <rect x="30" y="130" width="220" height="22" rx="11" fill="#F3E8FF"/>
+    <text x="140" y="145" text-anchor="middle" font-family="Inter, sans-serif" font-size="10" font-weight="700" fill="#6D28D9">FRECUENTEMENTE COMPRADOS JUNTOS</text>
+    <text x="30" y="174" font-family="Inter, sans-serif" font-size="14" font-weight="800" fill="#09090B">12% DESCUENTO DESBLOQUEADO (3+)</text>
+    <text x="30" y="194" font-family="Inter, sans-serif" font-size="11" fill="#52525B">Aplicado sobre repuestos OEM complementarios</text>
+    <rect x="30" y="206" width="330" height="8" rx="4" fill="#ECFDF5"/>
+    <rect x="30" y="206" width="330" height="8" rx="4" fill="#059669"/>
+  </g>
+
+  <!-- Tarjeta Repuesto Complementario con Descuento -->
+  <g filter="url(#mob2Shadow)">
+    <rect x="16" y="250" width="358" height="184" rx="22" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <rect x="30" y="266" width="94" height="94" rx="14" fill="#F3E8FF"/>
+    <text x="77" y="317" text-anchor="middle" font-family="Inter, sans-serif" font-size="10" font-weight="700" fill="#6D28D9">[Empaques]</text>
+    <rect x="136" y="266" width="110" height="18" rx="9" fill="#F3E8FF"/>
+    <text x="191" y="279" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" font-weight="700" fill="#6D28D9">2S2-11181-00-00</text>
+    <rect x="254" y="266" width="60" height="18" rx="9" fill="#ECFDF5"/>
+    <text x="284" y="279" text-anchor="middle" font-family="Inter, sans-serif" font-size="9" font-weight="800" fill="#059669">-12% OFF</text>
+
+    <text x="136" y="302" font-family="Inter, sans-serif" font-size="13" font-weight="800" fill="#09090B">Empaque Culata Multicapa OEM</text>
+    <text x="136" y="320" font-family="Inter, sans-serif" font-size="11" fill="#52525B">Complementa tu cilindro YZ450F</text>
+    <text x="136" y="340" font-family="JetBrains Mono, monospace" font-size="10" fill="#71717A" text-decoration="line-through">$42.00 · ₡21,538</text>
+    <text x="136" y="360" font-family="JetBrains Mono, monospace" font-size="15" font-weight="800" fill="#059669">$36.96 · ₡18,953</text>
+
+    <rect x="30" y="382" width="160" height="36" rx="12" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="110" y="405" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="700" fill="#18181B">Guardar en Deseos</text>
+    <rect x="200" y="382" width="160" height="36" rx="12" fill="#6D28D9"/>
+    <text x="280" y="405" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF">Agregar al Checkout</text>
+  </g>
+
+  <!-- Resumen Checkout BCCR y Metodos de Pago -->
+  <g filter="url(#mob2Shadow)">
+    <rect x="16" y="448" width="358" height="328" rx="22" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="32" y="478" font-family="Inter, sans-serif" font-size="15" font-weight="800" fill="#09090B">Resumen Checkout · BCCR Oficial</text>
+    <rect x="30" y="494" width="330" height="106" rx="14" fill="#F5F5F7"/>
+    <text x="44" y="518" font-family="Inter, sans-serif" font-size="11" fill="#52525B">Subtotal repuestos (con 12% OFF)</text>
+    <text x="346" y="518" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="#09090B">$36.96</text>
+    <text x="44" y="540" font-family="Inter, sans-serif" font-size="11" fill="#52525B">IVA 13% Costa Rica + Envío GAM</text>
+    <text x="346" y="540" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="#09090B">$9.80</text>
+    <line x1="44" y1="554" x2="346" y2="554" stroke="#E5E7EB"/>
+    <text x="44" y="580" font-family="Inter, sans-serif" font-size="13" font-weight="800" fill="#09090B">Total BCCR (₡512.80)</text>
+    <text x="346" y="580" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="16" font-weight="800" fill="#6D28D9">$46.76 · ₡23,979</text>
+
+    <!-- Selector Pago -->
+    <text x="32" y="624" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#09090B">Método de Pago Seguro</text>
+    <rect x="30" y="636" width="104" height="36" rx="12" fill="#F3E8FF" stroke="#6D28D9"/>
+    <text x="82" y="659" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="700" fill="#6D28D9">Tarjeta</text>
+    <rect x="143" y="636" width="104" height="36" rx="12" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="195" y="659" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="600" fill="#52525B">PayPal</text>
+    <rect x="256" y="636" width="104" height="36" rx="12" fill="#ECFDF5" stroke="#A7F3D0"/>
+    <text x="308" y="659" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="700" fill="#059669">Efectivo CR</text>
+
+    <rect x="30" y="688" width="330" height="44" rx="16" fill="#6D28D9"/>
+    <text x="195" y="715" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" font-weight="800" fill="#FFFFFF">Confirmar Pedido Atómico</text>
+    <text x="195" y="756" text-anchor="middle" font-family="Inter, sans-serif" font-size="10" fill="#52525B">Transacción MySQL LOCK.UPDATE + Idempotencia</text>
+  </g>
+
+  <!-- Footer Mobile -->
+  <rect x="0" y="796" width="390" height="48" fill="#FFFFFF" stroke="#E5E7EB"/>
+  <text x="195" y="824" text-anchor="middle" font-family="Inter, sans-serif" font-size="10" fill="#52525B">© 2026 APEX OEM CR · Ley N.° 8968 &amp; BCCR</text>
+</svg>

@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 844" width="390" height="844">
+  <defs>
+    <filter id="mob1Shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#09090B" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+
+  <rect width="390" height="844" rx="40" fill="#F5F5F7" stroke="#E5E7EB" stroke-width="2"/>
+
+  <!-- Status Bar & Mobile Header -->
+  <text x="32" y="34" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#09090B">09:41</text>
+  <rect x="16" y="50" width="358" height="52" rx="26" fill="#FFFFFF" stroke="#E5E7EB"/>
+  <rect x="28" y="61" width="30" height="30" rx="9" fill="#6D28D9"/>
+  <text x="43" y="81" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" font-weight="800" fill="#FFFFFF">A</text>
+  <text x="68" y="75" font-family="Inter, sans-serif" font-size="13" font-weight="800" fill="#09090B">Mi Garaje CR</text>
+  <text x="68" y="89" font-family="JetBrains Mono, monospace" font-size="9" fill="#52525B">Telemetría BLE · Ley 8968</text>
+  <circle cx="346" cy="76" r="16" fill="#6D28D9"/>
+  <text x="346" y="80" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF">DM</text>
+
+  <!-- Moto Registrada Card -->
+  <g filter="url(#mob1Shadow)">
+    <rect x="16" y="116" width="358" height="190" rx="22" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <rect x="30" y="130" width="120" height="22" rx="11" fill="#F3E8FF"/>
+    <text x="90" y="145" text-anchor="middle" font-family="Inter, sans-serif" font-size="10" font-weight="700" fill="#6D28D9">NHTSA VERIFICADA</text>
+    <rect x="250" y="130" width="110" height="22" rx="11" fill="#ECFDF5"/>
+    <text x="305" y="145" text-anchor="middle" font-family="Inter, sans-serif" font-size="10" font-weight="700" fill="#059669">BLE ESP32 OK</text>
+
+    <text x="30" y="178" font-family="Inter, sans-serif" font-size="18" font-weight="800" fill="#09090B">Yamaha YZ450F (2024)</text>
+    <text x="30" y="198" font-family="JetBrains Mono, monospace" font-size="11" fill="#52525B">450cc 4T · Alias: YZ450 Pista CR</text>
+
+    <rect x="30" y="214" width="160" height="72" rx="14" fill="#F5F5F7"/>
+    <text x="44" y="236" font-family="Inter, sans-serif" font-size="10" font-weight="600" fill="#52525B">HORÓMETRO ACTUAL</text>
+    <text x="44" y="268" font-family="JetBrains Mono, monospace" font-size="24" font-weight="800" fill="#6D28D9">48.5 h</text>
+
+    <rect x="200" y="214" width="160" height="72" rx="14" fill="#6D28D9"/>
+    <text x="280" y="244" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF">Sincronizar BLE</text>
+    <text x="280" y="264" text-anchor="middle" font-family="Inter, sans-serif" font-size="10" fill="#F3E8FF">Control anti-rollback 409</text>
+  </g>
+
+  <!-- Plan Mantenimiento Preventivo por Horometro -->
+  <g filter="url(#mob1Shadow)">
+    <rect x="16" y="320" width="358" height="252" rx="22" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="32" y="350" font-family="Inter, sans-serif" font-size="14" font-weight="800" fill="#09090B">Desgaste y Mantenimiento Preventivo</text>
+
+    <!-- Intervalo 1 (Alerta) -->
+    <rect x="30" y="366" width="330" height="84" rx="14" fill="#FFFBEB" stroke="#FDE68A"/>
+    <text x="44" y="388" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#09090B">Cambio Aceite + Filtro OEM (c/15h)</text>
+    <text x="316" y="388" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="#D97706">90%</text>
+    <rect x="44" y="400" width="302" height="8" rx="4" fill="#FFFFFF"/>
+    <rect x="44" y="400" width="272" height="8" rx="4" fill="#D97706"/>
+    <text x="44" y="432" font-family="Inter, sans-serif" font-size="11" font-weight="700" fill="#6D28D9">Cotizar Kit Aceite 4T Racing -></text>
+
+    <!-- Intervalo 2 -->
+    <rect x="30" y="464" width="330" height="84" rx="14" fill="#F5F5F7" stroke="#E5E7EB"/>
+    <text x="44" y="486" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#09090B">Kit Top-End Pistón Forjado (c/50h)</text>
+    <text x="316" y="486" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="#6D28D9">97%</text>
+    <rect x="44" y="498" width="302" height="8" rx="4" fill="#FFFFFF"/>
+    <rect x="44" y="498" width="292" height="8" rx="4" fill="#6D28D9"/>
+    <text x="44" y="530" font-family="Inter, sans-serif" font-size="11" font-weight="700" fill="#059669">Ver pistón + empaques compat. -></text>
+  </g>
+
+  <!-- Lealtad 4 = 1 Card -->
+  <g filter="url(#mob1Shadow)">
+    <rect x="16" y="586" width="358" height="136" rx="22" fill="#FFFFFF" stroke="#DDD6FE"/>
+    <text x="32" y="616" font-family="Inter, sans-serif" font-size="14" font-weight="800" fill="#09090B">APEX Pass · Lealtad 4 = 1 Gratis</text>
+    <text x="32" y="636" font-family="Inter, sans-serif" font-size="11" fill="#52525B">3 de 4 cambios de aceite verificados en taller CR</text>
+    <circle cx="58" cy="676" r="18" fill="#6D28D9"/>
+    <text x="58" y="681" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF">1</text>
+    <circle cx="110" cy="676" r="18" fill="#6D28D9"/>
+    <text x="110" y="681" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF">2</text>
+    <circle cx="162" cy="676" r="18" fill="#6D28D9"/>
+    <text x="162" y="681" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF">3</text>
+    <circle cx="214" cy="676" r="18" fill="#F5F5F7" stroke="#DDD6FE" stroke-dasharray="3 2"/>
+    <text x="214" y="681" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#6D28D9">4</text>
+    <rect x="248" y="658" width="110" height="36" rx="12" fill="#F3E8FF"/>
+    <text x="303" y="680" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="700" fill="#6D28D9">Falta 1 sello</text>
+  </g>
+
+  <!-- Boton Asistente Compacto -->
+  <rect x="234" y="742" width="140" height="38" rx="19" fill="#6D28D9"/>
+  <text x="304" y="766" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF">Asistente APEX</text>
+
+  <!-- Footer Mobile -->
+  <rect x="0" y="796" width="390" height="48" rx="0" fill="#FFFFFF" stroke="#E5E7EB"/>
+  <text x="195" y="824" text-anchor="middle" font-family="Inter, sans-serif" font-size="10" fill="#52525B">© 2026 APEX OEM CR · Ley N.° 8968 &amp; BCCR</text>
+</svg>
