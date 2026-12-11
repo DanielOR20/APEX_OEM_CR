@@ -5,9 +5,46 @@ import { User } from '../models/index.js';
 import { AppError } from './errorHandler.js';
 import { userRepository } from '../repositories/userRepository.js';
 
+export const AUTH_COOKIE_NAME = 'apex_access_token';
+
 /**
- * Crea el middleware de autenticación JWT Bearer con verificación de revocación
- * (RevokedToken) y validación en tiempo real del estado/rol en MySQL (User.findByPk).
+ * Extrae el token JWT desde cookie httpOnly (`req.cookies` o cabecera `Cookie`)
+ * manteniendo respaldo completo con `Authorization: Bearer <token>`.
+ */
+export function extractAuthToken(req) {
+  const authHeader = req?.headers?.authorization;
+  if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
+    return authHeader.slice(7).trim();
+  }
+
+  if (req?.cookies && typeof req.cookies[AUTH_COOKIE_NAME] === 'string') {
+    return req.cookies[AUTH_COOKIE_NAME].trim();
+  }
+
+  const rawCookieHeader = req?.headers?.cookie;
+  if (typeof rawCookieHeader === 'string' && rawCookieHeader.length > 0) {
+    const parts = rawCookieHeader.split(';');
+    for (const part of parts) {
+      const eqIdx = part.indexOf('=');
+      if (eqIdx === -1) continue;
+      const key = part.slice(0, eqIdx).trim();
+      if (key === AUTH_COOKIE_NAME) {
+        const val = part.slice(eqIdx + 1).trim();
+        try {
+          return decodeURIComponent(val);
+        } catch {
+          return val;
+        }
+      }
+    }
+  }
+
+  return '';
+}
+
+/**
+ * Crea el middleware de autenticación JWT (cookie httpOnly o Bearer) con verificación
+ * de revocación (RevokedToken) y validación en tiempo real en MySQL (User.findByPk).
  */
 export function createAuthenticateJWT({
   checkTokenRevoked = (jti) => userRepository.isTokenRevoked(jti),
@@ -22,21 +59,14 @@ export function createAuthenticateJWT({
         });
 
   return function authenticateJWT(req, _res, next) {
-    const authHeader = req.headers?.authorization;
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    const token = extractAuthToken(req);
+    if (!token) {
       return next(
         new AppError(
-          'Acceso no autorizado: se requiere cabecera Authorization Bearer con token JWT.',
+          'Acceso no autorizado: se requiere cookie httpOnly o cabecera Authorization Bearer con token JWT.',
           401,
           'UNAUTHORIZED'
         )
-      );
-    }
-
-    const token = authHeader.slice(7).trim();
-    if (!token) {
-      return next(
-        new AppError('Acceso no autorizado: el token de autenticación está vacío.', 401, 'UNAUTHORIZED')
       );
     }
 
