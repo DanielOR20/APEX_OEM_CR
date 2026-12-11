@@ -145,3 +145,16 @@ La interfaz abandona el modo oscuro genérico para privilegiar claridad de talle
 | **Comprador** | `/comprador` (redirige a `/comprador/perfil`), `/comprador/perfil`, `/comprador/garaje`, `/comprador/catalogo`, `/comprador/piezas/:id`, `/comprador/visor-3d`, `/comprador/wishlist`, `/comprador/solicitudes`, `/comprador/checkout`, `/comprador/ordenes` |
 | **Taller Colaborador** | `/taller`, `/taller/inventario`, `/taller/cotizaciones`, `/taller/pedidos` |
 | **Admin, IA y Auditor** | `/admin`, `/admin/moderacion`, `/admin/usuarios`, `/admin/operaciones`, `/admin/modelos-3d`, `/ia`, `/auditor`, `/perfil-privacidad` |
+
+---
+
+## 7. Entregables Visuales Vectoriales y Documento Formal (`docs/entregables/`)
+
+Los mockups de alta fidelidad en escritorio (`1440×900`) y móvil (`390×844`) siguiendo la paleta Apple iOS Glass (`#FFFFFF`, `#F5F5F7`, `#6D28D9`, `#18181B`, `#059669`), así como el anteproyecto compilado, residen en `docs/entregables/`:
+
+- **Documento Formal Exportado:** [Anteproyecto_APEX_OEM_CR.docx](./entregables/Anteproyecto_APEX_OEM_CR.docx) (compilación íntegra de [ANTEPROYECTO.md](./ANTEPROYECTO.md) y [REQUERIMIENTOS_Y_HU.md](./REQUERIMIENTOS_Y_HU.md)).
+- **Mockup Desktop 1 (`1440×900`):** [desktop_catalogo_y_visor_3d.svg](./entregables/mockups/desktop_catalogo_y_visor_3d.svg) — Explorador OEM paginado `3×3`, visor Three.js interactivo, comparador local CR vs. importación con BCCR y botones flotantes apilados sobre footer fijo.
+- **Mockup Desktop 2 (`1440×900`):** [desktop_panel_admin_y_trazabilidad.svg](./entregables/mockups/desktop_panel_admin_y_trazabilidad.svg) — Dashboard ejecutivo con gráficas SVG reales, KPIs CRM/Ley N.° 8968 y Reporte Automatizado de Trazabilidad OEM en 4 etapas.
+- **Mockup Móvil 1 (`390×844`):** [mobile_garaje_y_horas_motor.svg](./entregables/mockups/mobile_garaje_y_horas_motor.svg) — Garaje NHTSA en viewport móvil, telemetría BLE/ESP32, alertas preventivas por porcentaje de desgaste y lealtad `4=1`.
+- **Mockup Móvil 2 (`390×844`):** [mobile_lista_deseos_y_checkout_bccr.svg](./entregables/mockups/mobile_lista_deseos_y_checkout_bccr.svg) — Lista de deseos, banner de descuento automático `12%` para clientes frecuentes (`3+` pedidos) y resumen de checkout atómico BCCR.
+
