@@ -311,7 +311,7 @@ function scoreDocuments(documents, query, { topK = 3, minScore = 0.2 } = {}) {
   const queryTokens = tokenize(query);
 
   if (queryTokens.length === 0) {
-    return { found: false, chunks: [], citations: [] };
+    return { found: false, chunks: [], citations: [], citation_labels: [] };
   }
 
   const scored = documents
@@ -362,14 +362,30 @@ function scoreDocuments(documents, query, { topK = 3, minScore = 0.2 } = {}) {
       found: false,
       chunks: [],
       citations: [],
+      citation_labels: [],
     };
   }
 
-  const citations = [...new Set(scored.map((c) => c.citation))];
+  const seenCitationKeys = new Set();
+  const citations = [];
+  const citationLabels = [];
+  for (const chunk of scored) {
+    const source = String(chunk.sourceType || chunk.category || 'authorized_corpus');
+    const title = String(chunk.docTitle || 'Documento Técnico OEM');
+    const version = String(chunk.version || 'v1.0');
+    const dedupKey = `${source}|${title}|${version}`;
+    if (!seenCitationKeys.has(dedupKey)) {
+      seenCitationKeys.add(dedupKey);
+      citations.push({ source, title, version });
+      citationLabels.push(chunk.citation || `[Fuente: ${title} ${version}]`);
+    }
+  }
+
   return {
     found: true,
     chunks: scored,
     citations,
+    citation_labels: citationLabels,
   };
 }
 
