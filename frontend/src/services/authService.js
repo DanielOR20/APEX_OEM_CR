@@ -48,8 +48,10 @@ export const authService = {
     };
   },
 
-  async getCurrentProfile() {
-    const { data } = await apiClient.get('/auth/me');
+  async getCurrentProfile({ silent = false } = {}) {
+    const { data } = await apiClient.get('/auth/me', {
+      _silentAuthCheck: Boolean(silent),
+    });
     return normalizeUser(data?.data || null);
   },
 
