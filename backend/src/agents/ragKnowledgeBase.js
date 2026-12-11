@@ -1,3 +1,12 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { LegalPolicy } from '../models/index.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+export const DEFAULT_LEGAL_DOCS_DIR = path.resolve(__dirname, '../../../docs/legal');
+
 const SPANISH_STOPWORDS = new Set([
   'de',
   'la',
@@ -203,10 +212,101 @@ function tokenize(value) {
 }
 
 /**
- * Recupera fragmentos autorizados de la base de conocimiento con puntaje determinista
- * y formato de cita verificable [Fuente: <título> <versión>].
+ * Lee dinámicamente los archivos Markdown de docs/legal/ y los divide por sección
+ * para indexarlos en el motor RAG sin duplicar reglas quemadas.
  */
-export function retrieveAuthorizedChunks(query, { topK = 3, minScore = 0.2 } = {}) {
+export function loadMarkdownLegalDocuments(docsDir = DEFAULT_LEGAL_DOCS_DIR) {
+  try {
+    if (!docsDir || !fs.existsSync(docsDir)) {
+      return [];
+    }
+
+    const mdFiles = fs
+      .readdirSync(docsDir)
+      .filter((name) => name.toLowerCase().endsWith('.md'))
+      .sort();
+
+    const chunks = [];
+    for (const fileName of mdFiles) {
+      const fullPath = path.join(docsDir, fileName);
+      const rawMarkdown = fs.readFileSync(fullPath, 'utf8');
+      const titleMatch = rawMarkdown.match(/^#\s+(.+)$/m);
+      const versionMatch = rawMarkdown.match(/\*\*Versi[oó]n[^*]*:\*\*\s*([^\r\n]+)/i);
+      const docTitle = titleMatch ? titleMatch[1].trim() : fileName.replace(/\.md$/i, '');
+      const version = versionMatch ? versionMatch[1].trim() : fileName;
+
+      const sections = rawMarkdown
+        .split(/\r?\n(?=##\s+)/)
+        .map((s) => s.trim())
+        .filter((s) => s.length >= 40);
+
+      sections.forEach((sectionText, idx) => {
+        const headingMatch = sectionText.match(/^##\s+(.+)$/m);
+        const heading = headingMatch ? headingMatch[1].trim() : docTitle;
+        const cleanBody = sectionText
+          .replace(/^#+\s+/gm, '')
+          .replace(/\*\*/g, '')
+          .replace(/\r?\n+/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 950);
+
+        const keywords = tokenize(`${docTitle} ${heading} ${fileName} ${cleanBody}`).slice(0, 28);
+        chunks.push({
+          id: `doc-${fileName}-${idx + 1}`,
+          docTitle: `${docTitle} (${fileName})`,
+          version,
+          category: 'documento_legal',
+          sourceType: 'docs_legal_markdown',
+          keywords,
+          content: cleanBody,
+        });
+      });
+    }
+
+    return chunks;
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Consulta en MySQL las políticas vigentes de LegalPolicy (`legal_policies`) con
+ * degradación controlada a vacío si la base de datos no está conectada (ej. unit tests).
+ */
+export async function loadActiveLegalPoliciesForRag({ policyModel = LegalPolicy } = {}) {
+  try {
+    if (!policyModel || typeof policyModel.findAll !== 'function') {
+      return [];
+    }
+    const rows = await policyModel.findAll({
+      where: { is_active: true },
+      order: [['id', 'ASC']],
+    });
+
+    return (Array.isArray(rows) ? rows : []).map((raw) => {
+      const p = typeof raw?.toJSON === 'function' ? raw.toJSON() : { ...raw };
+      const title = String(p.title || `Política ${p.policy_type || 'OEM'}`).trim();
+      const version = String(p.version || 'v1.0').trim();
+      const content = String(p.content || '').trim();
+      const keywords = tokenize(`${title} ${p.policy_type || ''} ${version} ${content}`).slice(0, 30);
+
+      return {
+        id: `db-policy-${p.id || p.policy_type}-${version}`,
+        docTitle: title,
+        version,
+        category: 'politica_bd',
+        sourceType: 'LegalPolicy_MySQL',
+        keywords,
+        content,
+      };
+    });
+  } catch {
+    return [];
+  }
+}
+
+function scoreDocuments(documents, query, { topK = 3, minScore = 0.2 } = {}) {
   const normalizedQuery = normalizeText(query);
   const queryTokens = tokenize(query);
 
@@ -214,45 +314,45 @@ export function retrieveAuthorizedChunks(query, { topK = 3, minScore = 0.2 } = {
     return { found: false, chunks: [], citations: [] };
   }
 
-  const scored = AUTHORIZED_RAG_DOCUMENTS.map((doc) => {
-    const normalizedDocTitle = normalizeText(doc.docTitle);
-    const normalizedContent = normalizeText(doc.content);
-    const keywordSet = new Set(doc.keywords.map((k) => normalizeText(k)));
-    const contentTokens = new Set(tokenize(`${doc.docTitle} ${doc.content}`));
+  const scored = documents
+    .map((doc) => {
+      const normalizedDocTitle = normalizeText(doc.docTitle);
+      const normalizedContent = normalizeText(doc.content);
+      const keywordSet = new Set((doc.keywords || []).map((k) => normalizeText(k)));
+      const contentTokens = new Set(tokenize(`${doc.docTitle} ${doc.content}`));
 
-    let keywordMatches = 0;
-    let contentMatches = 0;
-    let exactCodeMatch = 0;
+      let keywordMatches = 0;
+      let contentMatches = 0;
+      let exactCodeMatch = 0;
 
-    for (const token of queryTokens) {
-      if (keywordSet.has(token)) {
-        keywordMatches += 1;
+      for (const token of queryTokens) {
+        if (keywordSet.has(token)) {
+          keywordMatches += 1;
+        }
+        if (contentTokens.has(token)) {
+          contentMatches += 1;
+        }
+        if (token.length >= 6 && normalizedContent.includes(token)) {
+          exactCodeMatch += 1;
+        }
       }
-      if (contentTokens.has(token)) {
-        contentMatches += 1;
-      }
-      // Coincidencia exacta por código OEM (ej. 55430038000, 5TA-11311-00-00)
-      if (token.length >= 6 && normalizedContent.includes(token)) {
-        exactCodeMatch += 1;
-      }
-    }
 
-    const titlePhraseBonus = normalizedQuery.includes(normalizedDocTitle) ? 0.35 : 0;
-    const keywordScore = keywordMatches / Math.max(queryTokens.length, 1);
-    const contentScore = contentMatches / Math.max(queryTokens.length, 1);
-    const codeBonus = exactCodeMatch > 0 ? 0.45 : 0;
+      const titlePhraseBonus = normalizedQuery.includes(normalizedDocTitle) ? 0.35 : 0;
+      const keywordScore = keywordMatches / Math.max(queryTokens.length, 1);
+      const contentScore = contentMatches / Math.max(queryTokens.length, 1);
+      const codeBonus = exactCodeMatch > 0 ? 0.45 : 0;
 
-    const score = Math.min(
-      1,
-      keywordScore * 0.55 + contentScore * 0.35 + titlePhraseBonus + codeBonus
-    );
+      const score = Math.min(
+        1,
+        keywordScore * 0.55 + contentScore * 0.35 + titlePhraseBonus + codeBonus
+      );
 
-    return {
-      ...doc,
-      citation: `[Fuente: ${doc.docTitle} ${doc.version}]`,
-      score: Math.round(score * 1000) / 1000,
-    };
-  })
+      return {
+        ...doc,
+        citation: `[Fuente: ${doc.docTitle} ${doc.version}]`,
+        score: Math.round(score * 1000) / 1000,
+      };
+    })
     .filter((item) => item.score >= minScore)
     .sort((a, b) => b.score - a.score)
     .slice(0, topK);
@@ -271,4 +371,38 @@ export function retrieveAuthorizedChunks(query, { topK = 3, minScore = 0.2 } = {
     chunks: scored,
     citations,
   };
+}
+
+/**
+ * Versión síncrona retrocompatible: indexa el corpus base autorizado + docs/legal/*.md en disco.
+ */
+export function retrieveAuthorizedChunks(
+  query,
+  { topK = 3, minScore = 0.2, docsDir = DEFAULT_LEGAL_DOCS_DIR } = {}
+) {
+  const markdownDocs = loadMarkdownLegalDocuments(docsDir);
+  const corpus = [...AUTHORIZED_RAG_DOCUMENTS, ...markdownDocs];
+  return scoreDocuments(corpus, query, { topK, minScore });
+}
+
+/**
+ * Versión asíncrona completa para runtime en agentes: indexa dinámicamente
+ * los registros vigentes de LegalPolicy en MySQL + archivos Markdown de docs/legal/ + corpus técnico base.
+ */
+export async function retrieveAuthorizedChunksLive(
+  query,
+  {
+    topK = 3,
+    minScore = 0.2,
+    policyModel = LegalPolicy,
+    docsDir = DEFAULT_LEGAL_DOCS_DIR,
+  } = {}
+) {
+  const [dbPolicies, markdownDocs] = await Promise.all([
+    loadActiveLegalPoliciesForRag({ policyModel }),
+    Promise.resolve(loadMarkdownLegalDocuments(docsDir)),
+  ]);
+
+  const corpus = [...dbPolicies, ...markdownDocs, ...AUTHORIZED_RAG_DOCUMENTS];
+  return scoreDocuments(corpus, query, { topK, minScore });
 }
