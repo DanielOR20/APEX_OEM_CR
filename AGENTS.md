@@ -1,7 +1,7 @@
 # Carta de Gobernanza de Agentes de Automatización e IA (`AGENTS.md`)
 
 **Plataforma:** APEX OEM CR  
-**Alcance:** Orquestador backend ([agentOrchestrator.js](backend/src/agents/agentOrchestrator.js)), registro oficial de 16 motores ([agentRegistry.js](backend/src/agents/agentRegistry.js)), cliente LLM con respaldo determinista ([llmClient.js](backend/src/agents/llmClient.js)) y base RAG ([ragKnowledgeBase.js](backend/src/agents/ragKnowledgeBase.js)).
+**Alcance:** Orquestador backend ([agentOrchestrator.js](backend/src/agents/agentOrchestrator.js)), registro oficial de **17 motores** ([agentRegistry.js](backend/src/agents/agentRegistry.js)), cliente LLM OpenRouter/DeepSeek/OpenAI con análisis fundamentado en `structuredSystemData` ([llmClient.js](backend/src/agents/llmClient.js)) y base RAG dinámica conectada a `LegalPolicy` + `docs/legal/` ([ragKnowledgeBase.js](backend/src/agents/ragKnowledgeBase.js)).
 
 ---
 
@@ -15,26 +15,27 @@ APEX OEM CR opera bajo un modelo **determinista primero con síntesis LLM acotad
 
 ---
 
-## 2. Catálogo Oficial de los 16 Motores Internos
+## 2. Catálogo Oficial de los 17 Motores Internos
 
 | # | Nombre Oficial del Motor | Visibilidad | Roles Autorizados | Propósito Funcional y Fuentes de Datos |
 |---:|---|---|---|---|
-| **1** | **Buscador Inteligente OEM** | `visible` | `comprador`, `colaborador`, `admin`, `auditor` | Busca piezas OEM en `OemPart` por código, texto libre o síntoma técnico; consulta tipo de cambio BCCR vigente. |
-| **2** | **Validador de Compatibilidad por Moto/Año** | `visible` | `comprador`, `colaborador`, `admin`, `auditor` | Cruza el vehículo seleccionado o el garaje personal (`UserGarage`) contra `OemPart` y emite veredicto (`compatible`, `no_compatible`, `evidencia_insuficiente`). |
+| **1** | **Buscador Inteligente OEM** | `visible` | `comprador`, `colaborador`, `admin`, `auditor` | Busca piezas OEM en `OemPart` por código, texto libre o síntoma técnico y cadenas `superseded_by_code`; consulta tipo de cambio BCCR vigente. |
+| **2** | **Validador de Compatibilidad por Moto/Año** | `visible` | `comprador`, `colaborador`, `admin`, `auditor` | Cruza el vehículo seleccionado o el garaje personal (`UserGarage`) contra `OemPart` (sin IDOR: fuerza `actorUser.id` para roles no privilegiados) y emite 4 dictámenes (`compatible_exacto`, `compatible_por_reemplazo_oem`, `no_compatible`, `evidencia_insuficiente`). |
 | **3** | **Asistente Contextual dentro del Visor 3D** | `visible` | `comprador`, `colaborador`, `admin`, `auditor` | Explica función técnica, montaje y piezas adyacentes del nodo 3D (`mesh_node_id`, `Model3DAsset`, `OemPart`) enriquecido por `ragKnowledgeBase`. |
 | **4** | **Comparador Inteligente Local vs. Importación** | `visible` | `comprador`, `colaborador`, `admin`, `auditor` | Resume ofertas reales en estado `aprobado_produccion` delegando cálculos totales USD/CRC y flete a `pricingService`. |
 | **5** | **Asistente de Solicitudes de Piezas No Publicadas** | `visible` | `comprador`, `admin` | Estructura requerimientos técnicos cuando el repuesto no existe en catálogo local y sugiere códigos OEM candidatos de `OemPart`. |
 | **6** | **Cotizador y Armador Inteligente de Kits de Mantenimiento** | `visible` | `comprador`, `colaborador`, `admin` | Agrupa repuestos por `motorcycle_id` con precio de referencia válido y calcula cotización comparativa vía `pricingService`. |
-| **7** | **Copiloto del Taller Colaborador** | `visible` | `colaborador`, `admin` | Verifica formato OEM (`^[A-Za-z0-9-]{5,30}$`), presencia de `evidence_url` y coherencia antes de enviar publicaciones a cola de moderación. |
-| **8** | **Asistente Conversacional con RAG Técnico y de Políticas** | `visible` | `comprador`, `colaborador`, `admin`, `auditor` | Responde consultas de normativa Ley N.° 8968, garantía o técnica citando únicamente fragmentos recuperados de `ragKnowledgeBase`; si no hay evidencia (`minScore = 0.2`), declara ausencia de respaldo. |
+| **7** | **Copiloto del Taller Colaborador** | `visible` | `colaborador`, `admin` | Verifica formato OEM (`^[A-Za-z0-9.-]{5,30}$`), presencia de `evidence_url` y coherencia antes de enviar publicaciones a cola de moderación. |
+| **8** | **Asistente Conversacional con RAG Técnico y de Políticas** | `visible` | `comprador`, `colaborador`, `admin`, `auditor` | Responde consultas de normativa Ley N.° 8968, garantía o técnica indexando dinámicamente `docs/legal/` y `LegalPolicy` vía `ragKnowledgeBase`; si no hay evidencia (`minScore = 0.2`), declara ausencia de respaldo. |
 | **9** | **Analista de Reclamos y Garantías** | `visible` | `comprador`, `colaborador`, `admin`, `auditor` | Evalúa evidencia de `WarrantyClaim` conforme a la Política de Garantía OEM v1.4 y sugiere acción sin cerrar el reclamo (`auto_closed: false`). |
-| **10** | **Analista de Reportes Ejecutivos** | `visible` | `admin`, `auditor` | Consolida KPIs de vehículos, piezas OEM, talleres aprobados/pendientes, órdenes, moderación y reclamos abiertos. |
-| **11** | **Asistente Contable y de Conciliación** | `visible` | `admin`, `auditor` | Concilia montos de repuesto, flete aéreo, aduanas CR, envío local y totales USD/CRC frente al tipo de cambio BCCR (`exchangeRateService`). |
-| **12** | **Auditor de Cumplimiento Ley N.° 8968** | `segundo_plano` | `admin`, `auditor` | Audita políticas legales activas, consentimientos (`UserConsent`), anonimizaciones y solicitudes ARCO pendientes o retenidas (`DataDeletionRequest`). |
-| **13** | **Moderador Automático de Originalidad y Publicaciones** | `segundo_plano` | `admin` | Evalúa ítems en `pendiente_aprobacion` validando formato OEM, evidencia adjunta y desviación de precio `>40%` respecto a `reference_usd`. |
-| **14** | **Detector de Anomalías de Precios y Fraude** | `segundo_plano` | `admin`, `auditor` | Escanea `WorkshopInventory` vs `OemPart.reference_usd` e identifica posibles casos de sobreprecio o subvaloración sospechosa (`>40%`). |
-| **15** | **Orquestador de Alertas de Precio y Disponibilidad** | `segundo_plano` | `admin`, `colaborador` | Detecta publicaciones aprobadas con inventario positivo en entrega inmediata CR o precio competitivo para activar alertas (`WishlistAlert`). |
-| **16** | **Monitor Predictivo de Trazabilidad Logística** | `segundo_plano` | `admin`, `auditor` | Inspecciona órdenes en tránsito (`Order`, `OrderTrackingEvent`) con más de `48 h` (configurable) sin nuevo hito logístico. |
+| **10** | **Analista de Reportes Ejecutivos** | `visible` | `admin`, `auditor` | Consolida KPIs de vehículos, piezas OEM, cobertura de catálogo, tasa de aprobación de talleres y cuellos de botella operativos. |
+| **11** | **Asistente Contable y de Conciliación** | `visible` | `admin`, `auditor` | Concilia montos de repuesto, flete aéreo, aduanas CR, envío local, margen plataforma y liquidación de talleres frente al tipo de cambio BCCR (`exchangeRateService`). |
+| **12** | **Auditor de Cumplimiento Ley N.° 8968** | `segundo_plano` | `admin`, `auditor` | Audita políticas legales activas, consentimientos (`UserConsent`), anonimizaciones y solicitudes ARCO pendientes o retenidas (`DataDeletionRequest`) calculando `compliance_score`. |
+| **13** | **Moderador Automático de Originalidad y Publicaciones** | `segundo_plano` | `admin` | Evalúa ítems en `pendiente_aprobacion` validando formato OEM, vigencia `superseded_by_code`, `evidence_url` y coherencia logística (`availability_type` vs `delivery_days`). |
+| **14** | **Detector Estadístico de Precios y Dumping** | `segundo_plano` | `admin`, `auditor` | Calcula mediana de precios por `oem_part_id` entre talleres y desviación vs `reference_usd` detectando sobreprecios (`>40%`) y dumping (`<-40%`). |
+| **15** | **Orquestador de Alertas de Stock, Horómetro y CRM** | `segundo_plano` | `admin`, `colaborador` | Detecta publicaciones aprobadas en CR y cruza motos en `UserGarage` con horómetro alto para alimentar alertas CRM de postventa. |
+| **16** | **Monitor Predictivo de Trazabilidad Logística** | `segundo_plano` | `admin`, `auditor` | Aplica SLA diferenciado (`24h` local CR vs `72h` importación) sobre órdenes `en_transito` clasificando `riesgo_moderado` y `critico_estancado`. |
+| **17** | **Recomendador de Deseos y Compra Complementaria** | `visible` | `comprador`, `colaborador`, `admin`, `auditor` | Analiza historial de `Order`, `OrderItem`, `WishlistAlert` y `UserGarage` en MySQL para recomendar repuestos complementarios aplicando descuento automático del 12% por cliente frecuente (3+ pedidos válidos). |
 
 ---
 
@@ -44,7 +45,7 @@ APEX OEM CR opera bajo un modelo **determinista primero con síntesis LLM acotad
    - `redactPiiString` sustituye encabezados `Bearer <JWT>` por `Bearer [TOKEN_REDACTED]`, correos electrónicos por `[EMAIL_REDACTED]` y teléfonos de Costa Rica por `[PHONE_REDACTED]` antes de grabar `sanitized_input` en `AiExecutionLog`.
    - `sanitizeForAudit` redacta explícitamente las llaves `password`, `password_hash`, `token` y `secret` con `[REDACTED]` hasta una profundidad máxima de 4 niveles y trunca textos a 1,000 caracteres.
 2. **Redacción PII hacia Proveedores Externos (`llmClient.js`):**
-   - `sanitizePromptText` elimina correos y teléfonos antes de enviar el resumen determinista a OpenRouter (`openai/gpt-4o-mini`) o DeepSeek (`deepseek-chat`).
+   - `sanitizePromptText` y `sanitizeStructuredData` eliminan correos, teléfonos, cédulas (`national_id`), direcciones exactas (`exact_address`) y credenciales antes de enviar el contexto real (`structuredSystemData`) mediante `generateGroundedAgentAnalysis` a OpenRouter (`openai/gpt-4o-mini`, proveedor por defecto `AI_PROVIDER=openrouter`), DeepSeek (`deepseek-chat`) u OpenAI (`gpt-4o-mini`).
    - Al modelo externo **nunca** se le envían registros crudos de cédulas (`national_id`), direcciones exactas (`exact_address`) ni credenciales.
 3. **Almacenamiento Cifrado y Exclusión de Secretos (`User.js`, `cryptoVault.js`):**
    - `User` define `defaultScope` excluyendo `password_hash` en toda consulta general, cifrando `national_id` y `exact_address` con `AES-256-GCM` en reposo.
@@ -68,7 +69,7 @@ Ningún agente ni automatización puede ejecutar por cuenta propia acciones de a
 
 | Dependencia Externa | Archivo Responsable | Comportamiento ante Timeout, Falta de Credenciales o Error HTTP |
 |---|---|---|
-| **Proveedores LLM (OpenRouter / DeepSeek)** | `backend/src/agents/llmClient.js` | En modo `hybrid_local`, ausencia de API key, timeout (`8000 ms`) o respuesta vacía, retorna `usedFallback: true` con el texto determinista verificado local (`deterministic_local`). |
+| **Proveedores LLM (OpenRouter / DeepSeek / OpenAI)** | `backend/src/agents/llmClient.js` | Con `AI_PROVIDER=openrouter` (por defecto), envía `structuredSystemData` sanitizado + resumen determinista cuando hay API key y `NODE_ENV !== 'test'`. En ausencia de API key, en `NODE_ENV=test`, timeout (`8000 ms`) o modo `hybrid_local`, retorna `usedFallback: true` con el resumen determinista verificado (`deterministic_local`). |
 | **Banco Central de Costa Rica (BCCR)** | `backend/src/integrations/bccrIntegration.js`, `exchangeRateService.js` | Timeout de `6000 ms` con reintento automático (`MAX_ATTEMPTS = 2`); ante indisponibilidad utiliza el último tipo de cambio persistido en `ExchangeRateLog`. |
 | **NHTSA vPIC API** | `backend/src/integrations/nhtsaClient.js`, `catalogService.js` | Timeout por `AbortController` (`6000 ms`); si la API gubernamental falla, la UI y el garaje operan con el catálogo local en `MotorcycleCatalog`. |
 | **WhatsApp Cloud API** | `backend/src/integrations/whatsappClient.js` | Si no hay `WHATSAPP_ACCESS_TOKEN`, responde en modo simulado estructurado (`simulated: true`) y provee enlace directo oficial `https://wa.me/...`. |
