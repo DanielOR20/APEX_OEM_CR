@@ -14,6 +14,8 @@ let lastMigrationReport = {
 };
 
 export function runStorageMigrations(storage = globalThis?.localStorage) {
+  v1.purgeLegacyTokenStorage(storage);
+
   if (!storage) {
     lastMigrationReport = {
       executed: [],
@@ -63,21 +65,22 @@ export function getStorageMigrationReport() {
   return lastMigrationReport;
 }
 
-export function syncSessionStorageAliases(token, user, storage = globalThis?.localStorage) {
+export function syncSessionStorageAliases(_unusedToken, user, storage = globalThis?.localStorage) {
+  v1.purgeLegacyTokenStorage(storage);
   if (!storage) return;
-  if (token === null && user === null) {
-    storage.removeItem(v1.LEGACY_TOKEN_KEY);
+  if (user === null) {
     storage.removeItem(v1.LEGACY_USER_KEY);
-    storage.removeItem(v1.CANONICAL_TOKEN_KEY);
     storage.removeItem(v1.CANONICAL_USER_KEY);
     return;
   }
-  if (token) {
-    storage.setItem(v1.LEGACY_TOKEN_KEY, token);
-    storage.setItem(v1.CANONICAL_TOKEN_KEY, token);
-  }
   if (user) {
-    const serialized = typeof user === 'string' ? user : JSON.stringify(user);
+    let serialized;
+    if (typeof user === 'string') {
+      serialized = user;
+    } else {
+      const { token: _dropToken, accessToken: _dropAccessToken, ...safeUser } = user;
+      serialized = JSON.stringify(safeUser);
+    }
     storage.setItem(v1.LEGACY_USER_KEY, serialized);
     storage.setItem(v1.CANONICAL_USER_KEY, serialized);
   }
