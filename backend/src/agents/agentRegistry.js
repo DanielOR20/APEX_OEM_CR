@@ -43,7 +43,8 @@ export const AGENT_REGISTRY = Object.freeze([
     layer_key: 'discovery_compatibility',
     layer_name: 'Capa 1 · Descubrimiento, Compatibilidad y Visor 3D',
     allowed_roles: ALL_AUTHENTICATED_ROLES,
-    engine: 'determinista_con_llm',
+    engine: 'razonamiento_llm_con_datos',
+    execution_mode: 'razonamiento_llm_con_datos',
     description:
       'Busca piezas en OemPart por código, texto o síntoma, resuelve cadenas de reemplazo superseded_by_code y resume disponibilidad local CR vs. importación.',
   },
@@ -55,7 +56,8 @@ export const AGENT_REGISTRY = Object.freeze([
     layer_key: 'discovery_compatibility',
     layer_name: 'Capa 1 · Descubrimiento, Compatibilidad y Visor 3D',
     allowed_roles: ALL_AUTHENTICATED_ROLES,
-    engine: 'determinista_con_llm',
+    engine: 'razonamiento_llm_con_datos',
+    execution_mode: 'razonamiento_llm_con_datos',
     description:
       'Cruza UserGarage y reemplazos OEM para dictaminar compatible_exacto, compatible_por_reemplazo_oem, no_compatible o evidencia_insuficiente.',
   },
@@ -67,7 +69,8 @@ export const AGENT_REGISTRY = Object.freeze([
     layer_key: 'discovery_compatibility',
     layer_name: 'Capa 1 · Descubrimiento, Compatibilidad y Visor 3D',
     allowed_roles: ALL_AUTHENTICATED_ROLES,
-    engine: 'determinista_con_llm',
+    engine: 'razonamiento_llm_con_datos',
+    execution_mode: 'razonamiento_llm_con_datos',
     description:
       'Combina nodo 3D (mesh_node_id), piezas adyacentes del ensamble, citas técnicas RAG y stock activo en Costa Rica.',
   },
@@ -79,7 +82,8 @@ export const AGENT_REGISTRY = Object.freeze([
     layer_key: 'quoting_workshops_warranty',
     layer_name: 'Capa 2 · Cotización BCCR, Talleres y Garantías',
     allowed_roles: ALL_AUTHENTICATED_ROLES,
-    engine: 'determinista_con_llm',
+    engine: 'razonamiento_llm_con_datos',
+    execution_mode: 'razonamiento_llm_con_datos',
     description:
       'Construye matriz comparativa con pricingService (cheapest_offer, fastest_offer, savings_crc y days_saved) sobre ofertas aprobadas.',
   },
@@ -91,7 +95,8 @@ export const AGENT_REGISTRY = Object.freeze([
     layer_key: 'discovery_compatibility',
     layer_name: 'Capa 1 · Descubrimiento, Compatibilidad y Visor 3D',
     allowed_roles: [USER_ROLES.COMPRADOR, USER_ROLES.ADMIN],
-    engine: 'determinista_con_llm',
+    engine: 'razonamiento_llm_con_datos',
+    execution_mode: 'razonamiento_llm_con_datos',
     description:
       'Detecta códigos OEM candidatos o reemplazados, clasifica criticidad (inmoviliza_moto vs. preventivo) y prepara estructura para PartRequest.',
   },
@@ -103,7 +108,8 @@ export const AGENT_REGISTRY = Object.freeze([
     layer_key: 'quoting_workshops_warranty',
     layer_name: 'Capa 2 · Cotización BCCR, Talleres y Garantías',
     allowed_roles: [USER_ROLES.COMPRADOR, USER_ROLES.COLABORADOR, USER_ROLES.ADMIN],
-    engine: 'determinista_con_llm',
+    engine: 'razonamiento_llm_con_datos',
+    execution_mode: 'razonamiento_llm_con_datos',
     description:
       'Filtra piezas de desgaste/mantenimiento por motocicleta (con respaldo del catálogo vehicular) y calcula kit local vs. importación y ahorro.',
   },
@@ -115,7 +121,8 @@ export const AGENT_REGISTRY = Object.freeze([
     layer_key: 'quoting_workshops_warranty',
     layer_name: 'Capa 2 · Cotización BCCR, Talleres y Garantías',
     allowed_roles: [USER_ROLES.COLABORADOR, USER_ROLES.ADMIN],
-    engine: 'determinista_con_llm',
+    engine: 'razonamiento_llm_con_datos',
+    execution_mode: 'razonamiento_llm_con_datos',
     description:
       'Pre-valida formato OEM, evidence_url, desviación de tarifa >40% antes de moderación y coherencia de días de entrega.',
   },
@@ -127,7 +134,8 @@ export const AGENT_REGISTRY = Object.freeze([
     layer_key: 'quoting_workshops_warranty',
     layer_name: 'Capa 2 · Cotización BCCR, Talleres y Garantías',
     allowed_roles: ALL_AUTHENTICATED_ROLES,
-    engine: 'determinista_con_llm',
+    engine: 'razonamiento_llm_con_datos',
+    execution_mode: 'razonamiento_llm_con_datos',
     description:
       'Sintetiza evidencia RAG con citas verificables, puntaje de respaldo y sugerencia de derivación a Agente #5 o #9 según intención.',
   },
@@ -139,7 +147,8 @@ export const AGENT_REGISTRY = Object.freeze([
     layer_key: 'quoting_workshops_warranty',
     layer_name: 'Capa 2 · Cotización BCCR, Talleres y Garantías',
     allowed_roles: ALL_AUTHENTICATED_ROLES,
-    engine: 'determinista_con_llm',
+    engine: 'razonamiento_llm_con_datos',
+    execution_mode: 'razonamiento_llm_con_datos',
     description:
       'Analiza WarrantyClaim cruzando evidencia, detalle técnico y ventana de garantía sin cerrar automáticamente el caso (auto_closed: false).',
   },
@@ -151,7 +160,8 @@ export const AGENT_REGISTRY = Object.freeze([
     layer_key: 'executive_finance_compliance',
     layer_name: 'Capa 3 · Dirección, Finanzas BCCR y Ley 8968',
     allowed_roles: [USER_ROLES.ADMIN, USER_ROLES.AUDITOR],
-    engine: 'determinista_con_llm',
+    engine: 'razonamiento_llm_con_datos',
+    execution_mode: 'razonamiento_llm_con_datos',
     description:
       'Consolida métricas operativas e indicadores compuestos (catalog_coverage_pct, workshop_approval_rate_pct y operational_bottleneck).',
   },
@@ -163,7 +173,8 @@ export const AGENT_REGISTRY = Object.freeze([
     layer_key: 'executive_finance_compliance',
     layer_name: 'Capa 3 · Dirección, Finanzas BCCR y Ley 8968',
     allowed_roles: [USER_ROLES.ADMIN, USER_ROLES.AUDITOR],
-    engine: 'determinista_con_llm',
+    engine: 'razonamiento_llm_con_datos',
+    execution_mode: 'razonamiento_llm_con_datos',
     description:
       'Desglosa conciliación USD/CRC (pieza, flete, aduana, entrega, margen plataforma vs. liquidación a talleres) contra tasa oficial BCCR.',
   },
@@ -175,7 +186,8 @@ export const AGENT_REGISTRY = Object.freeze([
     layer_key: 'executive_finance_compliance',
     layer_name: 'Capa 3 · Dirección, Finanzas BCCR y Ley 8968',
     allowed_roles: [USER_ROLES.ADMIN, USER_ROLES.AUDITOR],
-    engine: 'determinista_con_llm',
+    engine: 'razonamiento_llm_con_datos',
+    execution_mode: 'razonamiento_llm_con_datos',
     description:
       'Calcula compliance_score (0-100) evaluando políticas vigentes, consentimientos, usuarios anonimizados y solicitudes ARCO pendientes/retenidas.',
   },
@@ -187,7 +199,8 @@ export const AGENT_REGISTRY = Object.freeze([
     layer_key: 'autonomous_supervision_ops',
     layer_name: 'Capa 4 · Motores Autónomos de Riesgo, CRM y Logística',
     allowed_roles: [USER_ROLES.ADMIN],
-    engine: 'determinista_con_llm',
+    engine: 'razonamiento_llm_con_datos',
+    execution_mode: 'razonamiento_llm_con_datos',
     description:
       'Evalúa autenticidad OEM, vigencia superseded_by_code, validez documental de evidence_url y coherencia logística availability_type vs. delivery_days en cola pendiente_aprobacion.',
   },
@@ -199,7 +212,8 @@ export const AGENT_REGISTRY = Object.freeze([
     layer_key: 'autonomous_supervision_ops',
     layer_name: 'Capa 4 · Motores Autónomos de Riesgo, CRM y Logística',
     allowed_roles: [USER_ROLES.ADMIN, USER_ROLES.AUDITOR],
-    engine: 'determinista_con_llm',
+    engine: 'razonamiento_llm_con_datos',
+    execution_mode: 'razonamiento_llm_con_datos',
     description:
       'Realiza análisis estadístico de precios comparando desviación vs. reference_usd y mediana entre talleres para detectar sobreprecio (>40%) y dumping_subvaloracion (<-40%).',
   },
@@ -211,7 +225,8 @@ export const AGENT_REGISTRY = Object.freeze([
     layer_key: 'autonomous_supervision_ops',
     layer_name: 'Capa 4 · Motores Autónomos de Riesgo, CRM y Logística',
     allowed_roles: [USER_ROLES.ADMIN, USER_ROLES.COLABORADOR],
-    engine: 'determinista_con_llm',
+    engine: 'razonamiento_llm_con_datos',
+    execution_mode: 'razonamiento_llm_con_datos',
     description:
       'Detecta stock inmediato en Costa Rica, rebajas bajo referencia OEM y cruza motos en UserGarage con horómetro alto para alimentar postventa CRM.',
   },
@@ -223,7 +238,8 @@ export const AGENT_REGISTRY = Object.freeze([
     layer_key: 'autonomous_supervision_ops',
     layer_name: 'Capa 4 · Motores Autónomos de Riesgo, CRM y Logística',
     allowed_roles: [USER_ROLES.ADMIN, USER_ROLES.AUDITOR],
-    engine: 'determinista_con_llm',
+    engine: 'razonamiento_llm_con_datos',
+    execution_mode: 'razonamiento_llm_con_datos',
     description:
       'Aplica SLA diferenciado (24h local CR vs. 72h importación) sobre órdenes en_transito para clasificar riesgo_moderado y critico_estancado.',
   },
@@ -235,7 +251,8 @@ export const AGENT_REGISTRY = Object.freeze([
     layer_key: 'discovery_compatibility',
     layer_name: 'Capa 1 · Descubrimiento, Compatibilidad y Visor 3D',
     allowed_roles: ALL_AUTHENTICATED_ROLES,
-    engine: 'determinista_con_llm',
+    engine: 'razonamiento_llm_con_datos',
+    execution_mode: 'razonamiento_llm_con_datos',
     description:
       'Analiza pedidos, WishlistAlert y UserGarage para sugerir repuestos OEM complementarios en MySQL y otorgar descuento automático por cliente frecuente (3+ pedidos) del 12%.',
   },
