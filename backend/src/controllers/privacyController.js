@@ -16,7 +16,10 @@ export async function requestDeletion(req, res, next) {
   try {
     const result = await privacyService.requestDataDeletion(
       req.user.id,
-      req.body?.reason,
+      {
+        reason: req.body?.reason,
+        password: req.body?.password,
+      },
       req.user
     );
     return res.status(201).json({
