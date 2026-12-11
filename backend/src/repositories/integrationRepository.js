@@ -48,6 +48,19 @@ export const integrationRepository = {
     });
   },
 
+  async getExchangeRateHistory({ currency = 'USD', limit = 30 } = {}) {
+    const safeLimit = Math.min(Math.max(Number.parseInt(String(limit ?? 30), 10) || 30, 1), 180);
+    return ExchangeRateLog.findAll({
+      where: { currency },
+      order: [
+        ['effective_date', 'DESC'],
+        ['created_at', 'DESC'],
+        ['id', 'DESC'],
+      ],
+      limit: safeLimit,
+    });
+  },
+
   async logExternalIntegration({
     actor_id = null,
     actor_role = 'system',
