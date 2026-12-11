@@ -259,3 +259,8 @@ npm --prefix ".\frontend" run build
 - [Ley N.° 7472 Defensa del Consumidor](./docs/legal/03_LEY_7472_DEFENSA_CONSUMIDOR_Y_COMERCIO.md)
 - [Términos y Convenios con Talleres](./docs/legal/04_TERMINOS_CONDICIONES_Y_CONVENIOS_TALLERES.md)
 - [Documentación de Flujos n8n](./n8n-workflows/README.md)
+
+## Despliegue en Producción
+- **Frontend (Vercel):** https://apex-oem-cr.vercel.app
+- **Backend API (Render):** https://apex-oem-cr.onrender.com/api/v1/health
+
