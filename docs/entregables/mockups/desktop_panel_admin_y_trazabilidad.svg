@@ -1,0 +1,147 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" width="1440" height="900">
+  <defs>
+    <filter id="admShadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#09090B" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+
+  <rect width="1440" height="900" fill="#F5F5F7"/>
+
+  <!-- Navbar Admin Glass -->
+  <g filter="url(#admShadow)">
+    <rect x="40" y="16" width="1360" height="58" rx="29" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <rect x="64" y="29" width="32" height="32" rx="10" fill="#6D28D9"/>
+    <text x="80" y="50" text-anchor="middle" font-family="Inter, sans-serif" font-size="14" font-weight="800" fill="#FFFFFF">A</text>
+    <text x="108" y="50" font-family="Inter, sans-serif" font-size="15" font-weight="800" fill="#09090B">APEX OEM CR · Administración &amp; Auditoría</text>
+
+    <rect x="440" y="30" width="108" height="32" rx="16" fill="#6D28D9"/>
+    <text x="494" y="50" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF">Panel Admin</text>
+    <text x="596" y="50" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#52525B">Moderación</text>
+    <text x="692" y="50" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#52525B">Modelos 3D</text>
+    <text x="790" y="50" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#52525B">Usuarios</text>
+    <text x="874" y="50" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#52525B">Operaciones</text>
+    <text x="974" y="50" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#52525B">Automatización</text>
+    <text x="1096" y="50" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#52525B">Auditoría</text>
+    <circle cx="1328" cy="45" r="18" fill="#18181B"/>
+    <text x="1328" y="50" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" font-weight="700" fill="#FFFFFF">AD</text>
+  </g>
+
+  <!-- Segmented Tabs Admin -->
+  <rect x="40" y="90" width="690" height="44" rx="16" fill="#FFFFFF" stroke="#E5E7EB"/>
+  <rect x="46" y="96" width="190" height="32" rx="12" fill="#F3E8FF"/>
+  <text x="141" y="116" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#6D28D9">Analítica Ejecutiva</text>
+  <text x="330" y="116" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#52525B">CRM &amp; Postventa MX/Enduro</text>
+  <text x="520" y="116" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#52525B">Fotos Curadas OEM</text>
+  <text x="655" y="116" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#52525B">Trazabilidad</text>
+
+  <!-- Top 4 KPI Cards (Calculados desde MySQL) -->
+  <g filter="url(#admShadow)">
+    <rect x="40" y="150" width="325" height="104" rx="20" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="64" y="180" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#52525B">CATÁLOGO OEM CERTIFICADO</text>
+    <text x="64" y="216" font-family="JetBrains Mono, monospace" font-size="28" font-weight="800" fill="#09090B">4,219</text>
+    <text x="64" y="238" font-family="Inter, sans-serif" font-size="11" font-weight="600" fill="#059669">10 marcas 1988–2027 · 18 Kits activos</text>
+
+    <rect x="385" y="150" width="325" height="104" rx="20" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="409" y="180" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#52525B">PIPELINE CRM POSTVENTA</text>
+    <text x="409" y="216" font-family="JetBrains Mono, monospace" font-size="28" font-weight="800" fill="#6D28D9">$14,820</text>
+    <text x="409" y="238" font-family="Inter, sans-serif" font-size="11" font-weight="600" fill="#52525B">12 oportunidades · Alertas Horómetro</text>
+
+    <rect x="730" y="150" width="325" height="104" rx="20" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="754" y="180" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#52525B">ÍNDICE TRAZABILIDAD PROMEDIO</text>
+    <text x="754" y="216" font-family="JetBrains Mono, monospace" font-size="28" font-weight="800" fill="#059669">94.6%</text>
+    <text x="754" y="238" font-family="Inter, sans-serif" font-size="11" font-weight="600" fill="#52525B">Verificación OEM + Evidencia + Auditoría</text>
+
+    <rect x="1075" y="150" width="325" height="104" rx="20" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="1099" y="180" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#52525B">CUMPLIMIENTO LEY N.° 8968</text>
+    <text x="1099" y="216" font-family="JetBrains Mono, monospace" font-size="28" font-weight="800" fill="#09090B">100 / 100</text>
+    <text x="1099" y="238" font-family="Inter, sans-serif" font-size="11" font-weight="600" fill="#6D28D9">17 Motores IA · RAG LegalPolicy activo</text>
+  </g>
+
+  <!-- Fila Media: Graficas SVG Interactivas Reales -->
+  <g filter="url(#admShadow)">
+    <!-- Grafica Donut -->
+    <rect x="40" y="272" width="440" height="250" rx="22" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="64" y="304" font-family="Inter, sans-serif" font-size="15" font-weight="800" fill="#09090B">Órdenes por Estado (MySQL Sequelize)</text>
+    <circle cx="156" cy="406" r="68" fill="none" stroke="#E5E7EB" stroke-width="24"/>
+    <circle cx="156" cy="406" r="68" fill="none" stroke="#059669" stroke-width="24" stroke-dasharray="235 427" transform="rotate(-90 156 406)"/>
+    <circle cx="156" cy="406" r="68" fill="none" stroke="#6D28D9" stroke-width="24" stroke-dasharray="120 427" stroke-dashoffset="-235" transform="rotate(-90 156 406)"/>
+    <circle cx="156" cy="406" r="68" fill="none" stroke="#D97706" stroke-width="24" stroke-dasharray="72 427" stroke-dashoffset="-355" transform="rotate(-90 156 406)"/>
+    <text x="156" y="402" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="20" font-weight="800" fill="#09090B">55%</text>
+    <text x="156" y="420" text-anchor="middle" font-family="Inter, sans-serif" font-size="10" fill="#52525B">Entregadas</text>
+    <!-- Legend -->
+    <rect x="260" y="356" width="12" height="12" rx="3" fill="#059669"/>
+    <text x="280" y="366" font-family="Inter, sans-serif" font-size="12" fill="#18181B">Entregadas (55%)</text>
+    <rect x="260" y="390" width="12" height="12" rx="3" fill="#6D28D9"/>
+    <text x="280" y="400" font-family="Inter, sans-serif" font-size="12" fill="#18181B">En Tránsito CR (28%)</text>
+    <rect x="260" y="424" width="12" height="12" rx="3" fill="#D97706"/>
+    <text x="280" y="434" font-family="Inter, sans-serif" font-size="12" fill="#18181B">Aduana / Confirmadas (17%)</text>
+
+    <!-- Grafica Barras Sistemas OEM -->
+    <rect x="500" y="272" width="440" height="250" rx="22" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="524" y="304" font-family="Inter, sans-serif" font-size="15" font-weight="800" fill="#09090B">Distribución Catálogo por Sistema OEM</text>
+    <text x="524" y="346" font-family="Inter, sans-serif" font-size="11" fill="#52525B">Motor y Cilindro</text>
+    <rect x="650" y="334" width="245" height="16" rx="8" fill="#6D28D9"/>
+    <text x="524" y="382" font-family="Inter, sans-serif" font-size="11" fill="#52525B">Suspensión y Horquilla</text>
+    <rect x="650" y="370" width="198" height="16" rx="8" fill="#0284C7"/>
+    <text x="524" y="418" font-family="Inter, sans-serif" font-size="11" fill="#52525B">Ruedas y Frenos</text>
+    <rect x="650" y="406" width="170" height="16" rx="8" fill="#059669"/>
+    <text x="524" y="454" font-family="Inter, sans-serif" font-size="11" fill="#52525B">Embrague y Arrastre</text>
+    <rect x="650" y="442" width="142" height="16" rx="8" fill="#D97706"/>
+    <text x="524" y="490" font-family="Inter, sans-serif" font-size="11" fill="#52525B">Eléctrico y EFI</text>
+    <rect x="650" y="478" width="110" height="16" rx="8" fill="#18181B"/>
+
+    <!-- Grafica Tendencia 14 Dias -->
+    <rect x="960" y="272" width="440" height="250" rx="22" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="984" y="304" font-family="Inter, sans-serif" font-size="15" font-weight="800" fill="#09090B">Tendencia de Órdenes (Últimos 14 días)</text>
+    <line x1="990" y1="470" x2="1370" y2="470" stroke="#E5E7EB" stroke-width="1.5"/>
+    <polyline points="996,455 1046,432 1096,440 1146,395 1196,408 1246,360 1296,374 1362,334" fill="none" stroke="#6D28D9" stroke-width="3.5"/>
+    <circle cx="1146" cy="395" r="5" fill="#6D28D9"/>
+    <circle cx="1246" cy="360" r="5" fill="#6D28D9"/>
+    <circle cx="1362" cy="334" r="6" fill="#059669" stroke="#FFFFFF" stroke-width="2"/>
+  </g>
+
+  <!-- Panel Inferior: Reporte Automatizado de Trazabilidad OEM -->
+  <g filter="url(#admShadow)">
+    <rect x="40" y="540" width="1360" height="292" rx="24" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="68" y="578" font-family="Inter, sans-serif" font-size="17" font-weight="800" fill="#09090B">Reporte Automatizado de Trazabilidad de Repuestos OEM (Auditoría &amp; Operaciones)</text>
+    <rect x="1080" y="554" width="144" height="36" rx="12" fill="#F3E8FF"/>
+    <text x="1152" y="576" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#6D28D9">Exportar CSV</text>
+    <rect x="1236" y="554" width="140" height="36" rx="12" fill="#18181B"/>
+    <text x="1306" y="576" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF">Imprimir / PDF</text>
+
+    <!-- Cadena de 4 Etapas -->
+    <rect x="68" y="604" width="1308" height="44" rx="12" fill="#F5F5F7" stroke="#E5E7EB"/>
+    <text x="86" y="631" font-family="JetBrains Mono, monospace" font-size="12" font-weight="700" fill="#6D28D9">OEM: 5TA-11311-00-00 · Cilindro YZ450F (Yamaha 2024)</text>
+    <rect x="1180" y="612" width="176" height="28" rx="14" fill="#ECFDF5"/>
+    <text x="1268" y="630" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="#059669">Trazabilidad: 100%</text>
+
+    <rect x="68" y="666" width="312" height="142" rx="16" fill="#FFFFFF" stroke="#DDD6FE"/>
+    <text x="86" y="694" font-family="Inter, sans-serif" font-size="12" font-weight="800" fill="#6D28D9">1. ORIGEN OEM &amp; MODELO</text>
+    <text x="86" y="720" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#09090B">Nivel: Verificado · Nodo Part1</text>
+    <text x="86" y="744" font-family="JetBrains Mono, monospace" font-size="11" fill="#52525B">Ref: $295.00 / ₡151,276</text>
+    <text x="86" y="768" font-family="Inter, sans-serif" font-size="11" fill="#52525B">Sucesor: Vigente sin reemplazo</text>
+
+    <rect x="400" y="666" width="312" height="142" rx="16" fill="#FFFFFF" stroke="#A7F3D0"/>
+    <text x="418" y="694" font-family="Inter, sans-serif" font-size="12" font-weight="800" fill="#059669">2. TALLER &amp; EVIDENCIA</text>
+    <text x="418" y="720" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#09090B">MotoASAP Escazú (Hacienda OK)</text>
+    <text x="418" y="744" font-family="Inter, sans-serif" font-size="11" fill="#52525B">Factura verificada · aprobado_prod.</text>
+    <text x="418" y="768" font-family="JetBrains Mono, monospace" font-size="11" fill="#059669">Stock: 3 · Entrega 1 día CR</text>
+
+    <rect x="732" y="666" width="312" height="142" rx="16" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="750" y="694" font-family="Inter, sans-serif" font-size="12" font-weight="800" fill="#0284C7">3. ÓRDENES &amp; HITOS</text>
+    <text x="750" y="720" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#09090B">Orden #APX-2026-0091</text>
+    <text x="750" y="744" font-family="Inter, sans-serif" font-size="11" fill="#52525B">6/6 hitos: entregada puerta a puerta</text>
+    <text x="750" y="768" font-family="JetBrains Mono, monospace" font-size="11" fill="#52525B">Idempotencia Pago: Verificada</text>
+
+    <rect x="1064" y="666" width="312" height="142" rx="16" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="1082" y="694" font-family="Inter, sans-serif" font-size="12" font-weight="800" fill="#18181B">4. GARANTÍAS &amp; AUDITORÍA</text>
+    <text x="1082" y="720" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="#09090B">0 reclamos abiertos</text>
+    <text x="1082" y="744" font-family="Inter, sans-serif" font-size="11" fill="#52525B">Eventos AuditLog: 4 trazados</text>
+    <text x="1082" y="768" font-family="Inter, sans-serif" font-size="11" fill="#6D28D9">Agente #12/#13/#14 sin alertas</text>
+  </g>
+
+  <!-- Footer Fijo -->
+  <rect x="0" y="856" width="1440" height="44" fill="#FFFFFF" stroke="#E5E7EB"/>
+  <text x="28" y="883" font-family="Inter, sans-serif" font-size="12" fill="#52525B">© 2026 APEX OEM CR · Trazabilidad 3D, Ley N.° 8968, Ley N.° 8454 y BCCR</text>
+  <text x="1412" y="883" text-anchor="end" font-family="Inter, sans-serif" font-size="12" fill="#52525B">Portal Auditoría y Admin · Costa Rica CR</text>
+</svg>
