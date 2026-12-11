@@ -1,4 +1,5 @@
 import { sequelize } from '../config/database.js';
+import { Role } from './Role.js';
 import { User } from './User.js';
 import { LegalPolicy } from './LegalPolicy.js';
 import { UserConsent } from './UserConsent.js';
@@ -32,6 +33,10 @@ import { MotorcycleMaintenancePlan } from './MotorcycleMaintenancePlan.js';
 import { CompatibleHardwareItem } from './CompatibleHardwareItem.js';
 import { ExternalSupplierSource } from './ExternalSupplierSource.js';
 import { CrmLead } from './CrmLead.js';
+
+// --- Roles Normalizados ---
+Role.hasMany(User, { foreignKey: 'role_id', as: 'users', onDelete: 'RESTRICT' });
+User.belongsTo(Role, { foreignKey: 'role_id', as: 'roleRecord' });
 
 // --- Privacidad, Consentimientos, Sesiones y Derechos ARCO ---
 User.hasMany(UserConsent, { foreignKey: 'user_id', as: 'consents', onDelete: 'CASCADE' });
@@ -176,6 +181,7 @@ User.hasMany(CrmLead, { foreignKey: 'user_id', as: 'crmLeads', onDelete: 'SET NU
 CrmLead.belongsTo(User, { foreignKey: 'user_id', as: 'user', onDelete: 'SET NULL' });
 
 export const models = {
+  Role,
   User,
   LegalPolicy,
   UserConsent,
@@ -213,6 +219,7 @@ export const models = {
 
 export {
   sequelize,
+  Role,
   User,
   LegalPolicy,
   UserConsent,
