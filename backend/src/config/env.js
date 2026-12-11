@@ -99,13 +99,17 @@ export const env = Object.freeze({
     }),
   }),
   ai: Object.freeze({
-    provider: process.env.AI_PROVIDER || 'hybrid_local',
+    provider: process.env.AI_PROVIDER || 'openrouter',
     openaiApiKey: process.env.OPENAI_API_KEY || '',
     deepseekApiKey: process.env.DEEPSEEK_API_KEY || '',
     openrouterApiKey: process.env.OPENROUTER_API_KEY || '',
   }),
   n8n: Object.freeze({
     webhookSecret: process.env.N8N_WEBHOOK_SECRET || '',
+    baseUrl: process.env.N8N_WEBHOOK_BASE_URL || process.env.N8N_BASE_URL || '',
+    logisticsWebhookUrl: process.env.N8N_WEBHOOK_LOGISTICS_URL || '',
+    privacyDeletionWebhookUrl: process.env.N8N_WEBHOOK_PRIVACY_DELETION_URL || '',
+    timeoutMs: parsePositiveInt(process.env.N8N_TIMEOUT_MS, 5000),
   }),
   payments: Object.freeze({
     cardProcessor: process.env.PAYMENT_CARD_PROVIDER || 'sandbox_gateway',
