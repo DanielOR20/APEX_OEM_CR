@@ -18,6 +18,7 @@ import { createApp } from '../app.js';
 import { AGENT_REGISTRY, ARCHITECTURE_LAYERS } from '../agents/agentRegistry.js';
 import { createAgentOrchestrator } from '../agents/agentOrchestrator.js';
 import { createLlmClient } from '../agents/llmClient.js';
+import * as aiAgentsFacade from '../services/aiAgentsFacadeService.js';
 import {
   loadMarkdownLegalDocuments,
   retrieveAuthorizedChunksLive,
@@ -1173,5 +1174,89 @@ describe('Arquitectura 4 Capas y Lógica Enriquecida de los 16 Agentes', () => {
     } finally {
       console.warn = warnSpy;
     }
+  });
+
+  test('agentes declaran execution_mode razonamiento_llm_con_datos, fachada expone registro/orquestador y LLM parsea decisión JSON', async () => {
+    expect(
+      AGENT_REGISTRY.every(
+        (a) =>
+          a.execution_mode === 'razonamiento_llm_con_datos' &&
+          a.engine === 'razonamiento_llm_con_datos'
+      )
+    ).toBe(true);
+
+    expect(aiAgentsFacade.AGENT_REGISTRY).toBe(AGENT_REGISTRY);
+    expect(typeof aiAgentsFacade.createAgentOrchestrator).toBe('function');
+    expect(typeof aiAgentsFacade.generateGroundedAgentAnalysis).toBe('function');
+
+    const jsonMockHttp = {
+      async post() {
+        return {
+          data: {
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
+                    clasificacion: 'alerta_riesgo_operativo',
+                    prioridad: 'alta',
+                    recomendaciones_accionables: [
+                      'Solicitar factura OEM verificada antes de aprobar oferta',
+                      'Comparar precio contra mediana histórica de talleres',
+                    ],
+                    confianza: 0.94,
+                    analisis_tecnico:
+                      'Oferta con sobreprecio de 79% sobre referencia USD requiere revisión administrativa.',
+                  }),
+                },
+              },
+            ],
+          },
+        };
+      },
+    };
+
+    const jsonClient = createLlmClient({
+      httpClient: jsonMockHttp,
+      aiConfig: { provider: 'openrouter', openrouterApiKey: 'sk-or-json-test' },
+      allowNetworkInTest: true,
+    });
+
+    const jsonRes = await jsonClient.generateGroundedAgentAnalysis({
+      agentNumber: 13,
+      agentName: 'Moderador Automático de Originalidad y Publicaciones',
+      structuredSystemData: { high_risk_count: 1 },
+      deterministicSummary: 'Resumen base.',
+      citations: ['WorkshopInventory'],
+    });
+
+    expect(jsonRes.ok).toBe(true);
+    expect(jsonRes.execution_mode).toBe('razonamiento_llm_con_datos');
+    expect(jsonRes.decision).toMatchObject({
+      clasificacion: 'alerta_riesgo_operativo',
+      prioridad: 'alta',
+      confianza: 0.94,
+    });
+    expect(jsonRes.decision.recomendaciones_accionables).toHaveLength(2);
+    expect(jsonRes.text).toContain('sobreprecio de 79%');
+
+    // En NODE_ENV=test sin red genera respaldo determinista estructurado completo
+    const fallbackClient = createLlmClient({
+      httpClient: jsonMockHttp,
+      aiConfig: { provider: 'openrouter', openrouterApiKey: 'sk-or-json-test' },
+      allowNetworkInTest: false,
+    });
+    const fb = await fallbackClient.generateGroundedAgentAnalysis({
+      agentNumber: 3,
+      agentName: 'Diagnóstico Horómetro',
+      structuredSystemData: {
+        urgent_services: [{ task_title: 'Cambio de aceite y filtro' }],
+      },
+      deterministicSummary: 'Servicio vencido a las 15h.',
+      citations: ['MotorHourReading'],
+    });
+    expect(fb.usedFallback).toBe(true);
+    expect(fb.decision.clasificacion).toBe('mantenimiento_preventivo_urgente');
+    expect(fb.decision.prioridad).toBe('alta');
+    expect(fb.decision.recomendaciones_accionables.length).toBeGreaterThan(0);
   });
 });

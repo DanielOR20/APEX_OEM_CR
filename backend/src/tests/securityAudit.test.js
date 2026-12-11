@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { jest } from '@jest/globals';
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
@@ -375,5 +376,31 @@ describe('Paso 9: Offensive Security Audit (Magic Bytes, Anti-XSS, Anti-SSRF & C
       { user_id: 88 }
     );
     expect(requestedWishlistUserIds).toEqual([4, 88]);
+  });
+
+  test('env.js elimina literales fallback, usa secretos efímeros en test y bloquea arranque en development sin JWT_SECRET', () => {
+    const envSource = fs.readFileSync(
+      path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../config/env.js'),
+      'utf8'
+    );
+    expect(envSource).not.toContain('apex_oem_cr_dev_fallback_secret');
+    expect(envSource).not.toContain('apex_oem_cr_wa_verify_2026');
+
+    expect(env.jwt.secret).toMatch(/^[a-f0-9]{64}$|.{20,}/);
+    expect(env.security.dataEncryptionKey).toBeTruthy();
+    expect(env.integrations.whatsapp.verifyToken).toBeTruthy();
+
+    const exitCalls = [];
+    const logs = [];
+    const devCheck = validateProductionSecrets({
+      activeNodeEnv: 'development',
+      jwtSecret: '',
+      dataEncryptionKey: '',
+      exitFn: (c) => exitCalls.push(c),
+      logger: { error: (m) => logs.push(m) },
+    });
+    expect(devCheck.ok).toBe(false);
+    expect(exitCalls).toEqual([1]);
+    expect(logs[0]).toContain('JWT_SECRET');
   });
 });

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
@@ -27,6 +28,15 @@ function parseCorsOrigins(rawValue) {
 
 const nodeEnv = process.env.NODE_ENV || 'development';
 const isProduction = nodeEnv === 'production';
+const isTest = nodeEnv === 'test';
+
+const ephemeralTestSecrets = isTest
+  ? Object.freeze({
+      jwtSecret: crypto.randomBytes(32).toString('hex'),
+      dataEncryptionKey: crypto.randomBytes(32).toString('hex'),
+      whatsappVerifyToken: crypto.randomBytes(32).toString('hex'),
+    })
+  : null;
 
 export const env = Object.freeze({
   nodeEnv,
@@ -44,13 +54,15 @@ export const env = Object.freeze({
     logging: process.env.DB_LOGGING === 'true',
   }),
   jwt: Object.freeze({
-    secret: isProduction
-      ? process.env.JWT_SECRET || ''
-      : process.env.JWT_SECRET || 'apex_oem_cr_dev_fallback_secret',
+    secret:
+      process.env.JWT_SECRET ||
+      (isTest ? ephemeralTestSecrets.jwtSecret : ''),
     expiresIn: process.env.JWT_EXPIRES_IN || '8h',
   }),
   security: Object.freeze({
-    dataEncryptionKey: process.env.DATA_ENCRYPTION_KEY || '',
+    dataEncryptionKey:
+      process.env.DATA_ENCRYPTION_KEY ||
+      (isTest ? ephemeralTestSecrets.dataEncryptionKey : ''),
   }),
   integrations: Object.freeze({
     bccr: Object.freeze({
@@ -69,9 +81,9 @@ export const env = Object.freeze({
     whatsapp: Object.freeze({
       accessToken: process.env.WHATSAPP_ACCESS_TOKEN || '',
       phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID || '',
-      verifyToken: isProduction
-        ? process.env.WHATSAPP_VERIFY_TOKEN || ''
-        : process.env.WHATSAPP_VERIFY_TOKEN || 'apex_oem_cr_wa_verify_2026',
+      verifyToken:
+        process.env.WHATSAPP_VERIFY_TOKEN ||
+        (isTest ? ephemeralTestSecrets.whatsappVerifyToken : ''),
       appSecret: process.env.WHATSAPP_APP_SECRET || '',
       businessNumber: process.env.WHATSAPP_BUSINESS_NUMBER || '50680002739',
       apiVersion: process.env.WHATSAPP_API_VERSION || 'v20.0',
@@ -136,7 +148,7 @@ export function validateProductionSecrets({
   exitFn = (code) => process.exit(code),
   logger = console,
 } = {}) {
-  if (activeNodeEnv !== 'production') {
+  if (activeNodeEnv === 'test') {
     return { ok: true, missing: [] };
   }
 
@@ -144,16 +156,20 @@ export function validateProductionSecrets({
   const cleanJwt = String(jwtSecret || '').trim();
   const cleanEnc = String(dataEncryptionKey || '').trim();
 
-  if (!cleanJwt || cleanJwt.length < 32) {
-    missing.push('JWT_SECRET (mínimo 32 caracteres)');
-  }
-  if (!cleanEnc || cleanEnc.length < 32) {
-    missing.push('DATA_ENCRYPTION_KEY (mínimo 32 caracteres)');
+  if (activeNodeEnv === 'production') {
+    if (!cleanJwt || cleanJwt.length < 32) {
+      missing.push('JWT_SECRET (mínimo 32 caracteres)');
+    }
+    if (!cleanEnc || cleanEnc.length < 32) {
+      missing.push('DATA_ENCRYPTION_KEY (mínimo 32 caracteres)');
+    }
+  } else if (!cleanJwt) {
+    missing.push('JWT_SECRET');
   }
 
   if (missing.length > 0) {
     logger.error(
-      `[SECURITY FATAL] Secretos obligatorios faltantes o inseguros en producción: ${missing.join(
+      `[SECURITY FATAL] Secretos obligatorios faltantes o inseguros en ${activeNodeEnv}: ${missing.join(
         ', '
       )}. Deteniendo servidor.`
     );
@@ -164,7 +180,7 @@ export function validateProductionSecrets({
   return { ok: true, missing: [] };
 }
 
-if (isProduction) {
+if (isProduction || nodeEnv === 'development') {
   validateProductionSecrets();
 }
 

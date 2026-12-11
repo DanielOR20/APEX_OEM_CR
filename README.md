@@ -135,17 +135,21 @@ npm --prefix ".\frontend" run dev
 
 ## 5. Pruebas Automatizadas y Compilación
 
-Ejecute en **Windows PowerShell**:
+Ejecute en **Windows PowerShell** desde la raíz de `APEX-OEM-CR`:
 
 ```powershell
-# Pruebas unitarias y de integración del Backend (Jest + Supertest)
-npm --prefix ".\backend" test
+# Pruebas unitarias y de integración del Backend directamente desde la raíz
+npm test
+
+# Equivalentes explícitos para backend y compilación productiva del frontend
+npm --prefix backend test
+npm run build:frontend
 
 # Ejecutar una suite específica (ej. IA OpenRouter, RAG dinámico y webhooks n8n)
-npm --prefix ".\backend" test -- src/tests/agentsAndN8n.test.js
+npm --prefix backend test -- src/tests/agentsAndN8n.test.js
 
-# Compilación de producción del Frontend (Vite + React + Tailwind + Three.js)
-npm --prefix ".\frontend" run build
+# Compilación de producción directa del Frontend (Vite + React + Tailwind + Three.js)
+npm --prefix frontend run build
 ```
 
 > **Nota sobre pruebas de integración con MySQL:** Las suites unitarias y HTTP simuladas corren sin MySQL activo; las suites de integración completa contra base de datos requieren el servicio local MySQL en ejecución y las credenciales configuradas en `backend/.env`.
@@ -169,12 +173,12 @@ npm --prefix ".\frontend" run build
 | `DB_SSL_REJECT_UNAUTHORIZED` | Opcional | `false` | Verifica estrictamente CA del certificado MySQL SSL. |
 | `DB_SYNC` | No (`false` en prod) | `true` (dev) | Sincronización automática de esquemas Sequelize. |
 | `DB_LOGGING` | No | `false` | Imprime trazas SQL de Sequelize en consola. |
-| `JWT_SECRET` | **Sí (`>= 32` chars)** | *(obligatoria en prod)* | Secreto para firma HS256 de tokens JWT. Detiene arranque en producción si falta o es menor a 32 caracteres. |
+| `JWT_SECRET` | **Sí** (prod y dev) | *(obligatoria en prod y dev; efímera en `test`)* | Secreto HS256 para JWT. Detiene arranque en `production` (`< 32` chars) y `development` si falta; en `test` usa valor aleatorio efímero. |
 | `JWT_EXPIRES_IN` | No | `8h` | Tiempo de vida de tokens de acceso JWT. |
-| `DATA_ENCRYPTION_KEY` | **Sí (`>= 32` chars / 64 hex)** | *(obligatoria en prod)* | Llave maestra `AES-256-GCM` para cifrar `national_id` y `exact_address` en reposo. Detiene arranque si falta en producción. |
+| `DATA_ENCRYPTION_KEY` | **Sí (`>= 32` chars / 64 hex)** | *(obligatoria en prod; efímera en `test`)* | Llave maestra `AES-256-GCM` para cifrar `national_id` y `exact_address` en reposo. Detiene arranque si falta en producción. |
 | `ENFORCE_JWT_DB_CHECK` | No | *(auto excepto en unit tests)* | Fuerza validación en BD de estado `activo` y rol real en cada petición JWT. |
 | `CORS_ORIGIN` / `CORS_ORIGINS` | **Sí** | `https://apex-oem-cr.vercel.app` | Lista separada por comas (soporta `*` en subdominios) de orígenes CORS autorizados. |
-| `AI_PROVIDER` | No | `openrouter` | Proveedor LLM activo (`openrouter`, `deepseek`, `openai`, `hybrid_local`). |
+| `AI_PROVIDER` | No | `openrouter` *(por defecto para la demo)* | Proveedor LLM por defecto para análisis y clasificación JSON sobre `structuredSystemData` (`openrouter`, `deepseek`, `openai`, `hybrid_local`). |
 | `OPENROUTER_API_KEY` | Recomendada (para IA viva) | `""` | API Key de OpenRouter para análisis con `structuredSystemData`. Si falta, aplica respaldo determinista. |
 | `DEEPSEEK_API_KEY` | Opcional | `""` | API Key alternativa cuando `AI_PROVIDER=deepseek`. |
 | `OPENAI_API_KEY` | Opcional | `""` | API Key alternativa cuando `AI_PROVIDER=openai`. |
@@ -192,7 +196,7 @@ npm --prefix ".\frontend" run build
 | `HACIENDA_API_URL` | No | `https://api.hacienda.go.cr/fe/ae` | Endpoint de consulta de situación tributaria del Ministerio de Hacienda CR. |
 | `HACIENDA_TIMEOUT_MS` | No | `6000` | Timeout HTTP hacia Hacienda (ms). |
 | `WHATSAPP_APP_SECRET` | **Sí** (si usa webhook WhatsApp) | `""` | Secreto de Meta Cloud API para validar HMAC-SHA256 (`x-hub-signature-256`, modo fail-closed). |
-| `WHATSAPP_VERIFY_TOKEN` | **Sí** (si usa webhook WhatsApp) | `apex_oem_cr_wa_verify_2026` (dev) | Token de verificación de suscripción del webhook WhatsApp. |
+| `WHATSAPP_VERIFY_TOKEN` | **Sí** (si usa webhook WhatsApp) | *(sin secreto fijo; efímero en `test`)* | Token de verificación de suscripción del webhook WhatsApp Cloud API. |
 | `WHATSAPP_ACCESS_TOKEN` | Opcional | `""` | Bearer token de WhatsApp Cloud API. |
 | `WHATSAPP_PHONE_NUMBER_ID` | Opcional | `""` | ID del número emisor en WhatsApp Business Cloud API. |
 | `WHATSAPP_BUSINESS_NUMBER` | No | `50680002739` | Número comercial de soporte para enlaces directos `wa.me`. |
@@ -238,9 +242,11 @@ npm --prefix ".\frontend" run build
 ## 7. Documentación Técnica y Académica (`docs/`)
 
 ### Documentación Académica y de Ingeniería
-- [Anteproyecto Formal](./docs/ANTEPROYECTO.md)
+- [Anteproyecto Formal (Markdown)](./docs/ANTEPROYECTO.md)
+- [Anteproyecto Formal Exportado (Word OOXML)](./docs/entregables/Anteproyecto_APEX_OEM_CR.docx)
 - [Requerimientos Funcionales, No Funcionales e Historias de Usuario](./docs/REQUERIMIENTOS_Y_HU.md)
 - [Libro de Marca, Sistema de Diseño iOS y Mockups](./docs/LIBRO_DE_MARCA_Y_MOCKUPS.md)
+- [Mockups Vectoriales Desktop y Móvil](./docs/entregables/mockups/) (`desktop_catalogo_y_visor_3d.svg`, `desktop_panel_admin_y_trazabilidad.svg`, `mobile_garaje_y_horas_motor.svg`, `mobile_lista_deseos_y_checkout_bccr.svg`)
 - [Cronograma de Sprints, Hitos y Entregables](./docs/CRONOGRAMA.md)
 - [Directorio de Entregables Adjuntos](./docs/entregables/.gitkeep)
 
