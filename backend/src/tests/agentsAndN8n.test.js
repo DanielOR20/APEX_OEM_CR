@@ -8,13 +8,24 @@ import {
   AI_EXECUTION_STATUSES,
   AVAILABILITY_TYPES,
   MODERATION_STATUSES,
+  ORDER_STATUSES,
   USER_ROLES,
   USER_STATUSES,
+  WORKSHOP_APPROVAL_STATUSES,
 } from '../config/constants.js';
 import { env } from '../config/env.js';
 import { createApp } from '../app.js';
 import { AGENT_REGISTRY, ARCHITECTURE_LAYERS } from '../agents/agentRegistry.js';
 import { createAgentOrchestrator } from '../agents/agentOrchestrator.js';
+import { createLlmClient } from '../agents/llmClient.js';
+import {
+  loadMarkdownLegalDocuments,
+  retrieveAuthorizedChunksLive,
+} from '../agents/ragKnowledgeBase.js';
+import { createN8nClient } from '../integrations/n8nClient.js';
+import { createAdminModerationService } from '../services/adminModerationService.js';
+import { createOrderAndLogisticsService } from '../services/orderAndLogisticsService.js';
+import { createPrivacyService } from '../services/privacyService.js';
 import { createPricingService } from '../services/pricingService.js';
 import { createWishlistService } from '../services/wishlistService.js';
 import {
@@ -896,5 +907,271 @@ describe('Arquitectura 4 Capas y Lógica Enriquecida de los 16 Agentes', () => {
       { user_id: 77 }
     );
     expect(requestedRecUserIds).toEqual([4, 77]);
+  });
+
+  test('env.ai.provider usa openrouter por defecto y llmClient.generateGroundedAgentAnalysis envía structuredSystemData sanitizado', async () => {
+    if (!process.env.AI_PROVIDER) {
+      expect(env.ai.provider).toBe('openrouter');
+    }
+
+    const postedCalls = [];
+    const mockHttp = {
+      async post(url, body, opts) {
+        postedCalls.push({ url, body, opts });
+        return {
+          data: {
+            choices: [
+              {
+                message: {
+                  content: 'Análisis fundamentado: Cilindro 5TA-11311-00-00 disponible por $210 USD.',
+                },
+              },
+            ],
+          },
+        };
+      },
+    };
+
+    const client = createLlmClient({
+      httpClient: mockHttp,
+      aiConfig: {
+        provider: 'openrouter',
+        openrouterApiKey: 'sk-or-test-key-123456',
+        deepseekApiKey: '',
+        openaiApiKey: '',
+      },
+      allowNetworkInTest: true,
+    });
+
+    const res = await client.generateGroundedAgentAnalysis({
+      agentName: 'Buscador Inteligente OEM',
+      layerName: 'Capa 1 · Descubrimiento',
+      userQuery: 'Cilindro 5TA-11311-00-00 correo juan@apexcr.com',
+      structuredSystemData: {
+        oem_code: '5TA-11311-00-00',
+        price_usd: 210,
+        national_id: '1-1111-1111',
+        exact_address: 'Curridabat, 200m este',
+        email: 'secreto@apexcr.com',
+      },
+      deterministicSummary: '1 repuesto encontrado: 5TA-11311-00-00.',
+      citations: ['OemPart (Sequelize)'],
+    });
+
+    expect(res.ok).toBe(true);
+    expect(res.provider).toBe('openrouter');
+    expect(postedCalls).toHaveLength(1);
+    expect(postedCalls[0].url).toBe('https://openrouter.ai/api/v1/chat/completions');
+    expect(postedCalls[0].opts.headers.Authorization).toBe('Bearer sk-or-test-key-123456');
+
+    const promptText = postedCalls[0].body.messages[1].content;
+    expect(promptText).toContain('structuredSystemData');
+    expect(promptText).toContain('5TA-11311-00-00');
+    expect(promptText).not.toContain('1-1111-1111');
+    expect(promptText).not.toContain('Curridabat, 200m este');
+    expect(promptText).not.toContain('juan@apexcr.com');
+
+    // En NODE_ENV=test sin allowNetworkInTest no llama red externa y retorna respaldo determinista
+    const testGuardedClient = createLlmClient({
+      httpClient: mockHttp,
+      aiConfig: { provider: 'openrouter', openrouterApiKey: 'sk-or-test-key-123456' },
+      allowNetworkInTest: false,
+    });
+    const fallbackTestRes = await testGuardedClient.generateGroundedAgentAnalysis({
+      agentName: 'Buscador Inteligente OEM',
+      deterministicSummary: 'Resumen determinista local.',
+    });
+    expect(fallbackTestRes.usedFallback).toBe(true);
+    expect(fallbackTestRes.provider).toBe('deterministic_local');
+    expect(fallbackTestRes.text).toBe('Resumen determinista local.');
+  });
+
+  test('RAG indexa dinámicamente LegalPolicy de BD y archivos Markdown de docs/legal/', async () => {
+    const markdownDocs = loadMarkdownLegalDocuments();
+    expect(
+      markdownDocs.some((d) => d.docTitle.includes('politica_privacidad_ley8968.md'))
+    ).toBe(true);
+    expect(
+      markdownDocs.some((d) => d.docTitle.includes('terminos_condiciones_ia.md'))
+    ).toBe(true);
+
+    const mockPolicyModel = {
+      async findAll() {
+        return [
+          {
+            id: 99,
+            policy_type: 'privacidad',
+            version: 'v9.9-live',
+            title: 'Política Dinámica BD Ley 8968',
+            content:
+              'La conservación contable mínima en MySQL es 5 años y OpenRouter recibe datos sin PII tras redacción automática.',
+            is_active: true,
+          },
+        ];
+      },
+    };
+
+    const liveRag = await retrieveAuthorizedChunksLive(
+      'conservacion contable OpenRouter PII Ley 8968',
+      { topK: 4, minScore: 0.15, policyModel: mockPolicyModel }
+    );
+    expect(liveRag.found).toBe(true);
+    expect(liveRag.citations.some((c) => c.includes('Política Dinámica BD Ley 8968 v9.9-live'))).toBe(
+      true
+    );
+
+    // Respaldo seguro cuando BD no responde
+    const offlineRag = await retrieveAuthorizedChunksLive('supervision humana agentes OpenRouter', {
+      topK: 3,
+      minScore: 0.15,
+      policyModel: {
+        async findAll() {
+          throw new Error('DB_UNAVAILABLE');
+        },
+      },
+    });
+    expect(offlineRag.found).toBe(true);
+    expect(offlineRag.citations.length).toBeGreaterThan(0);
+  });
+
+  test('n8nClient y servicios disparan webhooks 02 y 03 con x-n8n-secret sin bloquear ante fallo de red', async () => {
+    const dispatches = [];
+    const auditLogs = [];
+    const mockHttp = {
+      async post(url, payload, config) {
+        if (url.includes('failing-endpoint')) {
+          throw new Error('ETIMEDOUT');
+        }
+        dispatches.push({ url, payload, headers: config.headers });
+        return { status: 200, data: { received: true } };
+      },
+    };
+
+    const n8nSvc = createN8nClient({
+      httpClient: mockHttp,
+      n8nConfig: {
+        webhookSecret: 'sec_test_n8n_2026',
+        logisticsWebhookUrl: 'https://n8n.mock.cr/webhook/apex-oem-events',
+        privacyDeletionWebhookUrl: 'https://n8n.mock.cr/webhook/apex-ley8968-baja',
+        timeoutMs: 3000,
+      },
+      auditRepo: {
+        async logAction(entry) {
+          auditLogs.push(entry);
+          return entry;
+        },
+      },
+    });
+
+    const modSvc = createAdminModerationService({
+      operationsRepo: {
+        async findWorkshopById() {
+          return { id: 12, business_name: 'Taller Escazú MX' };
+        },
+        async updateWorkshopReview(id, patch) {
+          return { id, ...patch };
+        },
+        async findInventoryItemById() {
+          return { id: 33, oem_part_id: 5, workshop_id: 12, moderation_status: 'pendiente_aprobacion' };
+        },
+        async updateInventoryModeration(id, patch) {
+          return { id, ...patch };
+        },
+      },
+      auditRepo: { async logAction(e) { auditLogs.push(e); return e; } },
+      rateService: { async getCurrentRate() { return { sell_rate: 512.8 }; } },
+      n8nSvc,
+      runInTransaction: async (cb) => cb({}),
+    });
+
+    await modSvc.reviewWorkshop(1, 12, WORKSHOP_APPROVAL_STATUSES.APROBADO, 'Aprobado');
+    await modSvc.moderateInventoryItem(1, 33, MODERATION_STATUSES.APROBADO_PRODUCCION, 'OK');
+
+    const orderSvc = createOrderAndLogisticsService({
+      operationsRepo: {
+        async findOrderWithTracking() {
+          return {
+            id: 50,
+            order_code: 'APEX-2026-0050',
+            buyer_id: 4,
+            status: ORDER_STATUSES.CONFIRMADA,
+            workshop: { user_id: 3 },
+          };
+        },
+        async createTrackingEvent(data) { return { id: 1, ...data }; },
+        async updateOrderFields() {},
+      },
+      auditRepo: { async logAction(e) { auditLogs.push(e); return e; } },
+      n8nSvc,
+      runInTransaction: async (cb) => cb({}),
+    });
+
+    await orderSvc.addTrackingMilestone({ id: 1, role: USER_ROLES.ADMIN }, 50, {
+      milestone: ORDER_STATUSES.DESPACHO_ORIGEN,
+      description: 'Despachado desde Miami',
+      location: 'Miami FL',
+    });
+
+    const privSvc = createPrivacyService({
+      userRepo: {
+        async findById() {
+          return {
+            id: 4,
+            full_name: 'Ana Mora',
+            email: 'ana@apexcr.com',
+            role: USER_ROLES.COMPRADOR,
+            status: USER_STATUSES.ACTIVO,
+          };
+        },
+        async anonymizePersonalData() {
+          return { id: 4, status: USER_STATUSES.ANONIMIZADO };
+        },
+      },
+      legalRepo: {
+        async getUserRetentionSummary() {
+          return { activeTransitOrdersCount: 0, openWarrantyClaimsCount: 0, totalOrdersCount: 0 };
+        },
+        async createDeletionRequest(d) { return { id: 91, ...d }; },
+      },
+      auditRepo: { async logAction(e) { auditLogs.push(e); return e; } },
+      emailClient: { async sendEmail() { return { ok: true }; } },
+      n8nSvc,
+      requirePasswordVerification: false,
+      runInTransaction: async (cb) => cb({}),
+    });
+
+    await privSvc.requestDataDeletion(4, { reason: 'Solicitud de supresión ARCO completa.' });
+
+    // Esperar microtasks no bloqueantes de webhooks y auditoría
+    await new Promise((r) => setTimeout(r, 25));
+
+    expect(dispatches.length).toBe(4);
+    expect(dispatches[0].headers['x-n8n-secret']).toBe('sec_test_n8n_2026');
+    expect(dispatches[0].payload.event_type).toBe('taller_aprobado');
+    expect(dispatches[1].payload.event_type).toBe('repuesto_publicado');
+    expect(dispatches[2].payload.event_type).toBe('hito_logistico');
+    expect(dispatches[3].url).toBe('https://n8n.mock.cr/webhook/apex-ley8968-baja');
+    expect(dispatches[3].payload.user_id).toBe(4);
+
+    // Si n8n falla por timeout de red, triggerAccountDeletionWorkflow devuelve ok=false sin lanzar excepción
+    const failingN8n = createN8nClient({
+      httpClient: mockHttp,
+      n8nConfig: {
+        webhookSecret: 'sec_test_n8n_2026',
+        privacyDeletionWebhookUrl: 'https://failing-endpoint.mock/webhook',
+      },
+      auditRepo: { async logAction(e) { auditLogs.push(e); return e; } },
+    });
+    const warnSpy = console.warn;
+    console.warn = () => {};
+    try {
+      const failRes = await failingN8n.triggerAccountDeletionWorkflow({
+        user_id: 4,
+        reason: 'Prueba resiliencia',
+      });
+      expect(failRes.ok).toBe(false);
+    } finally {
+      console.warn = warnSpy;
+    }
   });
 });
