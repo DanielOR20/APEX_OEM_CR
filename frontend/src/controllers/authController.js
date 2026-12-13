@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getDashboardPathForRole, useAuth } from '../context/AuthContext.jsx';
 import { syncSessionStorageAliases } from '../migrations/storageMigrationRunner.js';
+import { setInMemoryAuthToken } from '../services/apiClient.js';
 import { extractApiError } from '../middlewares/httpAuthMiddleware.js';
 import {
   hasCompleteCostaRicaDeliveryProfile,
@@ -197,7 +198,8 @@ export function useAuthController() {
       }
       const res = await authService.loginWithGoogle(payload);
       if (res?.token && res?.user) {
-        syncSessionStorageAliases(res.token, res.user);
+        setInMemoryAuthToken(res.token);
+        syncSessionStorageAliases(undefined, res.user);
         await auth.refreshProfile?.();
       }
       return {
@@ -224,7 +226,8 @@ export function useAuthController() {
       }
       const res = await authService.verifyPhoneOtp(payload);
       if (res?.token && res?.user) {
-        syncSessionStorageAliases(res.token, res.user);
+        setInMemoryAuthToken(res.token);
+        syncSessionStorageAliases(undefined, res.user);
         await auth.refreshProfile?.();
       }
       return {

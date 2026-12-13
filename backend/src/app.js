@@ -15,6 +15,7 @@ import {
   requestSanitizer,
 } from './middlewares/requestSanitizer.js';
 import { authenticateJWT } from './middlewares/authMiddleware.js';
+import { csrfProtectionMiddleware } from './middlewares/csrfProtectionMiddleware.js';
 import apiRoutes from './routes/index.js';
 import crmRoutes from './routes/crmRoutes.js';
 import { AppError, notFoundHandler, errorHandler } from './middlewares/errorHandler.js';
@@ -79,7 +80,6 @@ export function createApp() {
       },
     })
   );
-  app.use(express.urlencoded({ extended: true, limit: '1mb' }));
   app.use(hpp());
   app.use(requestSanitizer);
   app.use(guardServerComputedFieldsMiddleware);
@@ -138,6 +138,7 @@ export function createApp() {
     });
   });
 
+  app.use(API_PREFIX, csrfProtectionMiddleware);
   app.use(`${API_PREFIX}/admin/crm`, apiLimiter, crmRoutes);
   app.use(API_PREFIX, apiLimiter, apiRoutes);
 

@@ -13,6 +13,7 @@ import { app } from '../app.js';
 import { encryptPII } from '../utils/cryptoVault.js';
 import { authService } from '../services/authService.js';
 import { login as loginController, logout as logoutController } from '../controllers/authController.js';
+import { csrfProtectionMiddleware } from '../middlewares/csrfProtectionMiddleware.js';
 import { verifyWebhookAuth } from '../middlewares/webhookAuthMiddleware.js';
 import { createAiAgentService } from '../services/aiAgentService.js';
 import {
@@ -482,6 +483,7 @@ describe('Paso 9: Offensive Security Audit (Magic Bytes, Anti-XSS, Anti-SSRF & C
     const badOrder = await request(app)
       .post('/api/v1/orders')
       .set('Cookie', `apex_access_token=${buyerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
       .send({ workshop_id: 'no-num', acquisition_mode: '' });
     expect(badOrder.status).toBe(400);
     expect(badOrder.body.error.code).toBe('VALIDATION_ERROR');
@@ -489,6 +491,7 @@ describe('Paso 9: Offensive Security Audit (Magic Bytes, Anti-XSS, Anti-SSRF & C
     const badPrivacy = await request(app)
       .post('/api/v1/privacy/deletion-request')
       .set('Cookie', `apex_access_token=${buyerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
       .send({ reason: '12' });
     expect(badPrivacy.status).toBe(400);
     expect(badPrivacy.body.error.code).toBe('VALIDATION_ERROR');
@@ -496,8 +499,119 @@ describe('Paso 9: Offensive Security Audit (Magic Bytes, Anti-XSS, Anti-SSRF & C
     const badAi = await request(app)
       .post('/api/v1/ai/specialized/execute')
       .set('Cookie', `apex_access_token=${buyerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
       .send({});
     expect(badAi.status).toBe(400);
     expect(badAi.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  test('protección CSRF bloquea POST con cookie desde Origin no permitido o sin X-Requested-With, y app.js omite express.urlencoded', async () => {
+    const buyerToken = jwt.sign(
+      { id: 4, email: 'daniel@apexcr.com', role: USER_ROLES.COMPRADOR, status: USER_STATUSES.ACTIVO },
+      env.jwt.secret,
+      { expiresIn: '1h' }
+    );
+
+    const noHeaderCookiePost = await request(app)
+      .post('/api/v1/orders')
+      .set('Cookie', `apex_access_token=${buyerToken}`)
+      .send({ workshop_id: 1, acquisition_mode: 'direct_order' });
+    expect(noHeaderCookiePost.status).toBe(403);
+    expect(noHeaderCookiePost.body.error.code).toBe('CSRF_VALIDATION_FAILED');
+    expect(noHeaderCookiePost.body.error.message).toContain('CSRF validation failed');
+
+    const maliciousOriginPost = await request(app)
+      .post('/api/v1/orders')
+      .set('Origin', 'https://attacker.malicious.test')
+      .set('Cookie', `apex_access_token=${buyerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ workshop_id: 1, acquisition_mode: 'direct_order' });
+    expect(maliciousOriginPost.status).toBe(403);
+    expect(['CORS_ORIGIN_FORBIDDEN', 'CSRF_VALIDATION_FAILED']).toContain(
+      maliciousOriginPost.body.error.code
+    );
+
+    // Verifica además que csrfProtectionMiddleware por sí solo rechace un Origin no autorizado
+    const fakeReqDisallowedOrigin = {
+      method: 'POST',
+      originalUrl: '/api/v1/orders',
+      headers: { cookie: `apex_access_token=${buyerToken}` },
+      get(headerName) {
+        const lower = String(headerName || '').toLowerCase();
+        if (lower === 'origin') return 'https://attacker.malicious.test';
+        if (lower === 'x-requested-with') return 'XMLHttpRequest';
+        return undefined;
+      },
+    };
+    let csrfNextErr = null;
+    csrfProtectionMiddleware(fakeReqDisallowedOrigin, {}, (err) => {
+      csrfNextErr = err || null;
+    });
+    expect(csrfNextErr).toBeTruthy();
+    expect(csrfNextErr.statusCode).toBe(403);
+    expect(csrfNextErr.code).toBe('CSRF_VALIDATION_FAILED');
+    expect(csrfNextErr.message).toContain('CSRF validation failed');
+
+    const maliciousRefererPost = await request(app)
+      .post('/api/v1/orders')
+      .set('Referer', 'https://attacker.malicious.test/form.html')
+      .set('Cookie', `apex_access_token=${buyerToken}`)
+      .set('X-Requested-With', 'XMLHttpRequest')
+      .send({ workshop_id: 1, acquisition_mode: 'direct_order' });
+    expect(maliciousRefererPost.status).toBe(403);
+    expect(maliciousRefererPost.body.error.code).toBe('CSRF_VALIDATION_FAILED');
+    expect(maliciousRefererPost.body.error.message).toContain('CSRF validation failed');
+
+    // Webhooks externos siguen exentos de CSRF (responden 401 por firma/secreto, nunca 403 CSRF)
+    const webhookWithoutOrigin = await request(app)
+      .post('/api/v1/n8n/webhooks/notifications')
+      .send({ event: 'order_update' });
+    expect(webhookWithoutOrigin.status).toBe(401);
+
+    const testFileDir = path.dirname(fileURLToPath(import.meta.url));
+    const appSource = fs.readFileSync(path.resolve(testFileDir, '../app.js'), 'utf8');
+    expect(appSource).not.toMatch(/express\.urlencoded\s*\(/);
+    expect(appSource).toContain('csrfProtectionMiddleware');
+  });
+
+  test('ningún archivo de frontend/src persiste JWT en localStorage ni sessionStorage', () => {
+    const testFileDir = path.dirname(fileURLToPath(import.meta.url));
+    const frontendSrcDir = path.resolve(testFileDir, '../../../frontend/src');
+    const collectedFiles = [];
+
+    function walkDir(dirPath) {
+      for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
+        const fullPath = path.join(dirPath, entry.name);
+        if (entry.isDirectory()) {
+          walkDir(fullPath);
+        } else if (/\.(js|jsx)$/i.test(entry.name)) {
+          collectedFiles.push(fullPath);
+        }
+      }
+    }
+
+    walkDir(frontendSrcDir);
+    expect(collectedFiles.length).toBeGreaterThan(20);
+
+    const tokenStorageWriteOrReadPattern =
+      /(?:localStorage|sessionStorage)\.(?:setItem|getItem)\s*\([^)]*(?:token|jwt|access_token)/i;
+    const violations = [];
+
+    for (const filePath of collectedFiles) {
+      const content = fs.readFileSync(filePath, 'utf8');
+      if (tokenStorageWriteOrReadPattern.test(content)) {
+        violations.push(path.relative(frontendSrcDir, filePath));
+      }
+    }
+
+    expect(violations).toEqual([]);
+
+    const apiClientSource = fs.readFileSync(
+      path.join(frontendSrcDir, 'services/apiClient.js'),
+      'utf8'
+    );
+    expect(apiClientSource).toContain('withCredentials: true');
+    expect(apiClientSource).toContain("'X-Requested-With': 'XMLHttpRequest'");
+    expect(apiClientSource).toContain('inMemoryAuthToken');
   });
 });

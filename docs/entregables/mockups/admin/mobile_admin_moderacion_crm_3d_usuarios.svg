@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 844" width="390" height="844">
+  <defs>
+    <filter id="admMobShadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#09090B" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+
+  <rect width="390" height="844" rx="40" fill="#F5F5F7" stroke="#E5E7EB" stroke-width="2"/>
+
+  <!-- Status Bar & Mobile Header -->
+  <text x="32" y="34" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#09090B">09:41</text>
+  <rect x="16" y="48" width="358" height="52" rx="26" fill="#FFFFFF" stroke="#E5E7EB"/>
+  <rect x="28" y="59" width="30" height="30" rx="9" fill="#6D28D9"/>
+  <text x="43" y="79" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" font-weight="800" fill="#FFFFFF">A</text>
+  <text x="68" y="73" font-family="Inter, sans-serif" font-size="13" font-weight="800" fill="#09090B">Admin APEX CR</text>
+  <text x="68" y="87" font-family="JetBrains Mono, monospace" font-size="9" fill="#52525B">Moderación · CRM · 3D · Usuarios</text>
+  <rect x="280" y="62" width="82" height="24" rx="12" fill="#F3E8FF"/>
+  <text x="321" y="77" text-anchor="middle" font-family="Inter, sans-serif" font-size="9.5" font-weight="700" fill="#6D28D9">ADMIN</text>
+
+  <!-- Card 1: CRM Postventa & Dashboard /admin -->
+  <g filter="url(#admMobShadow)">
+    <rect x="16" y="112" width="358" height="202" rx="22" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="30" y="138" font-family="Inter, sans-serif" font-size="14" font-weight="800" fill="#09090B">CRM Postventa &amp; Panel (/admin)</text>
+    <rect x="240" y="122" width="120" height="20" rx="10" fill="#ECFDF5"/>
+    <text x="300" y="135" text-anchor="middle" font-family="Inter, sans-serif" font-size="9" font-weight="700" fill="#059669">Sync Garaje Horómetro</text>
+
+    <rect x="30" y="152" width="158" height="58" rx="12" fill="#F5F5F7"/>
+    <text x="42" y="170" font-family="Inter, sans-serif" font-size="9.5" fill="#52525B">Pipeline CRM USD</text>
+    <text x="42" y="196" font-family="JetBrains Mono, monospace" font-size="18" font-weight="800" fill="#6D28D9">$4,860</text>
+
+    <rect x="200" y="152" width="160" height="58" rx="12" fill="#F5F5F7"/>
+    <text x="212" y="170" font-family="Inter, sans-serif" font-size="9.5" fill="#52525B">Alertas Horómetro</text>
+    <text x="212" y="196" font-family="JetBrains Mono, monospace" font-size="18" font-weight="800" fill="#D97706">5 activas</text>
+
+    <rect x="30" y="220" width="330" height="80" rx="14" fill="#FFFBEB" stroke="#FDE68A"/>
+    <text x="42" y="240" font-family="Inter, sans-serif" font-size="11.5" font-weight="700" fill="#09090B">Lead #CRM-14 · Daniel Mora (YZ450F 48.5h)</text>
+    <text x="42" y="257" font-family="Inter, sans-serif" font-size="10" fill="#92400E">Etapa: postventa_horometro · Acción: Kit Top-End 50h</text>
+    <rect x="42" y="268" width="150" height="22" rx="11" fill="#6D28D9"/>
+    <text x="117" y="283" text-anchor="middle" font-family="Inter, sans-serif" font-size="9.5" font-weight="700" fill="#FFFFFF">Sincronizar Garaje CR</text>
+  </g>
+
+  <!-- Card 2: Moderacion & Selector Visual de Fotos Curadas (/admin/moderacion) -->
+  <g filter="url(#admMobShadow)">
+    <rect x="16" y="326" width="358" height="226" rx="22" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="30" y="352" font-family="Inter, sans-serif" font-size="14" font-weight="800" fill="#09090B">Moderación &amp; Galería Curada</text>
+    <text x="30" y="369" font-family="JetBrains Mono, monospace" font-size="9.5" fill="#52525B">/admin/moderacion · Cola talleres + PATCH imagen OEM</text>
+
+    <rect x="30" y="382" width="330" height="72" rx="14" fill="#F5F5F7" stroke="#E5E7EB"/>
+    <text x="42" y="401" font-family="Inter, sans-serif" font-size="11.5" font-weight="700" fill="#09090B">Taller Alajuela MX · Bomba Agua OEM</text>
+    <text x="42" y="418" font-family="JetBrains Mono, monospace" font-size="9.5" fill="#6D28D9">cooling/cooling-01.jpg · Evidencia Factura OK</text>
+    <rect x="42" y="426" width="94" height="20" rx="10" fill="#059669"/>
+    <text x="89" y="440" text-anchor="middle" font-family="Inter, sans-serif" font-size="9.5" font-weight="700" fill="#FFFFFF">Aprobar</text>
+    <rect x="144" y="426" width="124" height="20" rx="10" fill="#F3E8FF"/>
+    <text x="206" y="440" text-anchor="middle" font-family="Inter, sans-serif" font-size="9.5" font-weight="700" fill="#6D28D9">Cambiar Foto (1 clic)</text>
+
+    <rect x="30" y="464" width="330" height="74" rx="14" fill="#F9FAFB" stroke="#DDD6FE"/>
+    <text x="42" y="483" font-family="Inter, sans-serif" font-size="11" font-weight="700" fill="#6D28D9">Selector Curado: 19 subcarpetas + expo/pieza-01..18</text>
+    <rect x="42" y="494" width="70" height="32" rx="8" fill="#FFFFFF" stroke="#6D28D9"/>
+    <text x="77" y="514" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8.5" fill="#6D28D9">cooling-01</text>
+    <rect x="120" y="494" width="70" height="32" rx="8" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="155" y="514" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8.5" fill="#52525B">fork-01</text>
+    <rect x="198" y="494" width="70" height="32" rx="8" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="233" y="514" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8.5" fill="#52525B">pistons-01</text>
+    <rect x="276" y="494" width="70" height="32" rx="8" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="311" y="514" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8.5" fill="#52525B">pieza-04</text>
+  </g>
+
+  <!-- Card 3: Modelos 3D, Usuarios/Roles & Operaciones (/admin/modelos-3d, /usuarios, /operaciones) -->
+  <g filter="url(#admMobShadow)">
+    <rect x="16" y="564" width="358" height="220" rx="22" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="30" y="590" font-family="Inter, sans-serif" font-size="14" font-weight="800" fill="#09090B">Modelos 3D, Gobernanza y Operaciones</text>
+
+    <rect x="30" y="604" width="330" height="52" rx="14" fill="#F5F5F7" stroke="#E5E7EB"/>
+    <text x="42" y="624" font-family="Inter, sans-serif" font-size="11.5" font-weight="700" fill="#09090B">/admin/modelos-3d · Gestión Activos .GLB PBR</text>
+    <text x="42" y="641" font-family="JetBrains Mono, monospace" font-size="9.5" fill="#52525B">yamaha_yz450f.glb · Validación Magic Bytes glTF 2.0</text>
+
+    <rect x="30" y="664" width="330" height="52" rx="14" fill="#F3E8FF" stroke="#DDD6FE"/>
+    <text x="42" y="684" font-family="Inter, sans-serif" font-size="11.5" font-weight="700" fill="#6D28D9">/admin/usuarios · RBAC Roles + Cliente Confianza</text>
+    <text x="42" y="701" font-family="Inter, sans-serif" font-size="9.5" fill="#52525B">Tabla roles + Políticas Ley 8968 + Insignia 3+ órdenes/$250</text>
+
+    <rect x="30" y="724" width="330" height="48" rx="14" fill="#ECFDF5" stroke="#A7F3D0"/>
+    <text x="42" y="743" font-family="Inter, sans-serif" font-size="11.5" font-weight="700" fill="#065F46">/admin/operaciones · Reclamos y Trazabilidad</text>
+    <text x="42" y="759" font-family="Inter, sans-serif" font-size="9.5" fill="#047857">Garantías Ley N.° 7472 · Exportación CSV UTF-8</text>
+  </g>
+
+  <!-- Footer Mobile -->
+  <rect x="0" y="796" width="390" height="48" rx="0" fill="#FFFFFF" stroke="#E5E7EB"/>
+  <text x="195" y="824" text-anchor="middle" font-family="Inter, sans-serif" font-size="10" fill="#52525B">© 2026 APEX OEM CR · Ley N.° 8968 &amp; BCCR</text>
+</svg>

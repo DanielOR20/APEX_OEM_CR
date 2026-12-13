@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 844" width="390" height="844">
+  <defs>
+    <filter id="wsMobShadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#09090B" flood-opacity="0.06"/>
+    </filter>
+  </defs>
+
+  <rect width="390" height="844" rx="40" fill="#F5F5F7" stroke="#E5E7EB" stroke-width="2"/>
+
+  <!-- Status Bar & Mobile Header -->
+  <text x="32" y="34" font-family="Inter, sans-serif" font-size="12" font-weight="700" fill="#09090B">09:41</text>
+  <rect x="16" y="48" width="358" height="52" rx="26" fill="#FFFFFF" stroke="#E5E7EB"/>
+  <rect x="28" y="59" width="30" height="30" rx="9" fill="#6D28D9"/>
+  <text x="43" y="79" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" font-weight="800" fill="#FFFFFF">A</text>
+  <text x="68" y="73" font-family="Inter, sans-serif" font-size="13" font-weight="800" fill="#09090B">Taller Colaborador CR</text>
+  <text x="68" y="87" font-family="JetBrains Mono, monospace" font-size="9" fill="#059669">Hacienda Verificada · Convenio 4=1</text>
+  <rect x="280" y="62" width="82" height="24" rx="12" fill="#ECFDF5"/>
+  <text x="321" y="77" text-anchor="middle" font-family="Inter, sans-serif" font-size="9.5" font-weight="700" fill="#059669">ACTIVO</text>
+
+  <!-- Card 1: Dashboard Taller KPIs & Copiloto IA #7 -->
+  <g filter="url(#wsMobShadow)">
+    <rect x="16" y="112" width="358" height="220" rx="22" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="30" y="138" font-family="Inter, sans-serif" font-size="14" font-weight="800" fill="#09090B">Panel Taller (/taller)</text>
+    <rect x="30" y="150" width="104" height="58" rx="12" fill="#F5F5F7"/>
+    <text x="40" y="169" font-family="Inter, sans-serif" font-size="9.5" fill="#52525B">Despachos</text>
+    <text x="40" y="196" font-family="JetBrains Mono, monospace" font-size="18" font-weight="800" fill="#6D28D9">4</text>
+
+    <rect x="143" y="150" width="104" height="58" rx="12" fill="#F5F5F7"/>
+    <text x="153" y="169" font-family="Inter, sans-serif" font-size="9.5" fill="#52525B">Solicitudes</text>
+    <text x="153" y="196" font-family="JetBrains Mono, monospace" font-size="18" font-weight="800" fill="#09090B">9</text>
+
+    <rect x="256" y="150" width="104" height="58" rx="12" fill="#ECFDF5"/>
+    <text x="266" y="169" font-family="Inter, sans-serif" font-size="9.5" fill="#065F46">Reembolso 4=1</text>
+    <text x="266" y="196" font-family="JetBrains Mono, monospace" font-size="13" font-weight="800" fill="#059669">₡92,000</text>
+
+    <!-- Copiloto IA #7 AiDecisionCard -->
+    <rect x="30" y="220" width="330" height="96" rx="14" fill="#F3E8FF" stroke="#DDD6FE"/>
+    <text x="42" y="240" font-family="Inter, sans-serif" font-size="11" font-weight="700" fill="#6D28D9">Copiloto IA #7 · Auditoría Pre-Moderación</text>
+    <text x="42" y="258" font-family="Inter, sans-serif" font-size="10" fill="#18181B">Clasificación: PRECIO COMPETITIVO (-4% vs BCCR)</text>
+    <text x="42" y="274" font-family="Inter, sans-serif" font-size="10" fill="#18181B">Prioridad: MEDIA · Evidencia PDF/JPG verificada</text>
+    <rect x="42" y="284" width="142" height="22" rx="11" fill="#6D28D9"/>
+    <text x="113" y="299" text-anchor="middle" font-family="Inter, sans-serif" font-size="9.5" font-weight="700" fill="#FFFFFF">Validar Nueva Oferta</text>
+  </g>
+
+  <!-- Card 2: Inventario OEM (/taller/inventario) -->
+  <g filter="url(#wsMobShadow)">
+    <rect x="16" y="344" width="358" height="214" rx="22" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="30" y="370" font-family="Inter, sans-serif" font-size="14" font-weight="800" fill="#09090B">Inventario OEM (/taller/inventario)</text>
+    <text x="30" y="388" font-family="Inter, sans-serif" font-size="10" fill="#52525B">Publicación con factura OEM y Magic Bytes check</text>
+
+    <rect x="30" y="400" width="330" height="66" rx="14" fill="#F5F5F7" stroke="#E5E7EB"/>
+    <text x="42" y="420" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700" fill="#6D28D9">B2W-11311-00-00 · Stock: 3</text>
+    <text x="42" y="438" font-family="Inter, sans-serif" font-size="11.5" font-weight="700" fill="#09090B">Cilindro Yamaha YZ450F (Entrega 24h CR)</text>
+    <text x="42" y="454" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700" fill="#059669">$285 USD (₡147,744) · APROBADA</text>
+
+    <rect x="30" y="476" width="330" height="66" rx="14" fill="#FFFBEB" stroke="#FDE68A"/>
+    <text x="42" y="496" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700" fill="#B45309">1RC-14610-01-00 · Stock: 1</text>
+    <text x="42" y="514" font-family="Inter, sans-serif" font-size="11.5" font-weight="700" fill="#09090B">Escape Titanio Racing (Importación 72h)</text>
+    <text x="42" y="530" font-family="Inter, sans-serif" font-size="10" font-weight="700" fill="#D97706">PENDIENTE MODERACIÓN · Adjunta factura</text>
+  </g>
+
+  <!-- Card 3: Cotizaciones & Pedidos (/taller/cotizaciones y /taller/pedidos) -->
+  <g filter="url(#wsMobShadow)">
+    <rect x="16" y="570" width="358" height="214" rx="22" fill="#FFFFFF" stroke="#E5E7EB"/>
+    <text x="30" y="596" font-family="Inter, sans-serif" font-size="14" font-weight="800" fill="#09090B">Cotizaciones y Guías de Despacho CR</text>
+
+    <rect x="30" y="610" width="330" height="74" rx="14" fill="#F5F5F7" stroke="#E5E7EB"/>
+    <text x="42" y="630" font-family="Inter, sans-serif" font-size="11.5" font-weight="700" fill="#09090B">/taller/cotizaciones · Solicitud #SOL-88</text>
+    <text x="42" y="648" font-family="Inter, sans-serif" font-size="10" fill="#52525B">Bomba Agua Honda CRF450R · Cotizar en USD</text>
+    <rect x="42" y="656" width="142" height="20" rx="10" fill="#6D28D9"/>
+    <text x="113" y="670" text-anchor="middle" font-family="Inter, sans-serif" font-size="9.5" font-weight="700" fill="#FFFFFF">Enviar Cotización Formal</text>
+
+    <rect x="30" y="694" width="330" height="74" rx="14" fill="#ECFDF5" stroke="#A7F3D0"/>
+    <text x="42" y="714" font-family="Inter, sans-serif" font-size="11.5" font-weight="700" fill="#065F46">/taller/pedidos · Orden #APX-2026-019</text>
+    <text x="42" y="732" font-family="Inter, sans-serif" font-size="10" fill="#047857">Actualizar Hito -> Guía Correos CR-98142-SJ</text>
+    <rect x="42" y="740" width="150" height="20" rx="10" fill="#059669"/>
+    <text x="117" y="754" text-anchor="middle" font-family="Inter, sans-serif" font-size="9.5" font-weight="700" fill="#FFFFFF">Marcar Despacho 24h</text>
+  </g>
+
+  <!-- Footer Mobile -->
+  <rect x="0" y="796" width="390" height="48" rx="0" fill="#FFFFFF" stroke="#E5E7EB"/>
+  <text x="195" y="824" text-anchor="middle" font-family="Inter, sans-serif" font-size="10" fill="#52525B">© 2026 APEX OEM CR · Ley N.° 8968 &amp; BCCR</text>
+</svg>
