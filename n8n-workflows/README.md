@@ -24,6 +24,6 @@ Define en las variables de entorno de tu instancia n8n:
 ## Prueba rápida desde PowerShell
 
 ```powershell
-$headers = @{ "x-n8n-secret" = "apex_n8n_webhook_secret_2026" }
+$headers = @{ "x-n8n-secret" = $env:N8N_WEBHOOK_SECRET }
 Invoke-RestMethod -Method Post -Uri "http://localhost:4000/api/v1/n8n/webhooks/bccr-sync" -Headers $headers
 ```
