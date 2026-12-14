@@ -27,8 +27,8 @@ import {
   calculateLocalDeliveryUsd,
   pricingService,
 } from './pricingService.js';
-import { retrieveAuthorizedChunksLive } from '../agents/ragKnowledgeBase.js';
-import { llmClient } from '../agents/llmClient.js';
+import { retrieveAuthorizedChunksLive } from './agents/ragKnowledgeBase.js';
+import { llmClient } from './agents/llmClient.js';
 import { auditRepository } from '../repositories/auditRepository.js';
 
 const CR_IVA_RATE = 0.13;

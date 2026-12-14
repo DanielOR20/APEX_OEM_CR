@@ -1,4 +1,4 @@
-import { agentOrchestrator } from '../agents/agentOrchestrator.js';
+import { agentOrchestrator } from '../services/agents/agentOrchestrator.js';
 import { aiAgentService } from '../services/aiAgentService.js';
 
 export async function listAgents(req, res, next) {
