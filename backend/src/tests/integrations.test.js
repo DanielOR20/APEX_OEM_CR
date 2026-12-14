@@ -7,7 +7,9 @@ import { app } from '../app.js';
 import { ExchangeRateLog, sequelize } from '../models/index.js';
 import {
   createBccrIntegration,
+  HACIENDA_DOLAR_API_URL,
   parseBccrXml,
+  parseHaciendaDollarResponse,
 } from '../integrations/bccrIntegration.js';
 import { createHaciendaIntegration } from '../integrations/haciendaIntegration.js';
 import { createExchangeRateService } from '../services/exchangeRateService.js';
@@ -177,6 +179,119 @@ describe('BCCR Integration and ExchangeRateService', () => {
     expect(result.sell_rate).toBe(512.8);
     expect(result.effective_date).toBe('2026-11-29');
     expect(result.warning).toContain('2026-11-29');
+    expect(repo.auditLogs[0].status).toBe('fallback');
+  });
+
+  test('consulta api.hacienda.go.cr/indicadores/tc/dolar cuando faltan BCCR_TOKEN o BCCR_EMAIL y guarda HACIENDA_BCCR con is_fallback false', async () => {
+    const requestedUrls = [];
+    const mockHttp = {
+      async get(url) {
+        requestedUrls.push(url);
+        return {
+          status: 200,
+          data: {
+            venta: { fecha: '2026-12-14 00:00:00', valor: 511.75 },
+            compra: { fecha: '2026-12-14 00:00:00', valor: 505.3 },
+          },
+        };
+      },
+    };
+
+    expect(
+      parseHaciendaDollarResponse(
+        { compra: { valor: 505.3 }, venta: { valor: 511.75 } },
+        '2026-12-14'
+      )
+    ).toEqual({
+      ok: true,
+      buyRate: 505.3,
+      sellRate: 511.75,
+      effectiveDate: '2026-12-14',
+    });
+
+    const bccrClient = createBccrIntegration({
+      httpClient: mockHttp,
+      config: {
+        apiUrl: 'https://bccr.mock/xml',
+        token: '',
+        email: '',
+        nombre: 'APEX_OEM_CR',
+        timeoutMs: 3000,
+      },
+    });
+
+    const repo = createInMemoryIntegrationRepo([
+      {
+        id: 1,
+        currency: 'USD',
+        buy_rate: 506.4,
+        sell_rate: 512.8,
+        effective_date: '2026-11-29',
+        source: 'BCCR',
+        status: 'seed',
+        updated_at: new Date('2026-11-29T12:00:00Z'),
+      },
+    ]);
+    const service = createExchangeRateService({ bccrClient, integrationRepo: repo });
+
+    const synced = await service.syncBccrRate({ id: 1, role: 'admin' });
+
+    expect(requestedUrls).toEqual([HACIENDA_DOLAR_API_URL]);
+    expect(synced.buy_rate).toBe(505.3);
+    expect(synced.sell_rate).toBe(511.75);
+    expect(synced.effective_date).toBe('2026-12-14');
+    expect(synced.source).toBe('HACIENDA_BCCR');
+    expect(synced.is_fallback).toBe(false);
+    expect(repo.rates).toHaveLength(2);
+    expect(repo.rates[1].source).toBe('HACIENDA_BCCR');
+    expect(repo.auditLogs[0].provider).toBe('HACIENDA_BCCR');
+    expect(repo.auditLogs[0].status).toBe('exitoso');
+  });
+
+  test('usa respaldo de última tasa válida en BD únicamente si la petición HTTP a Hacienda también falla', async () => {
+    let attempts = 0;
+    const failingHttp = {
+      async get(url) {
+        expect(url).toBe(HACIENDA_DOLAR_API_URL);
+        attempts += 1;
+        const err = new Error('Network error Hacienda');
+        err.code = 'ETIMEDOUT';
+        throw err;
+      },
+    };
+
+    const bccrClient = createBccrIntegration({
+      httpClient: failingHttp,
+      config: {
+        apiUrl: 'https://bccr.mock/xml',
+        token: '',
+        email: 'solo-email@apexcr.com',
+        nombre: 'APEX_OEM_CR',
+        timeoutMs: 2500,
+      },
+    });
+
+    const repo = createInMemoryIntegrationRepo([
+      {
+        id: 1,
+        currency: 'USD',
+        buy_rate: 506.4,
+        sell_rate: 512.8,
+        effective_date: '2026-11-29',
+        source: 'BCCR',
+        status: 'seed',
+        updated_at: new Date(),
+      },
+    ]);
+    const service = createExchangeRateService({ bccrClient, integrationRepo: repo });
+
+    const fallbackRate = await service.syncBccrRate();
+
+    expect(attempts).toBe(2);
+    expect(fallbackRate.is_fallback).toBe(true);
+    expect(fallbackRate.buy_rate).toBe(506.4);
+    expect(fallbackRate.sell_rate).toBe(512.8);
+    expect(fallbackRate.source).toBe('BCCR');
     expect(repo.auditLogs[0].status).toBe('fallback');
   });
 });
