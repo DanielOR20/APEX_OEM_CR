@@ -1,6 +1,6 @@
 # Matriz de Decisión e Inteligencia Operativa · 17 Agentes IA (`APEX OEM CR`)
 
-Todos los agentes operan bajo el modo **`razonamiento_llm_con_datos`** (`backend/src/agents/agentRegistry.js`) y ejecutan el pipeline completo de fundamentación en MySQL -> razonamiento estructurado (`generateGroundedAgentAnalysis` en `backend/src/agents/llmClient.js`) -> trazabilidad y persistencia de alertas reales (`backend/src/agents/agentOrchestrator.js` y `backend/src/services/aiAgentService.js`).
+Todos los agentes operan bajo el modo **`razonamiento_llm_con_datos`** (`backend/src/services/agents/agentRegistry.js`) y ejecutan el pipeline completo de fundamentación en MySQL -> razonamiento estructurado (`generateGroundedAgentAnalysis` en `backend/src/services/agents/llmClient.js`) -> trazabilidad y persistencia de alertas reales (`backend/src/services/agents/agentOrchestrator.js` y `backend/src/services/aiAgentService.js`).
 
 > **Regla de no-cosmética y control humano (`auto_closed: false`):** Ningún agente inventa datos ni toma decisiones destructivas sin respaldo. El servidor consulta primero MySQL vía Sequelize ORM, sanitiza PII antes de consultar el LLM (OpenRouter por defecto, con respaldo determinista cuando no existe API key o en `NODE_ENV=test`) y registra cada ejecución en `ai_execution_logs`.
 
