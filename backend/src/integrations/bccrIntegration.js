@@ -4,6 +4,7 @@ import { env } from '../config/env.js';
 const BCCR_BUY_INDICATOR = '317';
 const BCCR_SELL_INDICATOR = '318';
 const MAX_ATTEMPTS = 2;
+export const HACIENDA_DOLAR_API_URL = 'https://api.hacienda.go.cr/indicadores/tc/dolar';
 
 const TRANSIENT_ERROR_CODES = new Set([
   'ECONNABORTED',
@@ -78,6 +79,59 @@ function isTransientNetworkError(error) {
   return error.response.status >= 500;
 }
 
+function hasBccrCredentials(config = {}) {
+  return Boolean(
+    typeof config.token === 'string' &&
+      config.token.trim() &&
+      typeof config.email === 'string' &&
+      config.email.trim()
+  );
+}
+
+function extractIsoDateFromHacienda(rawDate, fallbackIsoDate) {
+  if (!rawDate) return fallbackIsoDate;
+  const text = String(rawDate).trim();
+  const isoMatch = text.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) {
+    return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+  }
+  const dmyMatch = text.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+  if (dmyMatch) {
+    return `${dmyMatch[3]}-${dmyMatch[2]}-${dmyMatch[1]}`;
+  }
+  return fallbackIsoDate;
+}
+
+/**
+ * Parsea la respuesta JSON de https://api.hacienda.go.cr/indicadores/tc/dolar
+ * leyendo compra.valor, venta.valor y fecha efectiva.
+ */
+export function parseHaciendaDollarResponse(payload, fallbackIsoDate = null) {
+  if (!payload || typeof payload !== 'object') {
+    return { ok: false, reason: 'Respuesta JSON vacía o inválida desde Hacienda TC Dólar.' };
+  }
+
+  const buyRate = Number.parseFloat(String(payload?.compra?.valor ?? '').replace(',', '.'));
+  const sellRate = Number.parseFloat(String(payload?.venta?.valor ?? '').replace(',', '.'));
+
+  if (!Number.isFinite(buyRate) || buyRate <= 0 || !Number.isFinite(sellRate) || sellRate <= 0) {
+    return {
+      ok: false,
+      reason: 'Valores compra.valor / venta.valor inválidos en Hacienda TC Dólar.',
+    };
+  }
+
+  return {
+    ok: true,
+    buyRate: Math.round((buyRate + Number.EPSILON) * 10000) / 10000,
+    sellRate: Math.round((sellRate + Number.EPSILON) * 10000) / 10000,
+    effectiveDate: extractIsoDateFromHacienda(
+      payload?.venta?.fecha || payload?.compra?.fecha,
+      fallbackIsoDate
+    ),
+  };
+}
+
 export function createBccrIntegration({
   httpClient = axios,
   config = env.integrations.bccr,
@@ -131,21 +185,77 @@ export function createBccrIntegration({
     return { ok: false, reason, attempts };
   }
 
+  async function fetchHaciendaDollarRates(dateRange) {
+    const endpoint = config.haciendaApiUrl || HACIENDA_DOLAR_API_URL;
+    let attempts = 0;
+    let lastError = null;
+
+    while (attempts < MAX_ATTEMPTS) {
+      attempts += 1;
+      try {
+        const response = await httpClient.get(endpoint, {
+          timeout: config.timeoutMs,
+        });
+
+        const parsed = parseHaciendaDollarResponse(response.data, dateRange.isoDate);
+        if (!parsed.ok) {
+          return { ok: false, reason: parsed.reason, attempts };
+        }
+
+        return {
+          ok: true,
+          buyRate: parsed.buyRate,
+          sellRate: parsed.sellRate,
+          effectiveDate: parsed.effectiveDate || dateRange.isoDate,
+          attempts,
+        };
+      } catch (error) {
+        lastError = error;
+        if (!isTransientNetworkError(error) || attempts >= MAX_ATTEMPTS) {
+          break;
+        }
+      }
+    }
+
+    const reason =
+      lastError?.code === 'ECONNABORTED' || lastError?.code === 'ETIMEDOUT'
+        ? `Timeout tras ${config.timeoutMs}ms consultando Hacienda TC Dólar.`
+        : lastError?.message || 'Error de red consultando Hacienda TC Dólar.';
+
+    return { ok: false, reason, attempts };
+  }
+
   return {
     async fetchOfficialRates() {
       const startedAt = Date.now();
+      const dateRange = getCostaRicaDateStrings(nowProvider());
 
-      if (!config.token || !config.token.trim() || !config.email || !config.email.trim()) {
+      if (!hasBccrCredentials(config)) {
+        const haciendaResult = await fetchHaciendaDollarRates(dateRange);
+        const latencyMs = Date.now() - startedAt;
+
+        if (haciendaResult.ok) {
+          return {
+            ok: true,
+            fallbackRequired: false,
+            buyRate: haciendaResult.buyRate,
+            sellRate: haciendaResult.sellRate,
+            effectiveDate: haciendaResult.effectiveDate,
+            source: 'HACIENDA_BCCR',
+            latencyMs,
+            attempts: haciendaResult.attempts,
+          };
+        }
+
         return {
           ok: false,
           fallbackRequired: true,
-          reason: 'Credenciales BCCR (BCCR_TOKEN y BCCR_EMAIL) no configuradas.',
-          latencyMs: Date.now() - startedAt,
-          attempts: 0,
+          reason: `Credenciales BCCR no configuradas y falló Hacienda TC Dólar: ${haciendaResult.reason}`,
+          latencyMs,
+          attempts: haciendaResult.attempts,
         };
       }
 
-      const dateRange = getCostaRicaDateStrings(nowProvider());
       const [buyResult, sellResult] = await Promise.all([
         requestIndicatorWithRetry(BCCR_BUY_INDICATOR, dateRange),
         requestIndicatorWithRetry(BCCR_SELL_INDICATOR, dateRange),
