@@ -1,7 +1,7 @@
 # Carta de Gobernanza de Agentes de Automatización e IA (`AGENTS.md`)
 
 **Plataforma:** APEX OEM CR  
-**Alcance:** Orquestador backend ([agentOrchestrator.js](backend/src/agents/agentOrchestrator.js)), registro oficial de **17 motores** ([agentRegistry.js](backend/src/agents/agentRegistry.js)), cliente LLM OpenRouter/DeepSeek/OpenAI con análisis fundamentado en `structuredSystemData` ([llmClient.js](backend/src/agents/llmClient.js)) y base RAG dinámica conectada a `LegalPolicy` + `docs/legal/` ([ragKnowledgeBase.js](backend/src/agents/ragKnowledgeBase.js)).
+**Alcance:** Orquestador backend ([agentOrchestrator.js](backend/src/services/agents/agentOrchestrator.js)), registro oficial de **17 motores** ([agentRegistry.js](backend/src/services/agents/agentRegistry.js)), cliente LLM OpenRouter/DeepSeek/OpenAI con análisis fundamentado en `structuredSystemData` ([llmClient.js](backend/src/services/agents/llmClient.js)) y base RAG dinámica conectada a `LegalPolicy` + `docs/legal/` ([ragKnowledgeBase.js](backend/src/services/agents/ragKnowledgeBase.js)).
 
 ---
 
@@ -69,7 +69,7 @@ Ningún agente ni automatización puede ejecutar por cuenta propia acciones de a
 
 | Dependencia Externa | Archivo Responsable | Comportamiento ante Timeout, Falta de Credenciales o Error HTTP |
 |---|---|---|
-| **Proveedores LLM (OpenRouter / DeepSeek / OpenAI)** | `backend/src/agents/llmClient.js` | Con `AI_PROVIDER=openrouter` (por defecto), envía `structuredSystemData` sanitizado + resumen determinista cuando hay API key y `NODE_ENV !== 'test'`. En ausencia de API key, en `NODE_ENV=test`, timeout (`8000 ms`) o modo `hybrid_local`, retorna `usedFallback: true` con el resumen determinista verificado (`deterministic_local`). |
+| **Proveedores LLM (OpenRouter / DeepSeek / OpenAI)** | `backend/src/services/agents/llmClient.js` | Con `AI_PROVIDER=openrouter` (por defecto), envía `structuredSystemData` sanitizado + resumen determinista cuando hay API key y `NODE_ENV !== 'test'`. En ausencia de API key, en `NODE_ENV=test`, timeout (`8000 ms`) o modo `hybrid_local`, retorna `usedFallback: true` con el resumen determinista verificado (`deterministic_local`). |
 | **Banco Central de Costa Rica (BCCR)** | `backend/src/integrations/bccrIntegration.js`, `exchangeRateService.js` | Timeout de `6000 ms` con reintento automático (`MAX_ATTEMPTS = 2`); ante indisponibilidad utiliza el último tipo de cambio persistido en `ExchangeRateLog`. |
 | **NHTSA vPIC API** | `backend/src/integrations/nhtsaClient.js`, `catalogService.js` | Timeout por `AbortController` (`6000 ms`); si la API gubernamental falla, la UI y el garaje operan con el catálogo local en `MotorcycleCatalog`. |
 | **WhatsApp Cloud API** | `backend/src/integrations/whatsappClient.js` | Si no hay `WHATSAPP_ACCESS_TOKEN`, responde en modo simulado estructurado (`simulated: true`) y provee enlace directo oficial `https://wa.me/...`. |

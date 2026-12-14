@@ -27,7 +27,7 @@
           "parameters": [
             {
               "name": "x-n8n-secret",
-              "value": "={{$env.N8N_WEBHOOK_SECRET || 'apex_n8n_webhook_secret_2026'}}"
+              "value": "={{ $env.N8N_WEBHOOK_SECRET }}"
             }
           ]
         },

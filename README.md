@@ -47,7 +47,7 @@
 APEX-OEM-CR/
 ├── backend/
 │   └── src/
-│       ├── agents/         # 17 agentes, ragKnowledgeBase.js (LegalPolicy + docs/legal), llmClient.js
+│       ├── agents/         # Re-exports de compatibilidad; la lógica de los 17 agentes vive en services/agents/
 │       ├── config/         # env.js, database.js, swagger.js, constants.js, partPhotosManifest.json
 │       ├── controllers/    # Controladores HTTP delgados
 │       ├── integrations/   # BCCR, Hacienda, NHTSA, WhatsApp, Gmail, YouTube, n8nClient
