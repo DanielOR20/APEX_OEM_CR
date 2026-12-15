@@ -336,83 +336,94 @@ describe('Analítica Sequelize Real (0 % Datos Quemados) para Dashboards por Rol
 
   test('aiRepository.getAiMetricsSummary y GET /api/v1/ai/metrics agregan entradas/salidas reales desde AiExecutionLog con RBAC', async () => {
     jest.spyOn(models.AiExecutionLog, 'count').mockResolvedValueOnce(3);
-    jest
-      .spyOn(models.AiExecutionLog, 'findAll')
-      .mockResolvedValueOnce([
-        { status: AI_EXECUTION_STATUSES.EXITOSO, count: '2' },
-        { status: AI_EXECUTION_STATUSES.BLOQUEADO_POLITICA, count: '1' },
-      ])
-      .mockResolvedValueOnce([
-        {
-          agent_number: 1,
-          agent_name: 'Buscador Inteligente OEM',
-          status: AI_EXECUTION_STATUSES.EXITOSO,
-          count: '2',
-          avg_latency_ms: '140',
-        },
-        {
-          agent_number: 8,
-          agent_name: 'Asistente RAG Políticas',
-          status: AI_EXECUTION_STATUSES.BLOQUEADO_POLITICA,
-          count: '1',
-          avg_latency_ms: '25',
-        },
-      ])
-      .mockResolvedValueOnce([
-        { user_role: USER_ROLES.COMPRADOR, count: '2' },
-        { user_role: USER_ROLES.ADMIN, count: '1' },
-      ])
-      .mockResolvedValueOnce([{ avg_ms: '101.6', min_ms: '25', max_ms: '180' }])
-      .mockResolvedValueOnce([
-        { date: '2026-12-15', count: '3', avg_latency_ms: '102' },
-      ])
-      .mockResolvedValueOnce([
-        {
-          id: 99,
-          agent_number: 1,
-          agent_name: 'Buscador Inteligente OEM',
-          user_id: 4,
-          user_role: USER_ROLES.COMPRADOR,
-          sanitized_input: '{"oem_code":"5TA-11311-00-00"}',
-          output_summary: 'Cilindro OEM disponible con 2 ofertas locales en Costa Rica.',
-          sources_cited: ['OemPart#10', 'WorkshopInventory#3'],
-          latency_ms: 140,
-          status: AI_EXECUTION_STATUSES.EXITOSO,
-          created_at: '2026-12-15T10:00:00Z',
-          user: { id: 4, full_name: 'Daniel Rojas', role: USER_ROLES.COMPRADOR },
-        },
-      ]);
+    jest.spyOn(models.AiExecutionLog, 'findAll').mockResolvedValueOnce([
+      {
+        id: 101,
+        agent_number: 1,
+        agent_name: 'Buscador Inteligente OEM',
+        user_id: 4,
+        user_role: USER_ROLES.COMPRADOR,
+        sanitized_input: '{"oem_code":"5TA-11311-00-00","email":"daniel@apexcr.com"}',
+        output_summary: 'Cilindro OEM disponible con 2 ofertas locales en Costa Rica.',
+        sources_cited: ['OemPart#10', 'WorkshopInventory#3'],
+        latency_ms: 140,
+        status: AI_EXECUTION_STATUSES.EXITOSO,
+        created_at: '2026-12-15T10:00:00Z',
+        user: { id: 4, full_name: 'Daniel Rojas', role: USER_ROLES.COMPRADOR },
+      },
+      {
+        id: 100,
+        agent_number: 1,
+        agent_name: 'Buscador Inteligente OEM',
+        user_id: 4,
+        user_role: USER_ROLES.COMPRADOR,
+        sanitized_input: '{"query":"filtro aceite"}',
+        output_summary: 'Se encontraron 4 opciones OEM.',
+        sources_cited: ['OemPart#12'],
+        latency_ms: 90,
+        status: AI_EXECUTION_STATUSES.FALLBACK,
+        created_at: '2026-12-15T09:00:00Z',
+        user: { id: 4, full_name: 'Daniel Rojas', role: USER_ROLES.COMPRADOR },
+      },
+      {
+        id: 99,
+        agent_number: 8,
+        agent_name: 'Asistente RAG Políticas',
+        user_id: 1,
+        user_role: USER_ROLES.ADMIN,
+        sanitized_input: '{"question":"garantía oem"}',
+        output_summary: 'Bloqueado por regla de seguridad anti-inyección.',
+        sources_cited: [],
+        latency_ms: 25,
+        status: AI_EXECUTION_STATUSES.BLOQUEADO_POLITICA,
+        created_at: '2026-12-14T15:00:00Z',
+        user: { id: 1, full_name: 'Admin APEX', role: USER_ROLES.ADMIN },
+      },
+    ]);
 
-    const metrics = await aiRepository.getAiMetricsSummary({ days: 14, limit: 20 });
+    const metrics = await aiRepository.getAiMetricsSummary({
+      days: 14,
+      limit: 20,
+      sellRate: 512.8,
+      rateSource: 'BCCR',
+      rateEffectiveDate: '2026-12-15',
+    });
     expect(metrics.total_executions).toBe(3);
-    expect(metrics.status_breakdown.exitoso).toBe(2);
+    expect(metrics.status_breakdown.exitoso).toBe(1);
+    expect(metrics.status_breakdown.fallback).toBe(1);
     expect(metrics.status_breakdown.bloqueado_politica).toBe(1);
-    expect(metrics.success_rate_pct).toBe(66.7);
-    expect(metrics.latency).toEqual({ avg_ms: 102, min_ms: 25, max_ms: 180 });
-    expect(metrics.io_metrics.sample_size).toBe(1);
-    expect(metrics.io_metrics.total_input_chars).toBeGreaterThan(0);
-    expect(metrics.io_metrics.total_output_chars).toBeGreaterThan(0);
-    expect(metrics.io_metrics.citation_rate_pct).toBe(100);
+    expect(metrics.errors_and_fallbacks_count).toBe(1);
+    expect(metrics.failed_total_count).toBe(2);
+    expect(metrics.success_rate_pct).toBe(33.3);
+    expect(metrics.latency).toEqual({ avg_ms: 85, min_ms: 25, max_ms: 140 });
+    expect(metrics.io_metrics.sample_size).toBe(3);
+    expect(metrics.io_metrics.tokens_estimated).toBe(true);
+    expect(metrics.io_metrics.total_input_tokens).toBeGreaterThan(0);
+    expect(metrics.io_metrics.total_output_tokens).toBeGreaterThan(0);
+    expect(metrics.io_metrics.input_output_ratio).toBeGreaterThan(0);
+    expect(metrics.io_metrics.estimated_cost_usd).toBeGreaterThan(0);
+    expect(metrics.io_metrics.estimated_cost_crc).toBeGreaterThanOrEqual(0);
+    expect(metrics.io_metrics.citation_rate_pct).toBe(66.7);
     expect(metrics.charts.byAgent).toHaveLength(2);
+    expect(metrics.charts.byModel.length).toBeGreaterThanOrEqual(2);
     expect(metrics.charts.byRole).toHaveLength(2);
-    expect(metrics.charts.dailyTrend).toHaveLength(1);
+    expect(metrics.charts.dailyTrend).toHaveLength(2);
     expect(metrics.recent_logs[0].user_name).toBe('Daniel Rojas');
+    expect(metrics.recent_logs[0].input_preview).toContain('[EMAIL_REDACTED]');
+    expect(metrics.recent_logs[0].output_preview.length).toBeGreaterThan(0);
+    expect(metrics.recent_logs[0].tokens_estimated).toBe(true);
 
     // Sin registros -> 0 y []
     jest.spyOn(models.AiExecutionLog, 'count').mockResolvedValueOnce(0);
-    jest
-      .spyOn(models.AiExecutionLog, 'findAll')
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([{ avg_ms: null, min_ms: null, max_ms: null }])
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([]);
+    jest.spyOn(models.AiExecutionLog, 'findAll').mockResolvedValueOnce([]);
 
     const emptyMetrics = await aiRepository.getAiMetricsSummary();
     expect(emptyMetrics.total_executions).toBe(0);
     expect(emptyMetrics.io_metrics.sample_size).toBe(0);
+    expect(emptyMetrics.io_metrics.input_output_ratio).toBe(0);
+    expect(emptyMetrics.io_metrics.estimated_cost_usd).toBe(0);
     expect(emptyMetrics.charts.byAgent).toEqual([]);
+    expect(emptyMetrics.charts.byModel).toEqual([]);
     expect(emptyMetrics.recent_logs).toEqual([]);
 
     // HTTP RBAC para GET /api/v1/ai/metrics
@@ -427,7 +438,7 @@ describe('Analítica Sequelize Real (0 % Datos Quemados) para Dashboards por Rol
 
     jest.spyOn(agentOrchestrator, 'getMetrics').mockResolvedValueOnce({
       ...metrics,
-      runtime: { provider: 'openrouter', openrouter_configured: false },
+      runtime: { provider: 'openrouter', active_model: 'openai/gpt-4o-mini', openrouter_configured: false },
     });
     const adminRes = await request(app)
       .get('/api/v1/ai/metrics?days=14&limit=20')
@@ -435,6 +446,7 @@ describe('Analítica Sequelize Real (0 % Datos Quemados) para Dashboards por Rol
     expect(adminRes.status).toBe(200);
     expect(adminRes.body.success).toBe(true);
     expect(adminRes.body.data.total_executions).toBe(3);
-    expect(adminRes.body.data.io_metrics.sample_size).toBe(1);
+    expect(adminRes.body.data.io_metrics.sample_size).toBe(3);
+    expect(adminRes.body.data.charts.byModel.length).toBeGreaterThanOrEqual(2);
   });
 });

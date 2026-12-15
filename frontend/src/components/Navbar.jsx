@@ -124,8 +124,8 @@ function buildRoleNavGroups({ isAuthenticated, user }) {
           { to: '/admin/usuarios', label: 'Usuarios', icon: Users },
           { to: '/ia', label: 'Automatización', icon: Cpu },
           {
-            to: '/admin/metricas-ia',
-            label: 'Métricas de IA (Entradas y Salidas)',
+            to: '/admin/ai-metrics',
+            label: 'Métricas de IA',
             icon: Activity,
           },
           { to: '/auditor', label: 'Auditoría', icon: FileSearch },
@@ -149,8 +149,8 @@ function buildRoleNavGroups({ isAuthenticated, user }) {
           { to: '/auditor', label: 'Panel Auditor', icon: FileSearch },
           { to: '/ia', label: 'Auditoría IA', icon: Cpu },
           {
-            to: '/admin/metricas-ia',
-            label: 'Métricas de IA (Entradas y Salidas)',
+            to: '/admin/ai-metrics',
+            label: 'Métricas de IA',
             icon: Activity,
           },
         ],

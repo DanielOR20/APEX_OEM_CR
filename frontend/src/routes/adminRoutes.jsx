@@ -18,6 +18,7 @@ export const ADMIN_ROUTE_DEFINITIONS = [
   { path: ROUTE_PATHS.ADMIN_OPERATIONS, element: <AdminOperationsPage />, roles: ['admin'] },
   { path: ROUTE_PATHS.ADMIN_3D_MODELS, element: <Admin3DModelsPage />, roles: ['admin'] },
   { path: ROUTE_PATHS.ADMIN_AI_METRICS, element: <AdminAiMetricsPage />, roles: ['admin', 'auditor'] },
+  { path: '/admin/metricas-ia', element: <AdminAiMetricsPage />, roles: ['admin', 'auditor'] },
   { path: ROUTE_PATHS.AI_CENTER, element: <AiAgentsCenterPage />, roles: ['admin', 'auditor'] },
   { path: ROUTE_PATHS.AUDITOR_HOME, element: <AuditorDashboardPage />, roles: ['auditor', 'admin'] },
 ];
