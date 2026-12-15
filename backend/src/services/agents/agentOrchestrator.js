@@ -1409,14 +1409,55 @@ export function createAgentOrchestrator({
     },
 
     async getMetrics(filters = {}) {
-      const summary = await aiRepo.getAiMetricsSummary(filters);
+      const providerKey = String(aiConfig?.provider || 'openrouter').toLowerCase();
+      let activeProvider = 'openrouter';
+      let activeModelName = 'openai/gpt-4o-mini';
+
+      if (providerKey === 'deepseek' && aiConfig?.deepseekApiKey) {
+        activeProvider = 'deepseek';
+        activeModelName = 'deepseek-chat';
+      } else if (providerKey === 'openai' && aiConfig?.openaiApiKey) {
+        activeProvider = 'openai';
+        activeModelName = 'gpt-4o-mini';
+      } else if (aiConfig?.openrouterApiKey) {
+        activeProvider = 'openrouter';
+        activeModelName = 'openai/gpt-4o-mini';
+      } else if (aiConfig?.deepseekApiKey) {
+        activeProvider = 'deepseek';
+        activeModelName = 'deepseek-chat';
+      } else if (aiConfig?.openaiApiKey) {
+        activeProvider = 'openai';
+        activeModelName = 'gpt-4o-mini';
+      } else {
+        activeProvider = providerKey || 'openrouter';
+      }
+
+      let currentRate = null;
+      if (typeof rateService?.getCurrentRate === 'function') {
+        try {
+          currentRate = await rateService.getCurrentRate();
+        } catch {
+          currentRate = null;
+        }
+      }
+
+      const summary = await aiRepo.getAiMetricsSummary({
+        ...filters,
+        activeModelName,
+        activeProvider,
+        sellRate: currentRate?.sell_rate ?? null,
+        rateSource: currentRate?.source ?? null,
+        rateEffectiveDate: currentRate?.effective_date ?? null,
+      });
+
       return {
         ...summary,
         runtime: {
-          provider: aiConfig.provider,
-          openrouter_configured: Boolean(aiConfig.openrouterApiKey),
-          openai_configured: Boolean(aiConfig.openaiApiKey),
-          deepseek_configured: Boolean(aiConfig.deepseekApiKey),
+          provider: aiConfig?.provider || 'openrouter',
+          active_model: activeModelName,
+          openrouter_configured: Boolean(aiConfig?.openrouterApiKey),
+          openai_configured: Boolean(aiConfig?.openaiApiKey),
+          deepseek_configured: Boolean(aiConfig?.deepseekApiKey),
         },
       };
     },

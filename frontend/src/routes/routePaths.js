@@ -33,7 +33,7 @@ export const ROUTE_PATHS = Object.freeze({
   ADMIN_USERS: '/admin/usuarios',
   ADMIN_OPERATIONS: '/admin/operaciones',
   ADMIN_3D_MODELS: '/admin/modelos-3d',
-  ADMIN_AI_METRICS: '/admin/metricas-ia',
+  ADMIN_AI_METRICS: '/admin/ai-metrics',
   AI_CENTER: '/ia',
   AUDITOR_HOME: '/auditor',
 
