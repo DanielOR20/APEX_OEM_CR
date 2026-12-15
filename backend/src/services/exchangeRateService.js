@@ -53,23 +53,25 @@ export function createExchangeRateService({
     const result = await bccrClient.fetchOfficialRates();
 
     if (result.ok) {
+      const rateSource = result.source || 'BCCR';
       const saved = await integrationRepo.saveExchangeRate({
         currency: 'USD',
         buy_rate: result.buyRate,
         sell_rate: result.sellRate,
         effective_date: result.effectiveDate,
-        source: 'BCCR',
+        source: rateSource,
         status: 'exitoso',
       });
 
       await integrationRepo.logExternalIntegration({
         actor_id: actor?.id ?? null,
         actor_role: actor?.role ?? 'system',
-        provider: 'BCCR',
+        provider: rateSource,
         status: 'exitoso',
         latency_ms: result.latencyMs,
         entity_id: saved.id ?? result.effectiveDate,
         summary: {
+          source: rateSource,
           effective_date: result.effectiveDate,
           buy_rate: result.buyRate,
           sell_rate: result.sellRate,
