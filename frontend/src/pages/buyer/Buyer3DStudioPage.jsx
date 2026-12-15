@@ -365,7 +365,11 @@ export function Buyer3DStudioPage() {
                         : 'border border-[#E5E7EB] bg-white/90 text-[#18181B]'
                     }`}
                   >
-                    {bike.hasInteractive3D ? 'Estudio 3D Interactivo' : 'Catálogo OEM Visual'}
+                    {bike.model3d_match_level === 'exact'
+                      ? 'Gemelo 3D OEM'
+                      : bike.hasInteractive3D
+                        ? 'Estudio 3D Interactivo'
+                        : 'Catálogo OEM Visual'}
                   </span>
                 </div>
 

@@ -95,7 +95,7 @@ export function Admin3DModelsPage() {
     setErrorMsg('');
     try {
       const [vehRes, partsRes] = await Promise.all([
-        httpClient.get('/catalog/vehicles', { params: { limit: 50 } }),
+        httpClient.get('/catalog/vehicles', { params: { limit: 500 } }),
         httpClient.get('/catalog/parts', { params: { limit: 100 } }),
       ]);
       const vehList = Array.isArray(vehRes.data?.data?.items) ? vehRes.data.data.items : [];
@@ -230,6 +230,17 @@ export function Admin3DModelsPage() {
   const registeredAssetsMap = new Map();
   if (createdModelAsset?.id) {
     registeredAssetsMap.set(createdModelAsset.id, createdModelAsset);
+  }
+  for (const v of vehicles) {
+    if (Array.isArray(v?.models3D)) {
+      for (const m of v.models3D) {
+        if (m?.id && !registeredAssetsMap.has(m.id)) {
+          registeredAssetsMap.set(m.id, m);
+        }
+      }
+    } else if (v?.model3d_asset?.id && !registeredAssetsMap.has(v.model3d_asset.id)) {
+      registeredAssetsMap.set(v.model3d_asset.id, v.model3d_asset);
+    }
   }
   for (const p of parts) {
     if (p.model3DAsset?.id && !registeredAssetsMap.has(p.model3DAsset.id)) {

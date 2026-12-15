@@ -214,4 +214,76 @@ describe('Mapeo Curado de Fotos OEM (36 Primeras Piezas), Seed Aiven y Selector 
     expect(patchOk.statusCode).toBe(200);
     expect(patchOk.body.data.image_url).toBe('/images/parts/expo/pieza-01.jpg');
   });
+
+  test('updateOemPartImageFlexible y endpoints /admin/parts/:id/image y /oem-parts/:id/image aceptan URL segura y archivo multipart', async () => {
+    const auditLogs = [];
+    const partRow = {
+      id: 10,
+      oem_code: 'B2W-11311-00-00',
+      name: 'Cilindro Nikasil YZ450F',
+      image_url: '/images/parts/expo/pieza-01.jpg',
+    };
+
+    const svc = createAdminModerationService({
+      operationsRepo: {
+        findOemPartById: jest.fn(async (id) => (Number(id) === 10 ? { ...partRow } : null)),
+        updateOemPartImage: jest.fn(async (id, url) => {
+          partRow.image_url = url;
+          return { ...partRow };
+        }),
+      },
+      auditRepo: {
+        logAction: jest.fn(async (entry) => {
+          auditLogs.push(entry);
+          return entry;
+        }),
+      },
+      runInTransaction: async (cb) => cb({}),
+    });
+
+    await expect(
+      svc.updateOemPartImageFlexible(1, 10, { imageUrl: 'http://127.0.0.1/local.jpg' })
+    ).rejects.toMatchObject({ statusCode: 400, code: 'INVALID_PART_IMAGE_URL' });
+
+    await expect(
+      svc.updateOemPartImageFlexible(1, 10, { imageUrl: 'javascript:alert(1)' })
+    ).rejects.toMatchObject({ statusCode: 400, code: 'INVALID_PART_IMAGE_URL' });
+
+    const viaHttps = await svc.updateOemPartImageFlexible(1, 10, {
+      imageUrl: 'https://cdn.yamaha-oem.test/parts/b2w-cylinder.webp',
+    });
+    expect(viaHttps.image_url).toBe('https://cdn.yamaha-oem.test/parts/b2w-cylinder.webp');
+
+    const viaUpload = await svc.updateOemPartImageFlexible(1, 10, {
+      uploadedFile: { filename: 'custom-part-123.png' },
+    });
+    expect(viaUpload.image_url).toBe('/uploads/parts/custom-part-123.png');
+    expect(auditLogs).toHaveLength(2);
+
+    const app = createApp();
+    const unauth = await request(app)
+      .patch('/api/v1/admin/parts/10/image')
+      .send({ image_url: 'https://cdn.yamaha-oem.test/a.jpg' });
+    expect(unauth.statusCode).toBe(401);
+
+    const buyerForbidden = await request(app)
+      .patch('/api/v1/oem-parts/10/image')
+      .set('Authorization', `Bearer ${signToken(4, USER_ROLES.COMPRADOR)}`)
+      .send({ image_url: 'https://cdn.yamaha-oem.test/a.jpg' });
+    expect(buyerForbidden.statusCode).toBe(403);
+
+    const adminToken = signToken(1, USER_ROLES.ADMIN);
+    jest.spyOn(adminModerationService, 'updateOemPartImageFlexible').mockResolvedValueOnce({
+      id: 10,
+      oem_code: 'B2W-11311-00-00',
+      image_url: 'https://cdn.yamaha-oem.test/a.jpg',
+    });
+
+    const patchAdminOk = await request(app)
+      .patch('/api/v1/admin/parts/10/image')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ image_url: 'https://cdn.yamaha-oem.test/a.jpg' });
+    expect(patchAdminOk.statusCode).toBe(200);
+    expect(patchAdminOk.body.data.image_url).toBe('https://cdn.yamaha-oem.test/a.jpg');
+  });
 });

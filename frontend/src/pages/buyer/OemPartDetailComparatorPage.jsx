@@ -548,10 +548,10 @@ export function OemPartDetailComparatorPage() {
     (g) => Number(g.motorcycle_id) === Number(part.motorcycle_id)
   );
   const isYamahaPart = String(part.motorcycle?.brand || '').toLowerCase().includes('yamaha');
+  const rawAssetGlbUrl = asset_3d?.model3DAsset?.glb_url ? String(asset_3d.model3DAsset.glb_url).trim() : '';
   const uploadedGlbUrl =
-    asset_3d?.model3DAsset?.glb_url &&
-    String(asset_3d.model3DAsset.glb_url).startsWith('/uploads/models3d/')
-      ? asset_3d.model3DAsset.glb_url
+    rawAssetGlbUrl.startsWith('/uploads/models3d/') || rawAssetGlbUrl.startsWith('/models/')
+      ? rawAssetGlbUrl
       : null;
   const showInteractiveGlbViewer = isYamahaPart || Boolean(uploadedGlbUrl);
 
@@ -626,7 +626,7 @@ export function OemPartDetailComparatorPage() {
                 selectedMeshNodeId={part.mesh_node_id}
                 selectedPart={part}
                 model3DAsset={uploadedGlbUrl ? { glb_url: uploadedGlbUrl } : null}
-                candidateGlbUrls={isYamahaPart ? DEFAULT_STAR_GLB_CANDIDATES : [uploadedGlbUrl]}
+                candidateGlbUrls={DEFAULT_STAR_GLB_CANDIDATES}
                 hideSideInspector={true}
                 onSelectNode={(nodeMeta) => setSelected3DNode(nodeMeta)}
                 viewportHeightClass="h-[440px] lg:h-[540px]"

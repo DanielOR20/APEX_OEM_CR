@@ -202,6 +202,22 @@ export const workshopAndAdminService = {
     return data?.data || null;
   },
 
+  async updatePartCustomImage(partId, { imageUrl = '', file = null } = {}) {
+    if (file instanceof File) {
+      const formData = new FormData();
+      formData.append('image', file);
+      const { data } = await apiClient.patch(`/admin/parts/${partId}/image`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      return data?.data || null;
+    }
+
+    const { data } = await apiClient.patch(`/admin/parts/${partId}/image`, {
+      image_url: String(imageUrl || '').trim(),
+    });
+    return data?.data || null;
+  },
+
   // --- Auditoría Solo Lectura ---
   async getAuditLogs(params = {}) {
     const { data } = await apiClient.get('/audit/logs', { params });

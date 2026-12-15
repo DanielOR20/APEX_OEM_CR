@@ -3,6 +3,13 @@ import { extractApiError } from '../middlewares/httpAuthMiddleware.js';
 import { catalogService } from '../services/catalogService.js';
 import { integrationService } from '../services/integrationService.js';
 
+export const STUDIO_DEFAULT_GLB_ASSET = Object.freeze({
+  glb_url: '/models/yamaha-yz450f.glb',
+  version: '2.0.0',
+  system_name: 'Ensamble CAD 3D Base',
+  is_active: true,
+});
+
 export const STUDIO_MOTORCYCLE_SPECS = [
   {
     slug: 'yamaha-yz450f',
@@ -108,13 +115,99 @@ export const STUDIO_MOTORCYCLE_SPECS = [
   },
 ];
 
+export function extractActiveModel3D(vehicle) {
+  if (!vehicle || typeof vehicle !== 'object') return null;
+  if (vehicle.model3d_asset?.glb_url && vehicle.model3d_asset.is_active !== false) {
+    return vehicle.model3d_asset;
+  }
+  if (Array.isArray(vehicle.models3D)) {
+    return vehicle.models3D.find((m) => m && m.glb_url && m.is_active !== false) || null;
+  }
+  return null;
+}
+
+function getSeriesPrefixToken(modelName = '') {
+  const clean = String(modelName || '').trim().toLowerCase();
+  const match = clean.match(/^([a-z]{2,4}|\d{3})/);
+  return match ? match[1] : clean.split(/\s+/)[0] || '';
+}
+
+export function resolveBestModel3DForSpec(spec, vehicles = []) {
+  const safeList = Array.isArray(vehicles) ? vehicles : [];
+  const brandLower = String(spec?.brand || '').trim().toLowerCase();
+  const modelLower = String(spec?.model || '').trim().toLowerCase();
+  const seriesToken = getSeriesPrefixToken(modelLower);
+
+  const vehiclesWithModel = safeList
+    .map((v) => ({ vehicle: v, asset: extractActiveModel3D(v) }))
+    .filter((entry) => Boolean(entry.asset?.glb_url));
+
+  // 1. Coincidencia exacta por marca + modelo + año
+  const exactYearMatch = vehiclesWithModel.find(
+    ({ vehicle }) =>
+      String(vehicle?.brand || '').toLowerCase() === brandLower &&
+      String(vehicle?.model || '').toLowerCase() === modelLower &&
+      Number(vehicle?.year || 0) === Number(spec?.year || 0)
+  );
+  if (exactYearMatch) {
+    return { asset: exactYearMatch.asset, matchLevel: 'exact' };
+  }
+
+  // 2. Coincidencia exacta por marca + modelo (cualquier año)
+  const exactModelMatch = vehiclesWithModel.find(
+    ({ vehicle }) =>
+      String(vehicle?.brand || '').toLowerCase() === brandLower &&
+      String(vehicle?.model || '').toLowerCase() === modelLower
+  );
+  if (exactModelMatch) {
+    return { asset: exactModelMatch.asset, matchLevel: 'exact' };
+  }
+
+  // 3. Coincidencia flexible por marca + línea / prefijo (ej. Yamaha YZ250F <-> YZ450F)
+  if (seriesToken) {
+    const seriesMatch = vehiclesWithModel.find(
+      ({ vehicle }) =>
+        String(vehicle?.brand || '').toLowerCase().includes(brandLower) &&
+        String(vehicle?.model || '').toLowerCase().includes(seriesToken)
+    );
+    if (seriesMatch) {
+      return { asset: seriesMatch.asset, matchLevel: 'series' };
+    }
+  }
+
+  // 4. Coincidencia por marca
+  const brandMatch = vehiclesWithModel.find(({ vehicle }) =>
+    String(vehicle?.brand || '').toLowerCase().includes(brandLower)
+  );
+  if (brandMatch) {
+    return { asset: brandMatch.asset, matchLevel: 'brand' };
+  }
+
+  // 5. Respaldo garantizado: primer activo 3D real registrado en sistema o GLB estático de fábrica
+  if (vehiclesWithModel.length > 0) {
+    return { asset: vehiclesWithModel[0].asset, matchLevel: 'studio_fallback' };
+  }
+
+  return { asset: { ...STUDIO_DEFAULT_GLB_ASSET }, matchLevel: 'studio_fallback' };
+}
+
 export function mergeStudioShowcaseBikes(vehicles = []) {
   const safeList = Array.isArray(vehicles) ? vehicles : [];
 
   return STUDIO_MOTORCYCLE_SPECS.map((spec) => {
+    const brandLower = spec.brand.toLowerCase();
+    const modelLower = spec.model.toLowerCase();
     const matched =
+      safeList.find(
+        (v) =>
+          String(v?.brand || '').toLowerCase() === brandLower &&
+          String(v?.model || '').toLowerCase() === modelLower &&
+          Number(v?.year || 0) === Number(spec.year)
+      ) ||
       safeList.find(spec.matchVehicle) ||
       (spec.fallbackMatch ? safeList.find(spec.fallbackMatch) : null);
+
+    const { asset: resolvedAsset, matchLevel } = resolveBestModel3DForSpec(spec, safeList);
 
     const dbImage = matched?.image_url ? String(matched.image_url).trim() : '';
     const photoSrc =
@@ -130,7 +223,9 @@ export function mergeStudioShowcaseBikes(vehicles = []) {
       year: matched?.year || spec.year,
       engine_cc: matched?.engine_cc || spec.engine_cc,
       category: matched?.category || spec.category,
-      model3d_asset: matched?.model3d_asset || null,
+      model3d_asset: resolvedAsset,
+      model3d_match_level: matchLevel,
+      hasInteractive3D: Boolean(spec.hasInteractive3D || resolvedAsset?.glb_url),
       photoSrc,
     };
   });
@@ -760,6 +855,9 @@ export const studio3dController = {
   },
 
   mergeStudioShowcaseBikes,
+  resolveBestModel3DForSpec,
+  extractActiveModel3D,
+  STUDIO_DEFAULT_GLB_ASSET,
   OEM_ANATOMICAL_CATALOG,
   DEFAULT_YZ450F_MESH_CATEGORY_MAP,
   getOemAnatomicalSpec,
@@ -772,7 +870,7 @@ export const studio3dController = {
   classifyCompositeHitZone,
 
   async loadStudioVehicles() {
-    const res = await catalogService.listVehicles({ limit: 50 });
+    const res = await catalogService.listVehicles({ limit: 500 });
     return Array.isArray(res?.items) ? res.items : [];
   },
 

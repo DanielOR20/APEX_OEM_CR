@@ -33,6 +33,7 @@ const partFilterSchema = z.object({
   verification_level: z
     .enum([PART_VERIFICATION_LEVELS.VERIFICADO, PART_VERIFICATION_LEVELS.ORIENTATIVO])
     .optional(),
+  image_filter: z.enum(['all', 'external', 'missing']).optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(25),
 });
@@ -187,7 +188,22 @@ export function createCatalogService({
   return {
     async listCatalogVehicles(filters = {}) {
       const parsed = parseSchema(vehicleFilterSchema, filters);
-      return catalogRepo.listVehicles(parsed);
+      const res = await catalogRepo.listVehicles(parsed);
+      const items = (Array.isArray(res?.items) ? res.items : []).map((raw) => {
+        const plain = toPlain(raw);
+        const activeAssets = Array.isArray(plain.models3D)
+          ? plain.models3D.filter((m) => m && m.is_active !== false)
+          : [];
+        return {
+          ...plain,
+          models3D: activeAssets,
+          model3d_asset: plain.model3d_asset || activeAssets[0] || null,
+        };
+      });
+      return {
+        ...res,
+        items,
+      };
     },
 
     async getUserGarage(userId) {
