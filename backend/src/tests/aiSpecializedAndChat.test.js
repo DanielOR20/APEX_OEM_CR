@@ -83,16 +83,74 @@ function createMockDependencies() {
         },
       ]),
     },
-    Workshop: {},
+    Workshop: {
+      findOne: jest.fn(async () => ({
+        id: 2,
+        user_id: 7,
+        business_name: 'Enduro & MX Escazú',
+        province: 'San José',
+        canton: 'Escazú',
+        approval_status: 'aprobado',
+        participates_in_loyalty: true,
+      })),
+      count: jest.fn(async () => 2),
+      findAll: jest.fn(async () => [
+        { id: 15, business_name: 'Taller Alajuela Pro', province: 'Alajuela', canton: 'Central' },
+      ]),
+    },
     Order: {
+      count: jest.fn(async () => 3),
+      sum: jest.fn(async () => 480.5),
       findAll: jest.fn(async () => [
         {
           id: 91,
           order_code: 'APX-2026-0091',
           buyer_id: 4,
+          workshop_id: 2,
           status: 'transito_aereo',
+          total_usd: 185,
           total_crc: 95400,
           tracking_number: 'DHL-CR-7788',
+        },
+      ]),
+    },
+    PartRequest: {
+      count: jest.fn(async () => 5),
+      findAll: jest.fn(async () => [
+        {
+          id: 41,
+          part_name: 'Kit Empaques Culata KTM 300',
+          requested_oem_code: '55430099000',
+          urgency: 'inmediata',
+          status: 'abierta',
+        },
+      ]),
+    },
+    WorkshopQuote: {
+      findAll: jest.fn(async () => [
+        { id: 61, request_id: 41, price_usd: 65, price_crc: 33332, status: 'enviada' },
+      ]),
+    },
+    LoyaltyServiceLog: {
+      findAll: jest.fn(async () => [
+        {
+          id: 71,
+          service_type: 'Mantenimiento 40h',
+          voucher_code: 'APX4X1-77',
+          voucher_status: 'validated',
+          voucher_earned: true,
+          voucher_redeemed: false,
+        },
+      ]),
+    },
+    AuditLog: {
+      findAll: jest.fn(async () => [
+        {
+          id: 101,
+          actor_role: 'admin',
+          action: 'WORKSHOP_APPROVED',
+          entity_type: 'workshop',
+          entity_id: '2',
         },
       ]),
     },
@@ -123,6 +181,7 @@ function createMockDependencies() {
       ]),
     },
     AiExecutionLog: {
+      count: jest.fn(async () => 12),
       create: jest.fn(async (entry) => {
         const rec = { id: logs.length + 1, ...entry };
         logs.push(rec);
@@ -234,5 +293,60 @@ describe('Agentes Técnicos Reales Sequelize y Asistente Chat', () => {
       .send({ agent_key: 'inventado' });
     expect(badSpec.statusCode).toBe(400);
     expect(badSpec.body.code).toBe('INVALID_SPECIALIZED_AGENT');
+
+    const unauthDaily = await request(app).get('/api/v1/ai/assistant/daily-report');
+    expect(unauthDaily.statusCode).toBe(401);
+
+    const buyerDaily = await request(app)
+      .get('/api/v1/ai/assistant/daily-report')
+      .set('Authorization', `Bearer ${token}`);
+    expect(buyerDaily.statusCode).toBe(403);
+  });
+
+  test('RBAC Asistente por Rol: comprador nunca recibe reporte admin; taller ve sus métricas; admin/auditor generan Reporte Diario Ejecutivo', async () => {
+    const { service } = createMockDependencies();
+
+    await expect(
+      service.getAdminDailyReport({ id: 4, role: USER_ROLES.COMPRADOR })
+    ).rejects.toMatchObject({ statusCode: 403, code: 'FORBIDDEN' });
+
+    await expect(
+      service.getAdminDailyReport({ id: 7, role: USER_ROLES.COLABORADOR })
+    ).rejects.toMatchObject({ statusCode: 403, code: 'FORBIDDEN' });
+
+    const buyerAskReport = await service.handleAssistantChat(
+      { id: 4, role: USER_ROLES.COMPRADOR },
+      { message: 'Dame el reporte diario ejecutivo del administrador' }
+    );
+    expect(buyerAskReport.role).toBe(USER_ROLES.COMPRADOR);
+    expect(buyerAskReport.daily_report).toBeUndefined();
+    expect(buyerAskReport.action_links.some((l) => l.path.startsWith('/admin'))).toBe(false);
+
+    const workshopRes = await service.handleAssistantChat(
+      { id: 7, role: USER_ROLES.COLABORADOR },
+      { message: 'Resumen de solicitudes, pedidos, stock bajo y vouchers del taller' }
+    );
+    expect(workshopRes.role).toBe(USER_ROLES.COLABORADOR);
+    expect(workshopRes.user_context.workshop_name).toBe('Enduro & MX Escazú');
+    expect(workshopRes.user_context.open_requests_count).toBe(1);
+    expect(workshopRes.user_context.low_stock_count).toBe(1);
+    expect(workshopRes.user_context.pending_vouchers_count).toBe(1);
+    expect(workshopRes.action_links.some((l) => l.path === '/taller/cotizaciones')).toBe(true);
+
+    const adminRes = await service.handleAssistantChat(
+      { id: 1, role: USER_ROLES.ADMIN },
+      { message: 'Dame el reporte diario ejecutivo' }
+    );
+    expect(adminRes.role).toBe(USER_ROLES.ADMIN);
+    expect(adminRes.read_only).toBe(false);
+    expect(adminRes.daily_report).toBeTruthy();
+    expect(adminRes.daily_report.kpis.orders_today).toBe(3);
+    expect(adminRes.daily_report.kpis.pending_workshops).toBe(2);
+    expect(adminRes.daily_report.kpis.bccr_sell_rate).toBe(512.8);
+    expect(adminRes.action_links.some((l) => l.path === '/admin/moderacion')).toBe(true);
+
+    const auditorDaily = await service.getAdminDailyReport({ id: 9, role: USER_ROLES.AUDITOR });
+    expect(auditorDaily.read_only).toBe(true);
+    expect(auditorDaily.report_text).toContain('Auditoría (Solo Lectura)');
   });
 });

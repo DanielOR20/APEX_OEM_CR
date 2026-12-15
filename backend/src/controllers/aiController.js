@@ -119,3 +119,15 @@ export async function assistantChat(req, res, next) {
     return next(error);
   }
 }
+
+export async function getAdminDailyReport(req, res, next) {
+  try {
+    const report = await aiAgentService.getAdminDailyReport(req.user);
+    return res.status(200).json({
+      success: true,
+      data: report,
+    });
+  } catch (error) {
+    return next(error);
+  }
+}

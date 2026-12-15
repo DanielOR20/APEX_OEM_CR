@@ -9,6 +9,7 @@ import {
   listSpecializedAgents,
   executeSpecializedAgent,
   assistantChat,
+  getAdminDailyReport,
 } from '../controllers/aiController.js';
 import { authenticateJWT, authorizeRoles } from '../middlewares/authMiddleware.js';
 import { validate } from '../middlewares/validateMiddleware.js';
@@ -54,6 +55,11 @@ router.post(
   executeSpecializedAgent
 );
 router.post('/assistant/chat', validate(assistantChatBodySchema), assistantChat);
+router.get(
+  '/assistant/daily-report',
+  authorizeRoles(USER_ROLES.ADMIN, USER_ROLES.AUDITOR),
+  getAdminDailyReport
+);
 router.post(
   '/background/run-cycle',
   authorizeRoles(USER_ROLES.ADMIN),

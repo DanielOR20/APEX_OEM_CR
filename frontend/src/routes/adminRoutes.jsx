@@ -14,8 +14,10 @@ import { ROUTE_PATHS } from './routePaths.js';
 export const ADMIN_ROUTE_DEFINITIONS = [
   { path: ROUTE_PATHS.ADMIN_HOME, element: <AdminDashboardPage />, roles: ['admin'] },
   { path: ROUTE_PATHS.ADMIN_MODERATION, element: <AdminModerationPage />, roles: ['admin'] },
+  { path: '/admin/moderation', element: <AdminModerationPage />, roles: ['admin'] },
   { path: ROUTE_PATHS.ADMIN_USERS, element: <AdminUsersGovernancePage />, roles: ['admin'] },
   { path: ROUTE_PATHS.ADMIN_OPERATIONS, element: <AdminOperationsPage />, roles: ['admin'] },
+  { path: '/admin/operations', element: <AdminOperationsPage />, roles: ['admin'] },
   { path: ROUTE_PATHS.ADMIN_3D_MODELS, element: <Admin3DModelsPage />, roles: ['admin'] },
   { path: ROUTE_PATHS.ADMIN_AI_METRICS, element: <AdminAiMetricsPage />, roles: ['admin', 'auditor'] },
   { path: '/admin/metricas-ia', element: <AdminAiMetricsPage />, roles: ['admin', 'auditor'] },
