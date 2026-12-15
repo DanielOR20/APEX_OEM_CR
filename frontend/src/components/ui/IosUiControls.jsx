@@ -18,6 +18,27 @@ export function paginateItems(items = [], page = 1, pageSize = 6) {
   };
 }
 
+export function scrollWindowToTop(behavior = 'smooth') {
+  if (typeof window === 'undefined') return;
+  if (behavior === 'instant') {
+    try {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    } catch {
+      window.scrollTo(0, 0);
+    }
+    if (document?.documentElement) document.documentElement.scrollTop = 0;
+    if (document?.body) document.body.scrollTop = 0;
+    return;
+  }
+
+  try {
+    window.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
+  } catch {
+    if (document?.documentElement) document.documentElement.scrollTop = 0;
+    if (document?.body) document.body.scrollTop = 0;
+  }
+}
+
 export function IosPagination({
   currentPage = 1,
   totalPages = 1,
@@ -27,6 +48,14 @@ export function IosPagination({
   className = '',
 }) {
   if (totalItems === 0 && totalPages <= 1) return null;
+
+  const handleSelectPage = (nextPage) => {
+    onPageChange?.(nextPage);
+    scrollWindowToTop('smooth');
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => scrollWindowToTop('smooth'));
+    }
+  };
 
   return (
     <div
@@ -40,7 +69,7 @@ export function IosPagination({
       <div className="flex items-center gap-1.5">
         <button
           type="button"
-          onClick={() => onPageChange(Math.max(1, currentPage - 1))}
+          onClick={() => handleSelectPage(Math.max(1, currentPage - 1))}
           disabled={currentPage <= 1}
           className="inline-flex items-center gap-1 rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] px-3 py-1.5 text-xs font-semibold text-[#18181B] hover:border-[#6D28D9]/40 disabled:cursor-not-allowed disabled:opacity-45 transition"
         >
@@ -49,7 +78,7 @@ export function IosPagination({
         </button>
         <button
           type="button"
-          onClick={() => onPageChange(Math.min(totalPages, currentPage + 1))}
+          onClick={() => handleSelectPage(Math.min(totalPages, currentPage + 1))}
           disabled={currentPage >= totalPages}
           className="inline-flex items-center gap-1 rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] px-3 py-1.5 text-xs font-semibold text-[#18181B] hover:border-[#6D28D9]/40 disabled:cursor-not-allowed disabled:opacity-45 transition"
         >
