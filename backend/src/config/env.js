@@ -85,7 +85,12 @@ export const env = Object.freeze({
         process.env.WHATSAPP_VERIFY_TOKEN ||
         (isTest ? ephemeralTestSecrets.whatsappVerifyToken : ''),
       appSecret: process.env.WHATSAPP_APP_SECRET || '',
-      businessNumber: process.env.WHATSAPP_BUSINESS_NUMBER || '50680002739',
+      businessNumber:
+        String(
+          process.env.WHATSAPP_BUSINESS_NUMBER ||
+            process.env.WHATSAPP_SUPPORT_PHONE ||
+            '50664846457'
+        ).replace(/\D/g, '') || '50664846457',
       apiVersion: process.env.WHATSAPP_API_VERSION || 'v20.0',
       timeoutMs: parsePositiveInt(process.env.WHATSAPP_TIMEOUT_MS, 6000),
     }),

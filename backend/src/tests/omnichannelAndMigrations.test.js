@@ -29,7 +29,7 @@ describe('Omnichannel Integrations (WhatsApp, Gmail, YouTube) & Security Middlew
         verifyToken: 'my_verify_token_123',
         accessToken: 'meta_token_abc',
         phoneNumberId: '100998877',
-        businessNumber: '50680002739',
+        businessNumber: '50664846457',
         apiVersion: 'v20.0',
         timeoutMs: 2000,
       },
@@ -82,7 +82,7 @@ describe('Omnichannel Integrations (WhatsApp, Gmail, YouTube) & Security Middlew
     expect(sent.ok).toBe(true);
     expect(sent.simulated).toBe(false);
     expect(sent.whatsapp_message_id).toBe('wamid.HBgLMjAyNg==');
-    expect(buildWhatsAppDirectLink({ message: 'Hola APEX' })).toContain('https://wa.me/50680002739?text=');
+    expect(buildWhatsAppDirectLink({ message: 'Hola APEX' })).toContain('https://wa.me/50664846457?text=');
   });
 
   test('Webhook controller queries OEM parts + BCCR rate and replies cleanly', async () => {

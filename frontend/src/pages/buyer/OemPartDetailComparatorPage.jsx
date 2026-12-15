@@ -39,6 +39,7 @@ import {
 } from '../../components/ui/IosUiControls';
 import { PartImage } from '../../components/PartImage';
 import { YouTubeTutorialsModal } from '../../components/YouTubeTutorialsModal';
+import { integrationService } from '../../services/integrationService.js';
 
 function formatUsd(amount) {
   const num = Number(amount);
@@ -885,9 +886,9 @@ export function OemPartDetailComparatorPage() {
                   <span className="truncate">Ver Tutoriales de Montaje</span>
                 </button>
                 <a
-                  href={`https://wa.me/50680002739?text=${encodeURIComponent(
-                    `Hola APEX OEM CR, consulta por ${part.name} (${part.oem_code}) para ${part.motorcycle?.brand || ''} ${part.motorcycle?.model || ''}`.trim()
-                  )}`}
+                  href={integrationService.buildWhatsAppDirectUrl({
+                    message: `Hola APEX OEM CR, consulta por ${part.name} (${part.oem_code}) para ${part.motorcycle?.brand || ''} ${part.motorcycle?.model || ''}`.trim(),
+                  })}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-700 transition hover:bg-emerald-100"

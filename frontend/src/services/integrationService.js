@@ -1,6 +1,19 @@
 import { apiClient } from './apiClient.js';
 
-export const DEFAULT_WHATSAPP_NUMBER = '50680002739';
+const FALLBACK_WHATSAPP_NUMBER = '50664846457';
+
+export function sanitizeWhatsAppPhone(phone, fallback = FALLBACK_WHATSAPP_NUMBER) {
+  const fallbackDigits =
+    String(fallback || FALLBACK_WHATSAPP_NUMBER).replace(/\D/g, '') || FALLBACK_WHATSAPP_NUMBER;
+  const digits = String(phone ?? '').replace(/\D/g, '');
+  if (!digits) return fallbackDigits;
+  if (digits.length === 8) return `506${digits}`;
+  return digits;
+}
+
+export const DEFAULT_WHATSAPP_NUMBER = sanitizeWhatsAppPhone(
+  import.meta.env.VITE_WHATSAPP_PHONE || FALLBACK_WHATSAPP_NUMBER
+);
 
 export const integrationService = {
   async getCurrentBccrRate() {
@@ -9,8 +22,11 @@ export const integrationService = {
   },
 
   buildWhatsAppDirectUrl({ phone = DEFAULT_WHATSAPP_NUMBER, message = '' } = {}) {
-    const cleanPhone = String(phone || DEFAULT_WHATSAPP_NUMBER).replace(/\D/g, '') || DEFAULT_WHATSAPP_NUMBER;
-    return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(String(message || '').trim())}`;
+    const cleanPhone = sanitizeWhatsAppPhone(phone, DEFAULT_WHATSAPP_NUMBER);
+    const cleanMessage = String(message || '').trim();
+    return cleanMessage
+      ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(cleanMessage)}`
+      : `https://wa.me/${cleanPhone}`;
   },
 
   async sendWhatsAppBotMessage({

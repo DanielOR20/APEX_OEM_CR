@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { ShieldCheck } from 'lucide-react';
+import { integrationService } from '../services/integrationService.js';
 
 export function Footer() {
   return (
@@ -26,7 +27,7 @@ export function Footer() {
             Afiliar Taller
           </Link>
           <a
-            href="https://wa.me/50680002739"
+            href={integrationService.buildWhatsAppDirectUrl()}
             target="_blank"
             rel="noopener noreferrer"
             className="whitespace-nowrap transition-colors hover:text-[#6D28D9]"
