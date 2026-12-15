@@ -249,17 +249,22 @@ export function RoleAssistantWidget({ open: controlledOpen, onOpenChange }) {
 
   const [internalOpen, setInternalOpen] = useState(false);
   const isOpen = typeof controlledOpen === 'boolean' ? controlledOpen : internalOpen;
+  const isOpenRef = useRef(isOpen);
+  useEffect(() => {
+    isOpenRef.current = isOpen;
+  }, [isOpen]);
 
   const updateOpen = useCallback(
     (nextValue) => {
-      const resolved = typeof nextValue === 'function' ? nextValue(isOpen) : Boolean(nextValue);
+      const resolved =
+        typeof nextValue === 'function' ? nextValue(isOpenRef.current) : Boolean(nextValue);
       if (typeof onOpenChange === 'function') {
         onOpenChange(resolved);
       } else {
         setInternalOpen(resolved);
       }
     },
-    [isOpen, onOpenChange]
+    [onOpenChange]
   );
 
   const [input, setInput] = useState('');
@@ -273,25 +278,48 @@ export function RoleAssistantWidget({ open: controlledOpen, onOpenChange }) {
   const [messages, setMessages] = useState(() => [createInitialGreetingMessage(role)]);
   const messagesEndRef = useRef(null);
 
-  useEffect(() => {
-    setMessages([createInitialGreetingMessage(role)]);
-    setInput('');
-    setExecutedActionIds({});
-    setExecutingActionId(null);
-    setBuyerStats({ garageCount: 0, activeOrders: 0 });
-    setWorkshopContext(null);
-  }, [user?.id, role]);
+  const resetWidgetConversation = useCallback(
+    (targetRole) => {
+      setMessages([createInitialGreetingMessage(targetRole)]);
+      setInput('');
+      setExecutedActionIds({});
+      setExecutingActionId(null);
+      setBuyerStats({ garageCount: 0, activeOrders: 0 });
+      setWorkshopContext(null);
+      updateOpen(false);
+    },
+    [updateOpen]
+  );
 
   useEffect(() => {
-    const handleToggleEvent = () => updateOpen((prev) => !prev);
-    const handleOpenEvent = () => updateOpen(true);
+    resetWidgetConversation(role);
+  }, [user?.id, role, isAuthenticated, resetWidgetConversation]);
+
+  useEffect(() => {
+    const handleToggleEvent = () => {
+      if (!isAuthenticated || !user) return;
+      updateOpen((prev) => !prev);
+    };
+    const handleOpenEvent = () => {
+      if (!isAuthenticated || !user) return;
+      updateOpen(true);
+    };
+    const handleForceClose = () => {
+      resetWidgetConversation(role);
+    };
     window.addEventListener('apex:assistant-toggle', handleToggleEvent);
     window.addEventListener('apex:assistant-open', handleOpenEvent);
+    window.addEventListener('apex:assistant-close', handleForceClose);
+    window.addEventListener('apex:auth-logout', handleForceClose);
+    window.addEventListener('apex:auth-expired', handleForceClose);
     return () => {
       window.removeEventListener('apex:assistant-toggle', handleToggleEvent);
       window.removeEventListener('apex:assistant-open', handleOpenEvent);
+      window.removeEventListener('apex:assistant-close', handleForceClose);
+      window.removeEventListener('apex:auth-logout', handleForceClose);
+      window.removeEventListener('apex:auth-expired', handleForceClose);
     };
-  }, [updateOpen]);
+  }, [isAuthenticated, user, role, updateOpen, resetWidgetConversation]);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -513,7 +541,7 @@ export function RoleAssistantWidget({ open: controlledOpen, onOpenChange }) {
     <div
       role="dialog"
       aria-label={profile.title}
-      className="fixed bottom-5 right-5 z-[9990] flex w-[calc(100vw-2rem)] sm:w-[410px] max-w-[420px] max-h-[82vh] flex-col overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-2xl"
+      className="fixed bottom-16 right-4 md:right-5 z-[9990] flex w-[calc(100vw-2rem)] sm:w-[410px] max-w-[420px] max-h-[calc(100vh-7rem)] flex-col overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-2xl"
     >
       {/* Cabecera de identidad Yezzenia */}
       <div className="flex items-start justify-between gap-2 border-b border-[#E5E7EB] bg-white px-4 py-3">
@@ -598,7 +626,7 @@ export function RoleAssistantWidget({ open: controlledOpen, onOpenChange }) {
       </div>
 
       {/* Historial de mensajes */}
-      <div className="apple-scroll flex-1 min-h-[220px] max-h-[340px] space-y-2.5 overflow-y-auto px-3 py-3 text-xs">
+      <div className="apple-scroll flex-1 min-h-[150px] max-h-[300px] space-y-2.5 overflow-y-auto px-3 py-3 text-xs">
         {messages.map((msg) => (
           <div
             key={msg.id}

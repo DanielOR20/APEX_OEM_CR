@@ -16,12 +16,31 @@ export function getDashboardPathForRole(role) {
   return getDashboardRouteByRole(role);
 }
 
+const ALL_AUTH_STORAGE_KEYS = Array.from(
+  new Set([
+    STORAGE_USER_KEY,
+    CANONICAL_USER_KEY,
+    'apex_user',
+    'apex_oem_cr_user',
+    'apex_token',
+    'apex_oem_cr_token',
+    'user',
+    'auth_user',
+    'access_token',
+  ])
+);
+
 function readStoredUser() {
   try {
     const raw =
       localStorage.getItem(STORAGE_USER_KEY) ||
       localStorage.getItem(CANONICAL_USER_KEY);
-    return raw ? normalizeUser(JSON.parse(raw)) : null;
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || (!parsed.id && !parsed.email)) {
+      return null;
+    }
+    return normalizeUser(parsed);
   } catch {
     return null;
   }
@@ -52,7 +71,7 @@ export function AuthProvider({ children }) {
     syncSessionStorageAliases(null, null);
     for (const store of [globalThis?.localStorage, globalThis?.sessionStorage]) {
       if (!store) continue;
-      for (const key of [STORAGE_USER_KEY, CANONICAL_USER_KEY, 'apex_token', 'apex_oem_cr_token']) {
+      for (const key of ALL_AUTH_STORAGE_KEYS) {
         try {
           store.removeItem(key);
         } catch {
@@ -62,6 +81,10 @@ export function AuthProvider({ children }) {
     }
     setToken(null);
     setUser(null);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('apex:assistant-close'));
+      window.dispatchEvent(new CustomEvent('apex:auth-logout'));
+    }
   }, []);
 
   const refreshProfile = useCallback(async () => {
@@ -161,11 +184,12 @@ export function AuthProvider({ children }) {
 
     // 1. Limpieza síncrona instantánea (0 ms) sin esperar la respuesta del backend
     clearSession();
+    setLoading(false);
 
     // 2. Invalidación silenciosa en segundo plano (timeout 3000 ms, fire-and-forget)
     if (hadSession) {
       const headers = tokenSnapshot ? { Authorization: `Bearer ${tokenSnapshot}` } : undefined;
-      Promise.resolve(authService.logout({ timeout: 3000, headers })).catch(() => {});
+      Promise.resolve(authService.logout({timeout: 3000, headers})).catch(() => {});
     }
   }, [user, clearSession]);
 
