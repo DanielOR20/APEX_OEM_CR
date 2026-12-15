@@ -4,7 +4,7 @@ import { catalogService } from '../services/catalogService.js';
 import { integrationService } from '../services/integrationService.js';
 
 export const STUDIO_DEFAULT_GLB_ASSET = Object.freeze({
-  glb_url: '/models/yamaha-yz450f.glb',
+  glb_url: '/models/Yamaha_YZ_450F.glb',
   version: '2.0.0',
   system_name: 'Ensamble CAD 3D Base',
   is_active: true,

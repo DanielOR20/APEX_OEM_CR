@@ -51,7 +51,7 @@ export const RENDER_MODES = [
 ];
 
 export const DEFAULT_STAR_GLB_CANDIDATES = [
-  '/models/yamaha-yz450f.glb',
+  '/models/Yamaha_YZ_450F.glb',
   '/uploads/models3d/yamaha_yz450f.glb',
   '/uploads/models3d/Yamaha%20YZ%20450F.glb',
 ];
@@ -583,154 +583,6 @@ function ExternalGlbAssembly({
   );
 }
 
-function ProceduralMotoFallbackAssembly({
-  selectedMeshId,
-  hoveredMeshId,
-  renderMode,
-  cadTelemetryRef,
-  onHoverMesh,
-  onSelectMesh,
-  onMeshesExtracted,
-  onSceneReady,
-}) {
-  const partsDef = useMemo(
-    () => [
-      { id: 'Part1', basePos: [0, -0.14, 0.06], dir: [0, -0.4, 0.2], size: [0.28, 0.34, 0.34], color: '#9CA3AF' },
-      { id: 'Part1_1', basePos: [0, 0.24, -0.06], dir: [0, 0.8, 0], size: [0.3, 0.24, 0.92], color: '#1D4ED8' },
-      { id: 'Part3', basePos: [0, 0.52, 0.5], dir: [0, 0.8, 0.5], size: [0.74, 0.08, 0.12], color: '#64748B' },
-      { id: 'Part6', basePos: [0, 0.14, 0.68], dir: [0, 0.3, 0.8], size: [0.24, 0.82, 0.14], color: '#D97706' },
-      { id: 'Part7', basePos: [0.16, 0.05, -0.34], dir: [0.8, 0.2, -0.4], size: [0.09, 0.14, 0.78], color: '#A8A29E' },
-      { id: 'Part8', basePos: [0, -0.22, -0.46], dir: [0, -0.3, -0.7], size: [0.26, 0.14, 0.68], color: '#CBD5E1' },
-      { id: 'Part11', basePos: [-0.09, -0.32, 0.84], dir: [-0.7, -0.3, 0.8], size: [0.04, 0.28, 0.28], color: '#94A3B8' },
-      { id: 'Part12', basePos: [0, -0.32, 0.84], dir: [0, -0.4, 1.0], size: [0.14, 0.66, 0.66], color: '#18181B' },
-      { id: 'Part10', basePos: [0.09, -0.31, -0.78], dir: [0.7, -0.3, -0.8], size: [0.04, 0.25, 0.25], color: '#94A3B8' },
-      { id: 'Part12_1', basePos: [0, -0.31, -0.78], dir: [0, -0.4, -1.0], size: [0.16, 0.64, 0.64], color: '#18181B' },
-    ],
-    []
-  );
-
-  const meshRefs = useRef(new Map());
-
-  const nodesWithMeta = useMemo(
-    () =>
-      partsDef.map((part) => {
-        const spec = getOemAnatomicalSpec(DEFAULT_YZ450F_MESH_CATEGORY_MAP[part.id] || 'engine_cylinder');
-        return {
-          ...part,
-          techMeta: {
-            categoryKey: spec.key,
-            meshLabel: spec.label,
-            systemName: spec.systemName,
-            category: spec.category,
-            oemCode: spec.oemCode,
-            material: spec.material,
-            torqueNm: spec.torqueNm,
-            functionDesc: spec.functionDesc,
-            isComposite: false,
-            isFixedDefault: true,
-            isCalibrated: false,
-          },
-        };
-      }),
-    [partsDef]
-  );
-
-  useEffect(() => {
-    if (typeof onMeshesExtracted === 'function') {
-      onMeshesExtracted(
-        nodesWithMeta.map((n) => ({
-          id: n.id,
-          mesh_node_id: n.id,
-          name: n.techMeta.meshLabel,
-          categoryKey: n.techMeta.categoryKey,
-          systemName: n.techMeta.systemName,
-          category: n.techMeta.category,
-          oemCode: n.techMeta.oemCode,
-          material: n.techMeta.material,
-          torqueNm: n.techMeta.torqueNm,
-          functionDesc: n.techMeta.functionDesc,
-          isFixedDefault: true,
-        }))
-      );
-    }
-    if (typeof onSceneReady === 'function') {
-      onSceneReady(true);
-    }
-  }, [nodesWithMeta, onMeshesExtracted, onSceneReady]);
-
-  useFrame(() => {
-    const p = cadTelemetryRef.current.progress;
-    for (const part of nodesWithMeta) {
-      const obj = meshRefs.current.get(part.id);
-      if (!obj) continue;
-      obj.position.set(
-        part.basePos[0] + part.dir[0] * p * 0.8,
-        part.basePos[1] + part.dir[1] * p * 0.8,
-        part.basePos[2] + part.dir[2] * p * 0.8
-      );
-    }
-  });
-
-  return (
-    <group scale={[1.35, 1.35, 1.35]}>
-      {nodesWithMeta.map((part) => {
-        const isSelected = selectedMeshId && part.id.toLowerCase() === selectedMeshId.toLowerCase();
-        const isHovered = hoveredMeshId && part.id.toLowerCase() === hoveredMeshId.toLowerCase();
-        const isWire = renderMode === 'blueprint';
-        const transparent = renderMode === 'hologram' || (renderMode === 'xray' && !isSelected);
-        const opacity = renderMode === 'hologram' ? (isSelected ? 0.92 : 0.45) : renderMode === 'xray' ? (isSelected ? 0.96 : 0.2) : 1;
-        const baseColor =
-          renderMode === 'hologram' || renderMode === 'blueprint'
-            ? isSelected
-              ? '#FFFFFF'
-              : '#7C3AED'
-            : part.color;
-
-        return (
-          <mesh
-            key={part.id}
-            name={part.id}
-            ref={(el) => {
-              if (el) meshRefs.current.set(part.id, el);
-              else meshRefs.current.delete(part.id);
-            }}
-            position={part.basePos}
-            onClick={(e) => {
-              e.stopPropagation();
-              onSelectMesh(
-                { id: part.id, techMeta: part.techMeta },
-                new THREE.Vector3(...part.basePos).multiplyScalar(1.35),
-                part.techMeta
-              );
-            }}
-            onPointerOver={(e) => {
-              e.stopPropagation();
-              document.body.style.cursor = 'pointer';
-              onHoverMesh(part.id, part.techMeta);
-            }}
-            onPointerOut={() => {
-              document.body.style.cursor = 'auto';
-              onHoverMesh(null, null);
-            }}
-          >
-            <boxGeometry args={part.size} />
-            <meshStandardMaterial
-              color={baseColor}
-              emissive={isSelected || isHovered ? '#6D28D9' : '#000000'}
-              emissiveIntensity={isSelected ? 0.3 : isHovered ? 0.14 : 0}
-              metalness={0.45}
-              roughness={0.35}
-              wireframe={isWire}
-              transparent={transparent}
-              opacity={opacity}
-            />
-          </mesh>
-        );
-      })}
-    </group>
-  );
-}
-
 function CadCameraController({
   controlsRef,
   autoExplode,
@@ -823,6 +675,7 @@ export function OemAssemblyViewer3D({
   const [glbChecking, setGlbChecking] = useState(true);
   const [glbStreaming, setGlbStreaming] = useState(false);
   const [glbLoadFailed, setGlbLoadFailed] = useState(false);
+  const [glbRetryTick, setGlbRetryTick] = useState(0);
   const [detectedMeshes, setDetectedMeshes] = useState([]);
 
   const [selectedMeshId, setSelectedMeshId] = useState(selectedMeshNodeId || null);
@@ -904,7 +757,7 @@ export function OemAssemblyViewer3D({
     return () => {
       active = false;
     };
-  }, [candidateUrlsKey]);
+  }, [candidateUrlsKey, glbRetryTick]);
 
   // Sincroniza selección desde props / árbol lateral o recalibración
   useEffect(() => {
@@ -1305,14 +1158,7 @@ export function OemAssemblyViewer3D({
             className={`relative w-full min-h-[380px] ${viewportHeightClass}`}
             style={{ background: canvasBackground }}
           >
-            {glbChecking && !resolvedGlbUrl ? (
-              <div className="flex h-full flex-col items-center justify-center p-8 text-center">
-                <Loader2 className="h-8 w-8 animate-spin text-[#6D28D9]" />
-                <p className="mt-3 text-sm font-semibold text-[#09090B]">
-                  Cargando modelo 3D de alta definición...
-                </p>
-              </div>
-            ) : (
+            {resolvedGlbUrl && !glbLoadFailed ? (
               <Canvas
                 dpr={[1, 1.5]}
                 gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
@@ -1343,43 +1189,30 @@ export function OemAssemblyViewer3D({
 
                 <HologramEffects active={renderMode === 'hologram'} />
 
-                {resolvedGlbUrl && !glbLoadFailed ? (
-                  <Model3DErrorBoundary
-                    resetKey={resolvedGlbUrl}
-                    onError={() => {
-                      setGlbLoadFailed(true);
-                      setGlbStreaming(false);
-                    }}
-                    fallback={null}
-                  >
-                    <Suspense fallback={null}>
-                      <ExternalGlbAssembly
-                        url={resolvedGlbUrl}
-                        selectedMeshId={selectedMeshId}
-                        hoveredMeshId={hoveredMeshId}
-                        renderMode={renderMode}
-                        calibrationMode={calibrationMode}
-                        calibrationOverrides={calibrationOverrides}
-                        cadTelemetryRef={cadTelemetryRef}
-                        onHoverMesh={handleHoverMesh}
-                        onSelectMesh={handleGlbMeshSelect}
-                        onMeshesExtracted={handleMeshesExtracted}
-                        onSceneReady={() => setGlbStreaming(false)}
-                      />
-                    </Suspense>
-                  </Model3DErrorBoundary>
-                ) : (
-                  <ProceduralMotoFallbackAssembly
-                    selectedMeshId={selectedMeshId}
-                    hoveredMeshId={hoveredMeshId}
-                    renderMode={renderMode}
-                    cadTelemetryRef={cadTelemetryRef}
-                    onHoverMesh={handleHoverMesh}
-                    onSelectMesh={handleGlbMeshSelect}
-                    onMeshesExtracted={handleMeshesExtracted}
-                    onSceneReady={() => setGlbStreaming(false)}
-                  />
-                )}
+                <Model3DErrorBoundary
+                  resetKey={resolvedGlbUrl}
+                  onError={() => {
+                    setGlbLoadFailed(true);
+                    setGlbStreaming(false);
+                  }}
+                  fallback={null}
+                >
+                  <Suspense fallback={null}>
+                    <ExternalGlbAssembly
+                      url={resolvedGlbUrl}
+                      selectedMeshId={selectedMeshId}
+                      hoveredMeshId={hoveredMeshId}
+                      renderMode={renderMode}
+                      calibrationMode={calibrationMode}
+                      calibrationOverrides={calibrationOverrides}
+                      cadTelemetryRef={cadTelemetryRef}
+                      onHoverMesh={handleHoverMesh}
+                      onSelectMesh={handleGlbMeshSelect}
+                      onMeshesExtracted={handleMeshesExtracted}
+                      onSceneReady={() => setGlbStreaming(false)}
+                    />
+                  </Suspense>
+                </Model3DErrorBoundary>
 
                 <ContactShadows
                   position={[0, -0.98, 0]}
@@ -1405,6 +1238,35 @@ export function OemAssemblyViewer3D({
                   }}
                 />
               </Canvas>
+            ) : (
+              <div className="flex h-full flex-col items-center justify-center p-8 text-center">
+                {glbChecking ? (
+                  <>
+                    <Loader2 className="h-8 w-8 animate-spin text-[#6D28D9]" />
+                    <p className="mt-3 text-sm font-semibold text-[#09090B]">
+                      Cargando modelo 3D original de alta definición...
+                    </p>
+                  </>
+                ) : (
+                  <div className="ios-card max-w-md space-y-3 p-6">
+                    <Box className="mx-auto h-8 w-8 text-[#6D28D9]" />
+                    <h4 className="text-sm font-bold text-[#09090B]">
+                      No se pudo cargar el modelo 3D (.glb)
+                    </h4>
+                    <p className="text-xs text-[#52525B]">
+                      Verifica tu conexión para descargar el ensamblaje 3D original o intenta recargar el archivo.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setGlbRetryTick((t) => t + 1)}
+                      className="ios-btn-primary mx-auto inline-flex items-center gap-1.5 px-4 py-2 text-xs"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      Reintentar carga 3D
+                    </button>
+                  </div>
+                )}
+              </div>
             )}
 
             {/* Indicador de descarga en curso sin <Html> sobre el motor */}
