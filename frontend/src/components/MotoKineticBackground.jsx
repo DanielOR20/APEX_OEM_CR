@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 
 const MOTO_GALLERY = [
   {
@@ -147,10 +148,10 @@ export function MotoKineticBackground() {
     };
   }, []);
 
-  return (
+  const bgLayer = (
     <div
       aria-hidden="true"
-      className="fixed inset-0 z-0 pointer-events-none overflow-hidden select-none bg-[#ECEEF2]"
+      className="fixed inset-0 -z-10 pointer-events-none overflow-hidden select-none bg-[#ECEEF2]"
     >
       {/* Capa 1: 3 Carriles Diagonales de Motocicletas en Movimiento Continuo */}
       <div className="absolute -inset-24 flex flex-col justify-center gap-6 -rotate-6 scale-110">
@@ -219,6 +220,8 @@ export function MotoKineticBackground() {
       <div className="absolute inset-0 bg-gradient-to-b from-[#F5F5F7]/75 via-[#F5F5F7]/[0.68] to-[#F5F5F7]/[0.82] backdrop-blur-[1.5px]" />
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(bgLayer, document.body) : bgLayer;
 }
 
 export default MotoKineticBackground;

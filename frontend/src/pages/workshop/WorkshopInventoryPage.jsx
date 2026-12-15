@@ -28,6 +28,7 @@ import {
   IosPagination,
   IosSegmentedTabs,
   paginateItems,
+  scrollWindowToTop,
 } from '../../components/ui/IosUiControls';
 
 export function WorkshopInventoryPage() {
@@ -310,6 +311,7 @@ export function WorkshopInventoryPage() {
             onChange={(val) => {
               setActiveTab(val);
               setPage(1);
+              scrollWindowToTop('smooth');
             }}
             tabs={tabList.map((tab) => ({
               id: tab.id,

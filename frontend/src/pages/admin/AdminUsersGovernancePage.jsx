@@ -24,6 +24,7 @@ import {
   IosPagination,
   IosSegmentedTabs,
   paginateItems,
+  scrollWindowToTop,
 } from '../../components/ui/IosUiControls';
 
 const ROLE_OPTIONS = ['comprador', 'colaborador', 'admin', 'auditor'];
@@ -274,7 +275,10 @@ export function AdminUsersGovernancePage() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <IosSegmentedTabs
             value={activeTab}
-            onChange={setActiveTab}
+            onChange={(tab) => {
+              setActiveTab(tab);
+              scrollWindowToTop('smooth');
+            }}
             tabs={[
               { id: 'usuarios', label: `Usuarios (${users.length})`, icon: Users },
               { id: 'politicas', label: `Políticas (${policies.length})`, icon: Scale },

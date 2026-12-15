@@ -62,6 +62,25 @@ export async function getExecutionLogs(req, res, next) {
   }
 }
 
+export async function getAiMetrics(req, res, next) {
+  try {
+    const { agent_number, user_role, status, days, limit } = req.query ?? {};
+    const metrics = await agentOrchestrator.getMetrics({
+      agent_number,
+      user_role,
+      status,
+      days,
+      limit,
+    });
+    return res.status(200).json({
+      success: true,
+      data: metrics,
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
 export async function listSpecializedAgents(_req, res, next) {
   try {
     const agents = aiAgentService.listSpecializedAgents();

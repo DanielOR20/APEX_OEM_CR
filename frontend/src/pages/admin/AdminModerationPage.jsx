@@ -28,6 +28,7 @@ import {
   IosPagination,
   IosSegmentedTabs,
   paginateItems,
+  scrollWindowToTop,
 } from '../../components/ui/IosUiControls';
 import { PartImage } from '../../components/PartImage';
 
@@ -135,6 +136,7 @@ export function AdminModerationPage() {
     const clean = partSearchInput.trim();
     setAppliedPartSearch(clean);
     loadCatalogParts(1, clean);
+    scrollWindowToTop('smooth');
   };
 
   const handleOpenPhotoPicker = async (part) => {
@@ -332,7 +334,10 @@ export function AdminModerationPage() {
           <div className="flex flex-wrap items-center gap-2">
             <IosSegmentedTabs
               value={activeTab}
-              onChange={setActiveTab}
+              onChange={(tab) => {
+                setActiveTab(tab);
+                scrollWindowToTop('smooth');
+              }}
               tabs={[
                 { id: 'workshops', label: `Talleres (${pendingWorkshops.length})`, icon: Store },
                 { id: 'inventory', label: `Ofertas OEM (${pendingInventory.length})`, icon: Package },
@@ -796,6 +801,7 @@ export function AdminModerationPage() {
                     setPartSearchInput('');
                     setAppliedPartSearch('');
                     loadCatalogParts(1, '');
+                    scrollWindowToTop('smooth');
                   }}
                   className="ios-btn-secondary px-3 py-1.5 text-xs"
                 >

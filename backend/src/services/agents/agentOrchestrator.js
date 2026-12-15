@@ -1407,6 +1407,19 @@ export function createAgentOrchestrator({
     async listExecutionLogs(filters = {}) {
       return aiRepo.listExecutionLogs(filters);
     },
+
+    async getMetrics(filters = {}) {
+      const summary = await aiRepo.getAiMetricsSummary(filters);
+      return {
+        ...summary,
+        runtime: {
+          provider: aiConfig.provider,
+          openrouter_configured: Boolean(aiConfig.openrouterApiKey),
+          openai_configured: Boolean(aiConfig.openaiApiKey),
+          deepseek_configured: Boolean(aiConfig.deepseekApiKey),
+        },
+      };
+    },
   };
 }
 

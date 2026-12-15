@@ -441,7 +441,7 @@ export function BuyerDashboardPage({ embedded = false } = {}) {
 
             <div className="grid shrink-0 gap-3 lg:grid-cols-12">
             {/* Órdenes Recientes Paginadas */}
-            <div className="ios-card-lg flex flex-col justify-between gap-2 overflow-hidden p-4 lg:col-span-7">
+            <div className="ios-card-lg flex flex-col justify-between gap-2 p-4 lg:col-span-7">
               <div className="flex shrink-0 items-center justify-between">
                 <h2 className="text-sm font-bold text-[#09090B]">
                   Órdenes Recientes ({orders.length})
@@ -459,7 +459,7 @@ export function BuyerDashboardPage({ embedded = false } = {}) {
                   Aún no registras órdenes. Explora el catálogo OEM para comparar talleres en CR vs. importación.
                 </div>
               ) : (
-                <div className="flex-1 min-h-0 space-y-2 overflow-hidden">
+                <div className="space-y-2">
                   {pagedOrders.map((order) => (
                     <div
                       key={order.id}
@@ -506,7 +506,7 @@ export function BuyerDashboardPage({ embedded = false } = {}) {
             </div>
 
             {/* Wishlist Top */}
-            <div className="ios-card-lg flex flex-col justify-between gap-2 overflow-hidden p-4 lg:col-span-5">
+            <div className="ios-card-lg flex flex-col justify-between gap-2 p-4 lg:col-span-5">
               <div className="flex shrink-0 items-center justify-between">
                 <h2 className="text-sm font-bold text-[#09090B]">
                   Lista de Deseos ({wishlist.length})
@@ -524,7 +524,7 @@ export function BuyerDashboardPage({ embedded = false } = {}) {
                   Guarda piezas OEM para monitorear caídas de precio y stock en Costa Rica.
                 </div>
               ) : (
-                <div className="flex-1 min-h-0 space-y-2 overflow-hidden">
+                <div className="space-y-2">
                   {wishlist.slice(0, 3).map((item) => (
                     <Link
                       key={item.id}

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   MessageCircle,
   X,
@@ -163,7 +164,7 @@ export function BuyerAssistantWidget() {
     'Hola APEX OEM CR, necesito consultar precio y disponibilidad de repuestos OEM.'
   )}`;
 
-  return (
+  const widgetLayer = (
     <div className="fixed bottom-14 right-5 z-40 flex flex-col items-end gap-2.5">
       {open && (
         <section
@@ -333,6 +334,8 @@ export function BuyerAssistantWidget() {
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(widgetLayer, document.body) : widgetLayer;
 }
 
 export default BuyerAssistantWidget;

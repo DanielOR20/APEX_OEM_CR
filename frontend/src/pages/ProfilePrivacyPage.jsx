@@ -28,6 +28,7 @@ import {
   IosPagination,
   IosSegmentedTabs,
   paginateItems,
+  scrollWindowToTop,
 } from '../components/ui/IosUiControls';
 import {
   DeliveryProfileForm,
@@ -153,6 +154,7 @@ export function ProfilePrivacyPage() {
       }
       return next;
     });
+    scrollWindowToTop('smooth');
   };
 
   const handleAvatarFileSelect = (e) => {

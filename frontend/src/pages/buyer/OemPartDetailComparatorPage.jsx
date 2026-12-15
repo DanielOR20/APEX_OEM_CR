@@ -35,6 +35,7 @@ import {
   IosPagination,
   IosSegmentedTabs,
   paginateItems,
+  scrollWindowToTop,
 } from '../../components/ui/IosUiControls';
 import { PartImage } from '../../components/PartImage';
 import { YouTubeTutorialsModal } from '../../components/YouTubeTutorialsModal';
@@ -587,7 +588,10 @@ export function OemPartDetailComparatorPage() {
         <div className="flex flex-wrap items-center gap-2">
           <IosSegmentedTabs
             value={activeTab}
-            onChange={setActiveTab}
+            onChange={(tab) => {
+              setActiveTab(tab);
+              scrollWindowToTop('smooth');
+            }}
             tabs={[
               { id: 'visor', label: 'Visor 3D y Ficha OEM' },
               { id: 'comparador', label: `Comparador CR (${offers.length || 1})` },
@@ -946,14 +950,14 @@ export function OemPartDetailComparatorPage() {
             </form>
           </div>
 
-          <div className="flex flex-1 min-h-0 flex-col justify-between gap-2 overflow-hidden">
+          <div className="flex flex-col justify-between gap-2">
             {offers.length === 0 ? (
-              <div className="flex flex-1 min-h-0 flex-col justify-between gap-2 overflow-hidden">
+              <div className="flex flex-col justify-between gap-2">
                 <div className="shrink-0 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-900">
                   Sin ofertas locales en este momento. Se muestra la estimación oficial de importación integral sobre el precio base OEM.
                 </div>
                 {pricingMap.reference && (
-                  <div className="flex-1 min-h-0 overflow-y-auto pr-1">
+                  <div className="pr-1">
                     <ModalitySideBySideCards
                       offer={null}
                       pricing={pricingMap.reference}
@@ -971,7 +975,7 @@ export function OemPartDetailComparatorPage() {
                   return (
                     <div
                       key={offer.id}
-                      className="ios-card flex flex-1 min-h-0 flex-col overflow-hidden border-[#E5E7EB]"
+                      className="ios-card flex flex-col overflow-hidden border-[#E5E7EB]"
                     >
                       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] bg-[#F5F5F7]/75 px-4 py-2">
                         <div className="flex items-center gap-2.5">

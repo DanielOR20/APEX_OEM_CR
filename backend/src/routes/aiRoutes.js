@@ -5,6 +5,7 @@ import {
   executeAgent,
   runBackgroundCycle,
   getExecutionLogs,
+  getAiMetrics,
   listSpecializedAgents,
   executeSpecializedAgent,
   assistantChat,
@@ -60,5 +61,6 @@ router.post(
   runBackgroundCycle
 );
 router.get('/logs', authorizeRoles(USER_ROLES.ADMIN, USER_ROLES.AUDITOR), getExecutionLogs);
+router.get('/metrics', authorizeRoles(USER_ROLES.ADMIN, USER_ROLES.AUDITOR), getAiMetrics);
 
 export default router;

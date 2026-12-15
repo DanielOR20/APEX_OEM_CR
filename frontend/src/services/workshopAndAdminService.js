@@ -258,6 +258,11 @@ export const workshopAndAdminService = {
     const { data } = await apiClient.get('/ai/logs', { params: { limit } });
     return Array.isArray(data?.data) ? data.data : [];
   },
+
+  async getAiMetrics(params = {}) {
+    const { data } = await apiClient.get('/ai/metrics', { params });
+    return data?.data || null;
+  },
 };
 
 export default workshopAndAdminService;

@@ -17,6 +17,7 @@ import {
   IosPagination,
   IosSegmentedTabs,
   paginateItems,
+  scrollWindowToTop,
 } from '../components/ui/IosUiControls';
 
 export function LegalPrivacyPage() {
@@ -125,6 +126,7 @@ export function LegalPrivacyPage() {
                 } else if (val === 'governance_sec' && governanceSecDocs[0]) {
                   setSelectedSlug(governanceSecDocs[0].slug);
                 }
+                scrollWindowToTop('smooth');
               }}
               tabs={[
                 { id: 'legal_cr', label: `Leyes CR (${legalCrDocs.length})` },
@@ -168,7 +170,10 @@ export function LegalPrivacyPage() {
                     <button
                       key={doc.slug}
                       type="button"
-                      onClick={() => setSelectedSlug(doc.slug)}
+                      onClick={() => {
+                        setSelectedSlug(doc.slug);
+                        scrollWindowToTop('smooth');
+                      }}
                       className={`ios-card w-full p-3.5 text-left transition ${
                         selected
                           ? 'border-[#6D28D9] ring-2 ring-[#9D00FF]/20'
@@ -220,7 +225,7 @@ export function LegalPrivacyPage() {
                     </button>
                   </div>
 
-                  <div className="flex-1 min-h-0 whitespace-pre-wrap rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7]/75 p-4 text-xs leading-relaxed text-[#18181B] apple-scroll pb-6 pr-2 font-sans">
+                  <div className="whitespace-pre-wrap rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7]/75 p-4 text-xs leading-relaxed text-[#18181B] font-sans">
                     {activeDoc.content}
                   </div>
                 </>
@@ -321,7 +326,7 @@ export function LegalPrivacyPage() {
                     </span>
                   </div>
 
-                  <div className="flex-1 min-h-0 whitespace-pre-line rounded-xl border border-[#E5E7EB] bg-[#F5F5F7]/70 p-4 text-xs leading-relaxed text-[#18181B] apple-scroll pb-6 pr-1">
+                  <div className="whitespace-pre-line rounded-xl border border-[#E5E7EB] bg-[#F5F5F7]/70 p-4 text-xs leading-relaxed text-[#18181B]">
                     {policy.content}
                   </div>
                 </article>

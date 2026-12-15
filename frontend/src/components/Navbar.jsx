@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   LogOut,
@@ -23,6 +24,7 @@ import {
   Store,
   LogIn,
   UserPlus,
+  Activity,
 } from 'lucide-react';
 import { getDashboardPathForRole, useAuth } from '../context/AuthContext.jsx';
 import { getUserInitials } from '../models/userModel.js';
@@ -84,7 +86,7 @@ function buildRoleNavGroups({ isAuthenticated, user }) {
     ];
   }
 
-  if (user.role === 'colaborador') {
+  if (user.role === 'colaborador' || user.role === 'taller') {
     return [
       {
         title: 'Operación del Taller',
@@ -121,7 +123,19 @@ function buildRoleNavGroups({ isAuthenticated, user }) {
         items: [
           { to: '/admin/usuarios', label: 'Usuarios', icon: Users },
           { to: '/ia', label: 'Automatización', icon: Cpu },
+          {
+            to: '/admin/metricas-ia',
+            label: 'Métricas de IA (Entradas y Salidas)',
+            icon: Activity,
+          },
           { to: '/auditor', label: 'Auditoría', icon: FileSearch },
+        ],
+      },
+      {
+        title: 'Cuenta y Normativa',
+        items: [
+          { to: '/perfil-privacidad', label: 'Privacidad y Perfil', icon: UserCheck },
+          { to: '/legal', label: 'Políticas Ley 8968', icon: Scale },
         ],
       },
     ];
@@ -134,13 +148,18 @@ function buildRoleNavGroups({ isAuthenticated, user }) {
         items: [
           { to: '/auditor', label: 'Panel Auditor', icon: FileSearch },
           { to: '/ia', label: 'Auditoría IA', icon: Cpu },
+          {
+            to: '/admin/metricas-ia',
+            label: 'Métricas de IA (Entradas y Salidas)',
+            icon: Activity,
+          },
         ],
       },
       {
         title: 'Privacidad y Ley 8968',
         items: [
           { to: '/perfil-privacidad', label: 'Privacidad', icon: UserCheck },
-          { to: '/legal', label: 'Políticas', icon: Scale },
+          { to: '/legal', label: 'Políticas Ley 8968', icon: Scale },
         ],
       },
     ];
@@ -214,7 +233,7 @@ export function Navbar() {
   };
 
   const renderSidebarContent = (isDrawer = false) => (
-    <div className="flex h-full min-h-0 flex-col bg-white/92 backdrop-blur-xl">
+    <div className="flex h-full min-h-0 flex-col bg-white">
       {/* Cabecera superior con Logo y Subtítulo */}
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#E5E7EB]/90 px-4 py-4">
         <Link
@@ -295,7 +314,7 @@ export function Navbar() {
       </nav>
 
       {/* Pie fijo de sesión */}
-      <div className="shrink-0 border-t border-[#E5E7EB]/90 bg-white/95 p-3">
+      <div className="shrink-0 border-t border-zinc-200 bg-white p-3">
         {isAuthenticated && user ? (
           <div className="space-y-2.5">
             <Link
@@ -354,15 +373,30 @@ export function Navbar() {
     </div>
   );
 
+  const desktopSidebar = (
+    <aside className="hidden md:flex md:flex-col md:fixed md:top-0 md:left-0 md:bottom-0 md:w-64 md:h-screen md:z-40 bg-white border-r border-zinc-200 shadow-ios-card">
+      {renderSidebarContent(false)}
+    </aside>
+  );
+
+  const mobileDrawer = mobileOpen ? (
+    <div className="fixed inset-0 z-50 flex md:hidden" role="dialog" aria-modal="true">
+      <div
+        className="fixed inset-0 bg-[#09090B]/35 backdrop-blur-xs transition-opacity"
+        onClick={() => setMobileOpen(false)}
+      />
+      <aside className="relative z-10 flex h-full w-64 max-w-[85vw] flex-col border-r border-zinc-200 bg-white shadow-2xl">
+        {renderSidebarContent(true)}
+      </aside>
+    </div>
+  ) : null;
+
   return (
     <>
-      {/* Sidebar fijo en escritorio */}
-      <aside className="hidden md:flex md:fixed md:inset-y-0 md:left-0 md:w-64 md:z-40 flex-col border-r border-[#E5E7EB]/90 bg-white/95 shadow-ios-card">
-        {renderSidebarContent(false)}
-      </aside>
+      {typeof document !== 'undefined' ? createPortal(desktopSidebar, document.body) : desktopSidebar}
 
       {/* Barra superior compacta en móvil */}
-      <header className="sticky top-0 z-40 flex h-14 w-full shrink-0 items-center justify-between border-b border-[#E5E7EB]/90 bg-white/92 px-4 backdrop-blur-xl md:hidden">
+      <header className="sticky top-0 z-40 flex h-14 w-full shrink-0 items-center justify-between border-b border-zinc-200 bg-white/95 px-4 backdrop-blur-xl md:hidden">
         <Link to="/" className="flex min-w-0 items-center gap-2">
           <ApexLogo size={28} />
           <div className="flex min-w-0 flex-col leading-none">
@@ -402,18 +436,8 @@ export function Navbar() {
         </div>
       </header>
 
-      {/* Drawer lateral deslizable en móvil */}
-      {mobileOpen && (
-        <div className="fixed inset-0 z-50 flex md:hidden" role="dialog" aria-modal="true">
-          <div
-            className="fixed inset-0 bg-[#09090B]/35 backdrop-blur-xs transition-opacity"
-            onClick={() => setMobileOpen(false)}
-          />
-          <aside className="relative z-10 flex h-full w-64 max-w-[85vw] flex-col border-r border-[#E5E7EB] bg-white shadow-2xl">
-            {renderSidebarContent(true)}
-          </aside>
-        </div>
-      )}
+      {mobileDrawer &&
+        (typeof document !== 'undefined' ? createPortal(mobileDrawer, document.body) : mobileDrawer)}
     </>
   );
 }
