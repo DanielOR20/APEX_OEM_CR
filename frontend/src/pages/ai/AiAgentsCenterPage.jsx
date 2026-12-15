@@ -26,6 +26,7 @@ import {
   IosPagination,
   IosSegmentedTabs,
   paginateItems,
+  scrollWindowToTop,
 } from '../../components/ui/IosUiControls';
 import { AiDecisionCard } from '../../components/ui/AiDecisionCard';
 
@@ -808,6 +809,7 @@ export function AiAgentsCenterPage() {
                 setAgentGroupTab(val);
                 setAgentPage(1);
                 setExecError('');
+                scrollWindowToTop('smooth');
               }}
               tabs={[
                 { id: 'layers', label: `4 Capas (${agents.length || 17} Agentes)` },
@@ -822,6 +824,7 @@ export function AiAgentsCenterPage() {
                   onClick={() => {
                     setSelectedLayerFilter(0);
                     setAgentPage(1);
+                    scrollWindowToTop('smooth');
                   }}
                   className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
                     selectedLayerFilter === 0
@@ -842,6 +845,7 @@ export function AiAgentsCenterPage() {
                       onClick={() => {
                         setSelectedLayerFilter(layer.layer);
                         setAgentPage(1);
+                        scrollWindowToTop('smooth');
                       }}
                       className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
                         selectedLayerFilter === layer.layer

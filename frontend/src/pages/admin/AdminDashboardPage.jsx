@@ -17,7 +17,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { workshopAndAdminController } from '../../controllers/workshopAndAdminController';
-import { IosSegmentedTabs } from '../../components/ui/IosUiControls';
+import { IosSegmentedTabs, scrollWindowToTop } from '../../components/ui/IosUiControls';
 import {
   ApexBarChartCard,
   ApexDonutChartCard,
@@ -132,7 +132,10 @@ export function AdminDashboardPage() {
           <div className="flex flex-wrap items-center gap-2">
             <IosSegmentedTabs
               value={activeTab}
-              onChange={setActiveTab}
+              onChange={(tab) => {
+                setActiveTab(tab);
+                scrollWindowToTop('smooth');
+              }}
               tabs={[
                 { id: 'resumen', label: 'Resumen Ejecutivo' },
                 { id: 'crm', label: 'CRM & Postventa' },
@@ -364,7 +367,7 @@ export function AdminDashboardPage() {
       {activeTab === 'crm' && <AdminCrmTab />}
 
       {activeTab === 'controles' && (
-        <section className="ios-card-lg flex flex-1 min-h-0 flex-col justify-between gap-3 overflow-hidden p-5">
+        <section className="ios-card-lg flex flex-col justify-between gap-3 p-5">
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
             <div>
               <div className="ios-pill bg-[#F3E8FF] text-[#6D28D9]">
@@ -380,7 +383,7 @@ export function AdminDashboardPage() {
             </Link>
           </div>
 
-          <div className="grid flex-1 min-h-0 gap-3 md:grid-cols-2 items-start content-start apple-scroll pb-6 pr-1">
+          <div className="grid gap-3 md:grid-cols-2 items-start content-start pb-2">
             {GOVERNANCE_CHECKS.map((chk) => {
               const run = checkRuns[chk.number] || {};
               return (

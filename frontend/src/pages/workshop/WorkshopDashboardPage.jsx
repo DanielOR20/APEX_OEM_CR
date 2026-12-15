@@ -575,7 +575,7 @@ export function WorkshopDashboardPage() {
                 </div>
               </form>
 
-              <div className="flex-1 min-h-0 space-y-2 apple-scroll pb-6 pr-1">
+              <div className="space-y-2">
                 {pagedVouchers.length === 0 ? (
                   <div className="flex h-full items-center justify-center rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] p-4 text-xs text-[#52525B]">
                     Sin cupones registrados para este taller todavía.

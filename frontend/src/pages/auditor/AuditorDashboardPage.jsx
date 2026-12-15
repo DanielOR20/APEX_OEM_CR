@@ -28,6 +28,7 @@ import {
   IosPagination,
   IosSegmentedTabs,
   paginateItems,
+  scrollWindowToTop,
 } from '../../components/ui/IosUiControls';
 import {
   ApexBarChartCard,
@@ -114,6 +115,7 @@ export function AuditorDashboardPage() {
     e.preventDefault();
     setAuditPage(1);
     loadAll(filterRole, filterAction);
+    scrollWindowToTop('smooth');
   };
 
   const handleExportCsv = async () => {
@@ -259,7 +261,10 @@ export function AuditorDashboardPage() {
         <div className="overflow-x-auto pb-0.5">
           <IosSegmentedTabs
             value={activeTab}
-            onChange={setActiveTab}
+            onChange={(tab) => {
+              setActiveTab(tab);
+              scrollWindowToTop('smooth');
+            }}
             tabs={[
               { id: 'audit', label: `Bitácora (${auditTotal})`, icon: ShieldCheck },
               { id: 'traceability', label: 'Trazabilidad Repuestos OEM', icon: FileSearch },
@@ -326,7 +331,7 @@ export function AuditorDashboardPage() {
       {activeTab === 'traceability' && <PartsTraceabilityReportPanel />}
 
       {activeTab === 'audit' && (
-        <section className="ios-card-lg flex shrink-0 min-h-[380px] flex-col justify-between gap-2.5 overflow-hidden p-4">
+        <section className="ios-card-lg flex flex-col justify-between gap-2.5 p-4">
           <form onSubmit={handleFilterSubmit} className="flex shrink-0 flex-wrap items-center gap-2">
             <select
               value={filterRole}
@@ -356,7 +361,7 @@ export function AuditorDashboardPage() {
             </button>
           </form>
 
-          <div className="flex-1 min-h-0 space-y-2 apple-scroll pb-6 pr-1">
+          <div className="space-y-2">
             {pagedAudit.pageItems.map((log) => (
               <div
                 key={log.id}
@@ -396,13 +401,13 @@ export function AuditorDashboardPage() {
       )}
 
       {activeTab === 'payments' && (
-        <section className="ios-card-lg flex shrink-0 min-h-[380px] flex-col justify-between gap-2.5 overflow-hidden p-4">
+        <section className="ios-card-lg flex flex-col justify-between gap-2.5 p-4">
           {paymentTransactions.length === 0 ? (
-            <div className="flex flex-1 items-center justify-center text-xs text-[#52525B]">
+            <div className="flex flex-1 items-center justify-center py-8 text-xs text-[#52525B]">
               No hay transacciones de pago registradas todavía.
             </div>
           ) : (
-            <div className="flex-1 min-h-0 space-y-2 apple-scroll pb-6 pr-1">
+            <div className="space-y-2">
               {pagedPayments.pageItems.map((tx) => (
                 <div
                   key={tx.id}
@@ -454,13 +459,13 @@ export function AuditorDashboardPage() {
       )}
 
       {activeTab === 'telemetry' && (
-        <section className="ios-card-lg flex shrink-0 min-h-[380px] flex-col justify-between gap-2.5 overflow-hidden p-4">
+        <section className="ios-card-lg flex flex-col justify-between gap-2.5 p-4">
           {telemetryAnomalies.length === 0 ? (
-            <div className="flex flex-1 items-center justify-center rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] text-xs text-[#52525B]">
+            <div className="flex flex-1 items-center justify-center rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] py-8 text-xs text-[#52525B]">
               Sin lecturas marcadas como anomalía de horómetro actualmente.
             </div>
           ) : (
-            <div className="flex-1 min-h-0 space-y-2 apple-scroll pb-6 pr-1">
+            <div className="space-y-2">
               {pagedTelemetry.pageItems.map((reading) => (
                 <div
                   key={reading.id}
@@ -505,13 +510,13 @@ export function AuditorDashboardPage() {
       )}
 
       {activeTab === 'loyalty' && (
-        <section className="ios-card-lg flex shrink-0 min-h-[380px] flex-col justify-between gap-2.5 overflow-hidden p-4">
+        <section className="ios-card-lg flex flex-col justify-between gap-2.5 p-4">
           {loyaltyRedemptions.length === 0 ? (
-            <div className="flex flex-1 items-center justify-center text-xs text-[#52525B]">
+            <div className="flex flex-1 items-center justify-center py-8 text-xs text-[#52525B]">
               No hay registros de mantenimientos o canjes de lealtad 4=1 todavía.
             </div>
           ) : (
-            <div className="flex-1 min-h-0 space-y-2 apple-scroll pb-6 pr-1">
+            <div className="space-y-2">
               {pagedLoyalty.pageItems.map((log) => (
                 <div
                   key={log.id}
@@ -558,7 +563,7 @@ export function AuditorDashboardPage() {
       )}
 
       {activeTab === 'consultas' && (
-        <section className="ios-card-lg flex shrink-0 min-h-[380px] flex-col justify-between gap-2.5 overflow-hidden p-4">
+        <section className="ios-card-lg flex flex-col justify-between gap-2.5 p-4">
           <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#DDD6FE] bg-[#FAF5FF] p-3">
             <div>
               <span className="text-xs font-bold text-[#09090B]">
@@ -596,11 +601,11 @@ export function AuditorDashboardPage() {
           )}
 
           {sanitizedLogs.length === 0 ? (
-            <div className="flex flex-1 items-center justify-center text-xs text-[#52525B]">
+            <div className="flex flex-1 items-center justify-center py-8 text-xs text-[#52525B]">
               Sin registros de consultas automatizadas todavía.
             </div>
           ) : (
-            <div className="flex-1 min-h-0 space-y-2 apple-scroll pb-6 pr-1">
+            <div className="space-y-2">
               {pagedConsultas.pageItems.map((log) => (
                 <div
                   key={log.id}
@@ -632,13 +637,13 @@ export function AuditorDashboardPage() {
       )}
 
       {activeTab === 'privacy' && (
-        <section className="ios-card-lg flex shrink-0 min-h-[380px] flex-col justify-between gap-2.5 overflow-hidden p-4">
+        <section className="ios-card-lg flex flex-col justify-between gap-2.5 p-4">
           {deletions.length === 0 ? (
-            <div className="flex flex-1 items-center justify-center text-xs text-[#52525B]">
+            <div className="flex flex-1 items-center justify-center py-8 text-xs text-[#52525B]">
               Sin solicitudes de cancelación o baja registradas.
             </div>
           ) : (
-            <div className="flex-1 min-h-0 space-y-2 apple-scroll pb-6 pr-1">
+            <div className="space-y-2">
               {pagedPrivacy.pageItems.map((req) => (
                 <div
                   key={req.id}
@@ -669,7 +674,7 @@ export function AuditorDashboardPage() {
       )}
 
       {activeTab === 'bccr' && (
-        <section className="ios-card-lg flex shrink-0 min-h-[380px] flex-col justify-between gap-2.5 overflow-hidden p-4">
+        <section className="ios-card-lg flex flex-col justify-between gap-2.5 p-4">
           {bccrCurrent && (
             <div className="shrink-0 rounded-xl border border-[#6D28D9]/25 bg-[#F3E8FF]/45 px-4 py-2.5 font-mono-tech text-xs">
               Tasa oficial vigente ({bccrCurrent.source}): Compra ₡
@@ -678,7 +683,7 @@ export function AuditorDashboardPage() {
             </div>
           )}
 
-          <div className="flex-1 min-h-0 space-y-2 apple-scroll pb-6 pr-1">
+          <div className="space-y-2">
             {pagedBccr.pageItems.map((item, idx) => (
               <div
                 key={item.id || idx}

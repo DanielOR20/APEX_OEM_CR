@@ -25,6 +25,7 @@ import {
   IosPagination,
   IosSegmentedTabs,
   paginateItems,
+  scrollWindowToTop,
 } from '../../components/ui/IosUiControls';
 import {
   ApexBarChartCard,
@@ -314,7 +315,10 @@ export function AdminOperationsPage() {
           <div className="flex flex-wrap items-center gap-2">
             <IosSegmentedTabs
               value={activeTab}
-              onChange={setActiveTab}
+              onChange={(tab) => {
+                setActiveTab(tab);
+                scrollWindowToTop('smooth');
+              }}
               tabs={[
                 {
                   id: 'agreements',
@@ -558,13 +562,13 @@ export function AdminOperationsPage() {
       )}
 
       {activeTab === 'claims' && (
-        <section className="flex shrink-0 min-h-[420px] flex-col justify-between gap-2.5 overflow-hidden">
+        <section className="flex flex-col justify-between gap-2.5">
           {claims.length === 0 ? (
             <div className="ios-card-lg flex flex-1 items-center justify-center p-10 text-center text-sm text-[#52525B]">
               No hay reclamos ni casos de garantía registrados.
             </div>
           ) : (
-            <div className="grid flex-1 min-h-0 gap-4 md:grid-cols-2 items-start content-start apple-scroll pb-6 pr-1">
+            <div className="grid gap-4 md:grid-cols-2 items-start content-start">
               {pagedClaims.map((claim) => {
                 const form = claimForms[claim.id] || {
                   status: claim.status === 'abierto' ? 'en_revision' : claim.status,
@@ -666,7 +670,7 @@ export function AdminOperationsPage() {
               </span>
             </div>
 
-            <div className="flex-1 min-h-0 space-y-2.5 apple-scroll pb-6 pr-1">
+            <div className="space-y-2.5">
               {pagedWorkshops.map((ws) => {
                 const form = agreementForms[ws.id] || {
                   commission_rate: Number(ws.commission_rate ?? 0),
@@ -780,7 +784,7 @@ export function AdminOperationsPage() {
               </span>
             </div>
 
-            <div className="flex-1 min-h-0 space-y-2 apple-scroll pb-6 pr-1">
+            <div className="space-y-2">
               {pagedAdminVouchers.length === 0 ? (
                 <div className="flex h-full items-center justify-center rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] p-6 text-center text-xs text-[#52525B]">
                   No hay cupones pendientes o liquidados todavía.

@@ -47,11 +47,11 @@ export function Layout({ children }) {
   }, [httpBanner]);
 
   return (
-    <div className="relative flex min-h-screen w-full flex-col text-[#18181B]">
+    <>
       <MotoKineticBackground />
       <Navbar />
 
-      <div className="relative z-10 flex min-w-0 flex-1 flex-col min-h-screen md:pl-64">
+      <div className="flex min-w-0 flex-1 flex-col min-h-screen md:pl-64">
         {httpBanner && (
           <div className="mx-auto w-full max-w-[1440px] px-4 pt-3 sm:px-6 lg:px-8 shrink-0">
             <div
@@ -118,7 +118,7 @@ export function Layout({ children }) {
       </div>
 
       {user?.role === 'comprador' && <BuyerAssistantWidget />}
-    </div>
+    </>
   );
 }
 

@@ -26,6 +26,7 @@ import {
   IosPagination,
   IosSegmentedTabs,
   paginateItems,
+  scrollWindowToTop,
 } from '../../components/ui/IosUiControls';
 
 function getFriendlyQuoteStatus(status) {
@@ -233,7 +234,10 @@ export function WorkshopQuotesOrdersPage({ defaultTab = 'solicitudes' }) {
           <div className="flex flex-wrap items-center gap-2">
             <IosSegmentedTabs
               value={activeTab}
-              onChange={setActiveTab}
+              onChange={(tab) => {
+                setActiveTab(tab);
+                scrollWindowToTop('smooth');
+              }}
               tabs={[
                 { id: 'solicitudes', label: `Solicitudes (${openRequests.length})` },
                 { id: 'cotizaciones', label: `Cotizaciones (${myQuotes.length})` },
