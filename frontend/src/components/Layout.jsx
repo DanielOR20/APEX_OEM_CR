@@ -41,73 +41,75 @@ export function Layout({ children }) {
   }, [httpBanner]);
 
   return (
-    <div className="relative h-full w-full overflow-hidden flex flex-col text-[#18181B]">
+    <div className="relative flex min-h-screen w-full flex-col md:flex-row text-[#18181B]">
       <MotoKineticBackground />
       <Navbar />
 
-      {httpBanner && (
-        <div className="relative z-20 mx-auto w-full max-w-7xl px-4 pb-2 shrink-0">
-          <div
-            role="alert"
-            className={`flex items-start justify-between gap-3 rounded-2xl border px-4 py-2.5 text-xs shadow-sm ${
-              httpBanner.category === '5xx' || httpBanner.status === 0
-                ? 'border-red-200 bg-red-50 text-red-900'
-                : httpBanner.category === '3xx'
-                  ? 'border-blue-200 bg-blue-50 text-blue-900'
-                  : 'border-amber-200 bg-amber-50 text-amber-900'
-            }`}
-          >
-            <div className="flex items-start gap-2 min-w-0">
-              {httpBanner.category === '3xx' ? (
-                <Compass className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
-              ) : (
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
-              )}
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2 font-bold">
-                  <span className="font-mono-tech">
-                    HTTP {httpBanner.status || 503} ({httpBanner.category || 'error'})
-                  </span>
-                  <span>· {httpBanner.title}</span>
-                </div>
-                <p className="mt-0.5 truncate">{httpBanner.detail}</p>
-                {httpBanner.suggestion && (
-                  <p className="mt-0.5 text-[11px] opacity-90">
-                    Sugerencia: {httpBanner.suggestion}
-                  </p>
+      <div className="relative z-10 flex min-w-0 flex-1 flex-col min-h-screen">
+        {httpBanner && (
+          <div className="mx-auto w-full max-w-[1440px] px-4 pt-3 sm:px-6 lg:px-8 shrink-0">
+            <div
+              role="alert"
+              className={`flex items-start justify-between gap-3 rounded-2xl border px-4 py-2.5 text-xs shadow-sm ${
+                httpBanner.category === '5xx' || httpBanner.status === 0
+                  ? 'border-red-200 bg-red-50 text-red-900'
+                  : httpBanner.category === '3xx'
+                    ? 'border-blue-200 bg-blue-50 text-blue-900'
+                    : 'border-amber-200 bg-amber-50 text-amber-900'
+              }`}
+            >
+              <div className="flex items-start gap-2 min-w-0">
+                {httpBanner.category === '3xx' ? (
+                  <Compass className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
+                ) : (
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
                 )}
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2 font-bold">
+                    <span className="font-mono-tech">
+                      HTTP {httpBanner.status || 503} ({httpBanner.category || 'error'})
+                    </span>
+                    <span>· {httpBanner.title}</span>
+                  </div>
+                  <p className="mt-0.5 truncate">{httpBanner.detail}</p>
+                  {httpBanner.suggestion && (
+                    <p className="mt-0.5 text-[11px] opacity-90">
+                      Sugerencia: {httpBanner.suggestion}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                {httpBanner.status >= 300 && (
+                  <Link
+                    to={`/estado/${httpBanner.status}`}
+                    onClick={() => setHttpBanner(null)}
+                    className="rounded-full border border-current/25 bg-white/80 px-2.5 py-0.5 text-[11px] font-semibold hover:bg-white"
+                  >
+                    Ver detalle
+                  </Link>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setHttpBanner(null)}
+                  aria-label="Cerrar notificación HTTP"
+                  className="rounded-full p-1 hover:bg-black/5"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
               </div>
             </div>
-            <div className="flex shrink-0 items-center gap-2">
-              {httpBanner.status >= 300 && (
-                <Link
-                  to={`/estado/${httpBanner.status}`}
-                  onClick={() => setHttpBanner(null)}
-                  className="rounded-full border border-current/25 bg-white/80 px-2.5 py-0.5 text-[11px] font-semibold hover:bg-white"
-                >
-                  Ver detalle
-                </Link>
-              )}
-              <button
-                type="button"
-                onClick={() => setHttpBanner(null)}
-                aria-label="Cerrar notificación HTTP"
-                className="rounded-full p-1 hover:bg-black/5"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
           </div>
-        </div>
-      )}
+        )}
 
-      <main className="relative z-10 flex-1 min-h-0 pb-11 overflow-hidden flex flex-col">
-        <div className="mx-auto flex w-full max-w-7xl flex-1 min-h-0 flex-col overflow-hidden px-4 pb-2">
-          {children}
-        </div>
-      </main>
+        <main className="flex flex-1 flex-col w-full px-4 py-4 sm:px-6 lg:px-8">
+          <div className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col">
+            {children}
+          </div>
+        </main>
 
-      <Footer />
+        <Footer />
+      </div>
 
       {user?.role === 'comprador' && <BuyerAssistantWidget />}
     </div>

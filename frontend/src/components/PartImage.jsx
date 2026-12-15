@@ -5,12 +5,14 @@ import { API_BASE_URL } from '../api/httpClient';
 function resolveUploadOrAssetUrl(rawUrl) {
   const clean = String(rawUrl || '').trim();
   if (!clean) return '';
-  if (/^https?:\/\//i.test(clean)) return clean;
-  if (clean.startsWith('/uploads/')) {
+  if (/^https?:\/\//i.test(clean) || /^data:image\//i.test(clean)) return clean;
+  const normalizedPath =
+    clean.startsWith('images/') || clean.startsWith('uploads/') ? `/${clean}` : clean;
+  if (normalizedPath.startsWith('/uploads/')) {
     const backendOrigin = API_BASE_URL.replace(/\/api\/v1\/?$/, '');
-    return `${backendOrigin}${clean}`;
+    return `${backendOrigin}${normalizedPath}`;
   }
-  return clean;
+  return normalizedPath;
 }
 
 const BRAND_BADGES = {
@@ -145,8 +147,11 @@ function sanitizePartImageUrl(rawUrl, isMotorcycle, fallbackJpgUrl) {
   }
 
   if (clean.startsWith('/images/parts/')) {
-    if (/^\/images\/parts\/[a-z0-9-]+\/[a-z0-9._-]+\.(jpg|jpeg|png|webp)$/i.test(clean)) return clean;
-    const match = clean.match(/^\/images\/parts\/([a-z0-9-]+)\.(svg|jpg|jpeg|png|webp)$/i);
+    const pathWithoutQuery = clean.split(/[?#]/)[0];
+    if (/^\/images\/parts\/(?:[a-z0-9_-]+\/)+[a-z0-9._-]+\.(jpg|jpeg|png|webp|svg)$/i.test(pathWithoutQuery)) {
+      return clean;
+    }
+    const match = pathWithoutQuery.match(/^\/images\/parts\/([a-z0-9-]+)\.(svg|jpg|jpeg|png|webp)$/i);
     if (match && PART_IMAGE_SLUGS.has(match[1].toLowerCase())) {
       return match[2].toLowerCase() === 'svg'
         ? `/images/parts/${match[1].toLowerCase()}.jpg`
@@ -192,7 +197,7 @@ export function PartImage({
   alt = '',
   className = '',
   imgClassName = '',
-  fit = 'cover',
+  fit = 'contain',
   showBrandBadge = true,
   compact = false,
 }) {
@@ -244,40 +249,52 @@ export function PartImage({
   };
 
   const badgeText = resolveBrandBadgeLabel(effectiveBrand);
-  const resolvedFitClass =
-    fit === 'contain' ? 'object-contain object-center' : 'object-cover object-center';
+  const isContain = fit === 'contain';
+  const resolvedFitClass = isContain
+    ? 'max-h-full max-w-full w-full h-full object-contain object-center'
+    : 'w-full h-full object-cover object-center';
+  const containerBgClass = isContain ? 'bg-[#F8F8FA]' : 'bg-[#F5F5F7]';
+  const paddedFrameClass =
+    isContain && !compact ? (showBrandBadge ? 'px-4 pt-9 pb-3' : 'p-3') : '';
 
   return (
     <div
-      className={`group relative overflow-hidden p-0 bg-[#18181B]/5 ${
+      className={`group relative overflow-hidden ${containerBgClass} ${
         compact ? 'border border-[#E5E7EB]' : 'border-b border-[#E5E7EB]'
       } ${className}`}
     >
       {stage < 3 ? (
-        <img
-          src={currentSrc}
-          alt={
-            alt ||
-            effectivePartName ||
-            `${effectiveBrand} ${effectiveModel}`.trim() ||
-            'Imagen OEM'
-          }
-          loading="lazy"
-          onError={handleError}
-          className={`w-full h-full block transition-transform duration-300 ease-out group-hover:scale-105 ${resolvedFitClass} ${imgClassName}`}
-        />
+        <div className={`flex h-full w-full items-center justify-center ${paddedFrameClass}`}>
+          <img
+            src={currentSrc}
+            alt={
+              alt ||
+              effectivePartName ||
+              `${effectiveBrand} ${effectiveModel}`.trim() ||
+              'Imagen OEM'
+            }
+            loading="lazy"
+            onError={handleError}
+            className={`block transition-transform duration-300 ease-out group-hover:scale-[1.03] ${resolvedFitClass} ${imgClassName}`}
+          />
+        </div>
       ) : (
-        <div className="flex h-full w-full items-center justify-center bg-[#F5F5F7] text-[#6D28D9]/70">
+        <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-[#F8F8FA] p-4 text-[#6D28D9]/70">
           {isMotorcycle ? (
             <Bike className={compact ? 'h-5 w-5' : 'h-8 w-8'} />
           ) : (
             <Box className={compact ? 'h-5 w-5' : 'h-8 w-8'} />
           )}
+          {!compact && (
+            <span className="text-[11px] font-medium text-[#71717A]">
+              Vista previa OEM
+            </span>
+          )}
         </div>
       )}
 
       {showBrandBadge && !compact && (
-        <span className="pointer-events-none absolute top-2.5 left-2.5 z-10 rounded-full border border-[#E5E7EB]/85 bg-white/90 px-2 py-0.5 font-mono-tech text-[9px] font-bold tracking-wide text-[#09090B] shadow-sm backdrop-blur-md">
+        <span className="pointer-events-none absolute top-2.5 left-2.5 z-10 rounded-full border border-[#E5E7EB]/90 bg-white/95 px-2.5 py-0.5 font-mono-tech text-[9px] font-bold tracking-wide text-[#09090B] shadow-xs backdrop-blur-md">
           {badgeText}
         </span>
       )}

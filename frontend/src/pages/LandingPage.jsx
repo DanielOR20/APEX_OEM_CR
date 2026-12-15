@@ -59,6 +59,7 @@ export function LandingPage() {
   const [exchangeRate, setExchangeRate] = useState(null);
   const [totalParts, setTotalParts] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [wakingBackend, setWakingBackend] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [activeTab, setActiveTab] = useState('explorar');
   const [currentPage, setCurrentPage] = useState(1);
@@ -66,11 +67,18 @@ export function LandingPage() {
   const [usdInput, setUsdInput] = useState('100');
   const [crcInput, setCrcInput] = useState('51280');
   const [partnerAgreements, setPartnerAgreements] = useState([]);
+  const [agreementsLoading, setAgreementsLoading] = useState(true);
+  const [agreementsError, setAgreementsError] = useState('');
   const partsScrollRef = useRef(null);
 
   const fetchParts = async (query = '', page = 1) => {
     setLoading(true);
     setErrorMsg('');
+    setWakingBackend(false);
+    const slowTimer = setTimeout(() => {
+      setWakingBackend(true);
+    }, 2500);
+
     try {
       const cleanQuery = String(query || '').trim();
       const targetPage = Math.max(1, Number(page) || 1);
@@ -91,49 +99,64 @@ export function LandingPage() {
           setCrcInput(String(Math.round(Number(usdInput || 0) * rateNum)));
         }
       }
-      if (partsScrollRef.current) {
+      if (partsScrollRef.current && typeof partsScrollRef.current.scrollTo === 'function') {
         partsScrollRef.current.scrollTo({ top: 0, behavior: 'smooth' });
       }
     } catch (err) {
       const apiErr = catalogController.extractError(err);
       setErrorMsg(apiErr.message || 'No fue posible consultar el catálogo OEM en este momento.');
     } finally {
+      clearTimeout(slowTimer);
+      setWakingBackend(false);
       setLoading(false);
+    }
+  };
+
+  const loadAgreements = async () => {
+    setAgreementsLoading(true);
+    setAgreementsError('');
+    try {
+      const agreements = await catalogController.loadPublicAgreements();
+      setPartnerAgreements(Array.isArray(agreements) ? agreements : []);
+    } catch (err) {
+      const apiErr = catalogController.extractError(err);
+      setAgreementsError(
+        apiErr.message || 'No se pudo cargar la red de talleres en convenio en este momento.'
+      );
+    } finally {
+      setAgreementsLoading(false);
+    }
+  };
+
+  const loadBccrCurrent = async () => {
+    try {
+      const bccrData = await catalogController.loadCurrentBccrRate();
+      if (bccrData) {
+        setExchangeRate(bccrData);
+        const sell = Number(bccrData.sell_rate);
+        if (Number.isFinite(sell) && sell > 0) {
+          setCrcInput(String(Math.round(100 * sell)));
+        }
+      }
+    } catch {
+      // Mantiene respaldo visual o se reintenta al refrescar
+    }
+  };
+
+  const handleRetryCatalog = () => {
+    fetchParts(activeQuery, safePage);
+    if (partnerAgreements.length === 0 || agreementsError) {
+      loadAgreements();
+    }
+    if (!exchangeRate) {
+      loadBccrCurrent();
     }
   };
 
   useEffect(() => {
     fetchParts('', 1);
-    catalogController
-      .loadPublicAgreements()
-      .then((agreements) => {
-        if (Array.isArray(agreements)) {
-          setPartnerAgreements(agreements);
-        }
-      })
-      .catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    async function loadBccrCurrent() {
-      try {
-        const bccrData = await catalogController.loadCurrentBccrRate();
-        if (active && bccrData) {
-          setExchangeRate(bccrData);
-          const sell = Number(bccrData.sell_rate);
-          if (Number.isFinite(sell) && sell > 0) {
-            setCrcInput(String(Math.round(100 * sell)));
-          }
-        }
-      } catch {
-        // Silencioso si no hay respuesta
-      }
-    }
+    loadAgreements();
     loadBccrCurrent();
-    return () => {
-      active = false;
-    };
   }, []);
 
   const sellRateValue = Number(exchangeRate?.sell_rate || 512.8);
@@ -185,7 +208,7 @@ export function LandingPage() {
   const pageItems = parts;
 
   return (
-    <div className="flex h-full flex-1 min-h-0 flex-col gap-3 overflow-hidden">
+    <div className="flex flex-1 flex-col gap-4">
       {/* Compact Hero + Search Header */}
       <section className="ios-card-lg shrink-0 relative p-4 sm:p-5">
         <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]">
@@ -415,55 +438,97 @@ export function LandingPage() {
       </div>
 
       {/* Tab Content Area */}
-      <div className="flex flex-1 min-h-0 flex-col overflow-hidden">
+      <div className="flex flex-1 flex-col">
         {activeTab === 'explorar' && (
-          <div className="flex flex-1 min-h-0 flex-col justify-between gap-2.5 overflow-hidden">
+          <div className="flex flex-1 flex-col justify-between gap-4">
             {errorMsg && (
-              <div className="ios-card shrink-0 flex items-start gap-3 border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-900">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-                <div>
-                  <span className="font-semibold">Backend sin respuesta: </span>
-                  <span>{errorMsg}</span>
+              <div className="ios-card flex flex-wrap items-center justify-between gap-3 border-amber-200 bg-amber-50/80 p-3.5 text-xs text-amber-900">
+                <div className="flex items-start gap-2.5">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                  <div>
+                    <span className="font-semibold">Backend sin respuesta: </span>
+                    <span>{errorMsg}</span>
+                  </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={handleRetryCatalog}
+                  disabled={loading}
+                  className="ios-btn-secondary py-1.5 px-3 text-xs"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+                  Reintentar
+                </button>
               </div>
             )}
 
             {loading ? (
-              <div className="flex-1 min-h-0 apple-scroll pb-6 pr-1">
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 items-start content-start gap-3.5">
+              <div className="space-y-3">
+                {wakingBackend && (
+                  <div className="ios-card flex items-center gap-2.5 border-[#DDD6FE] bg-[#FAF5FF] px-4 py-2.5 text-xs font-medium text-[#6D28D9]">
+                    <RefreshCw className="h-3.5 w-3.5 animate-spin shrink-0" />
+                    <span>Conectando con el catálogo... (el servidor está iniciando, espera unos segundos)</span>
+                  </div>
+                )}
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 items-stretch gap-4">
                   {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((item) => (
-                    <div key={item} className="ios-card h-72 animate-pulse p-5">
-                      <div className="h-4 w-24 rounded bg-[#F5F5F7]" />
-                      <div className="mt-4 h-5 w-3/4 rounded bg-[#F5F5F7]" />
-                      <div className="mt-2 h-4 w-1/2 rounded bg-[#F5F5F7]" />
+                    <div key={item} className="ios-card flex flex-col overflow-hidden p-0 animate-pulse">
+                      <div className="h-52 w-full bg-[#F5F5F7]" />
+                      <div className="p-4 space-y-2.5">
+                        <div className="h-4 w-24 rounded bg-[#F5F5F7]" />
+                        <div className="h-5 w-3/4 rounded bg-[#F5F5F7]" />
+                        <div className="h-4 w-1/2 rounded bg-[#F5F5F7]" />
+                      </div>
                     </div>
                   ))}
                 </div>
               </div>
-            ) : parts.length === 0 && !errorMsg ? (
-              <div className="ios-card flex flex-1 flex-col items-center justify-center p-8 text-center">
-                <p className="text-base font-semibold text-[#09090B]">
-                  No se encontraron piezas para &quot;{activeQuery}&quot;.
+            ) : parts.length === 0 && errorMsg ? (
+              <div className="ios-card flex flex-1 flex-col items-center justify-center p-10 text-center">
+                <AlertCircle className="h-9 w-9 text-[#6D28D9]" />
+                <p className="mt-3 text-base font-semibold text-[#09090B]">
+                  No pudimos cargar los repuestos OEM en este momento.
                 </p>
-                <p className="mt-1 text-sm text-[#52525B]">
-                  Prueba con otro código OEM o limpia el filtro actual.
+                <p className="mt-1 max-w-md text-xs text-[#52525B]">
+                  {errorMsg}
                 </p>
                 <button
                   type="button"
-                  onClick={() => handleQuickFilter('')}
+                  onClick={handleRetryCatalog}
+                  className="ios-btn-primary mt-4 text-xs"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  Reintentar conexión
+                </button>
+              </div>
+            ) : parts.length === 0 ? (
+              <div className="ios-card flex flex-1 flex-col items-center justify-center p-8 text-center">
+                <p className="text-base font-semibold text-[#09090B]">
+                  {activeQuery
+                    ? `No se encontraron piezas para "${activeQuery}".`
+                    : 'No hay piezas OEM disponibles para mostrar aún.'}
+                </p>
+                <p className="mt-1 text-sm text-[#52525B]">
+                  {activeQuery
+                    ? 'Prueba con otro código OEM o limpia el filtro actual.'
+                    : 'Puedes intentar actualizar nuevamente el catálogo público.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => (activeQuery ? handleQuickFilter('') : handleRetryCatalog())}
                   className="ios-btn-secondary mt-4 text-xs"
                 >
-                  Ver catálogo general
+                  {activeQuery ? 'Ver catálogo general' : 'Reintentar'}
                 </button>
               </div>
             ) : (
               <>
-                <div ref={partsScrollRef} className="flex-1 min-h-0 apple-scroll pb-6 pr-1">
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 items-start content-start gap-3.5">
+                <div ref={partsScrollRef}>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 items-stretch gap-4">
                     {pageItems.map((part) => (
                       <article
                         key={part.id}
-                        className="ios-card flex h-auto flex-col justify-between p-0 overflow-hidden"
+                        className="ios-card flex h-full flex-col justify-between p-0 overflow-hidden"
                       >
                         <PartImage
                           src={part.image_url}
@@ -471,11 +536,11 @@ export function LandingPage() {
                           systemName={part.system_name}
                           partName={part.name}
                           alt={part.name}
-                          fit="cover"
-                          className="aspect-[4/3] w-full shrink-0 overflow-hidden rounded-t-2xl"
+                          fit="contain"
+                          className="h-52 w-full shrink-0 overflow-hidden rounded-t-2xl"
                         />
 
-                        <div className="flex flex-1 flex-col justify-between p-3.5 space-y-2">
+                        <div className="flex flex-1 flex-col justify-between p-4 space-y-2.5">
                           <div className="space-y-1">
                             <div className="flex items-start justify-between gap-2">
                               <span className="ios-pill bg-[#F3E8FF] font-mono-tech text-[10px] text-[#6D28D9]">
@@ -557,8 +622,8 @@ export function LandingPage() {
         )}
 
         {activeTab === 'marcas' && (
-          <div className="flex-1 min-h-0 apple-scroll pb-6 pr-1">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 items-start content-start gap-3.5">
+          <div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 items-stretch gap-4">
               {SUPPORTED_BRANDS.map((brand) => {
                 const isSelected = activeQuery.toLowerCase() === brand.sampleQuery.toLowerCase();
                 return (
@@ -599,8 +664,8 @@ export function LandingPage() {
         )}
 
         {activeTab === 'modalidades' && (
-          <div className="flex-1 min-h-0 apple-scroll pb-6 pr-1">
-            <div className="grid items-start content-start gap-4 lg:grid-cols-2">
+          <div>
+            <div className="grid items-stretch gap-4 lg:grid-cols-2">
             <div className="ios-card-lg flex flex-col justify-between p-5">
               <div>
                 <div className="flex items-center justify-between">
@@ -667,7 +732,7 @@ export function LandingPage() {
         )}
 
         {activeTab === 'talleres' && (
-          <div className="flex flex-1 min-h-0 flex-col gap-3 overflow-hidden">
+          <div className="flex flex-1 flex-col gap-3">
             <div className="ios-card flex shrink-0 flex-wrap items-center justify-between gap-2 border-[#DDD6FE] bg-gradient-to-r from-[#FAF5FF] to-white px-4 py-2.5 text-xs">
               <div className="flex items-center gap-2">
                 <Award className="h-4 w-4 text-[#6D28D9]" />
@@ -683,13 +748,49 @@ export function LandingPage() {
               </Link>
             </div>
 
-            {partnerAgreements.length === 0 ? (
-              <div className="ios-card flex flex-1 items-center justify-center p-8 text-xs text-[#52525B]">
-                Cargando red de talleres en convenio en Costa Rica...
+            {agreementsLoading ? (
+              <div className="space-y-3">
+                <div className="ios-card flex items-center gap-2.5 border-[#DDD6FE] bg-[#FAF5FF] px-4 py-2.5 text-xs font-medium text-[#6D28D9]">
+                  <RefreshCw className="h-3.5 w-3.5 animate-spin shrink-0" />
+                  <span>Conectando con la red de talleres en convenio...</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+                  {[1, 2, 3].map((idx) => (
+                    <div key={idx} className="ios-card-lg h-44 animate-pulse p-4" />
+                  ))}
+                </div>
+              </div>
+            ) : agreementsError ? (
+              <div className="ios-card flex flex-1 flex-col items-center justify-center p-8 text-center">
+                <AlertCircle className="h-7 w-7 text-[#6D28D9]" />
+                <p className="mt-2 text-sm font-semibold text-[#09090B]">
+                  No se pudo consultar la red de talleres en este momento.
+                </p>
+                <p className="mt-1 text-xs text-[#52525B]">{agreementsError}</p>
+                <button
+                  type="button"
+                  onClick={loadAgreements}
+                  className="ios-btn-primary mt-4 text-xs"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  Reintentar talleres
+                </button>
+              </div>
+            ) : partnerAgreements.length === 0 ? (
+              <div className="ios-card flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center text-xs text-[#52525B]">
+                <p>No se encontraron talleres en convenio disponibles en este momento.</p>
+                <button
+                  type="button"
+                  onClick={loadAgreements}
+                  className="ios-btn-secondary text-xs"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  Actualizar talleres
+                </button>
               </div>
             ) : (
-              <div className="flex-1 min-h-0 apple-scroll pb-6 pr-1">
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 items-start content-start gap-3.5">
+              <div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 items-stretch gap-4">
                   {partnerAgreements.map((ws) => (
                   <article
                     key={ws.id}

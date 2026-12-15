@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   LogOut,
   Menu,
@@ -20,25 +20,192 @@ import {
   Cpu,
   Users,
   FileSearch,
+  Store,
+  LogIn,
+  UserPlus,
 } from 'lucide-react';
 import { getDashboardPathForRole, useAuth } from '../context/AuthContext.jsx';
 import { getUserInitials } from '../models/userModel.js';
 import { resolveBackendAssetUrl } from '../services/apiClient.js';
 import { ApexLogo } from './ApexLogo.jsx';
 
+const EXACT_END_PATHS = new Set(['/', '/comprador', '/taller', '/admin', '/auditor']);
+
+const ROLE_DISPLAY_LABELS = {
+  comprador: 'Comprador',
+  colaborador: 'Taller Colaborador',
+  admin: 'Administrador',
+  auditor: 'Auditor',
+};
+
+function buildRoleNavGroups({ isAuthenticated, user }) {
+  if (!isAuthenticated || !user) {
+    return [
+      {
+        title: 'Catálogo Público',
+        items: [
+          { to: '/', label: 'Explorar OEM', icon: Search },
+          { to: '/legal', label: 'Políticas Ley 8968', icon: Scale },
+        ],
+      },
+      {
+        title: 'Red de Talleres',
+        items: [{ to: '/registro-taller', label: 'Soy Taller', icon: Wrench }],
+      },
+    ];
+  }
+
+  if (user.role === 'comprador') {
+    return [
+      {
+        title: 'Catálogo y Garaje',
+        items: [
+          { to: '/comprador/garaje', label: 'Garaje', icon: Bike },
+          { to: '/comprador/catalogo', label: 'Catálogo', icon: Search },
+          { to: '/comprador/visor-3d', label: 'Visor 3D', icon: Box },
+        ],
+      },
+      {
+        title: 'Gestión y Pedidos',
+        items: [
+          { to: '/comprador/wishlist', label: 'Deseos', icon: Heart },
+          { to: '/comprador/solicitudes', label: 'Solicitudes', icon: FileQuestion },
+          { to: '/comprador/ordenes', label: 'Órdenes', icon: PackageCheck },
+        ],
+      },
+      {
+        title: 'Cuenta e Información',
+        items: [
+          { to: '/', label: 'Explorar OEM', icon: Store },
+          { to: '/comprador/perfil', label: 'Mi Perfil y Panel', icon: UserCheck },
+          { to: '/legal', label: 'Políticas Ley 8968', icon: Scale },
+        ],
+      },
+    ];
+  }
+
+  if (user.role === 'colaborador') {
+    return [
+      {
+        title: 'Operación del Taller',
+        items: [
+          { to: '/taller', label: 'Panel Taller', icon: Wrench },
+          { to: '/taller/inventario', label: 'Inventario', icon: Package },
+          { to: '/taller/cotizaciones', label: 'Cotizaciones', icon: FileQuestion },
+          { to: '/taller/pedidos', label: 'Pedidos', icon: Truck },
+        ],
+      },
+      {
+        title: 'Cuenta y Normativa',
+        items: [
+          { to: '/perfil-privacidad', label: 'Privacidad y Perfil', icon: UserCheck },
+          { to: '/legal', label: 'Políticas Ley 8968', icon: Scale },
+        ],
+      },
+    ];
+  }
+
+  if (user.role === 'admin') {
+    return [
+      {
+        title: 'Administración OEM',
+        items: [
+          { to: '/admin', label: 'Panel Admin', icon: ShieldCheck },
+          { to: '/admin/moderacion', label: 'Moderación', icon: Package },
+          { to: '/admin/modelos-3d', label: 'Modelos 3D', icon: Box },
+          { to: '/admin/operaciones', label: 'Operaciones', icon: Truck },
+        ],
+      },
+      {
+        title: 'Gobernanza e IA',
+        items: [
+          { to: '/admin/usuarios', label: 'Usuarios', icon: Users },
+          { to: '/ia', label: 'Automatización', icon: Cpu },
+          { to: '/auditor', label: 'Auditoría', icon: FileSearch },
+        ],
+      },
+    ];
+  }
+
+  if (user.role === 'auditor') {
+    return [
+      {
+        title: 'Auditoría y Control',
+        items: [
+          { to: '/auditor', label: 'Panel Auditor', icon: FileSearch },
+          { to: '/ia', label: 'Auditoría IA', icon: Cpu },
+        ],
+      },
+      {
+        title: 'Privacidad y Ley 8968',
+        items: [
+          { to: '/perfil-privacidad', label: 'Privacidad', icon: UserCheck },
+          { to: '/legal', label: 'Políticas', icon: Scale },
+        ],
+      },
+    ];
+  }
+
+  return [
+    {
+      title: 'Mi Espacio',
+      items: [
+        { to: getDashboardPathForRole(user.role), label: 'Mi Panel', icon: LayoutDashboard },
+        { to: '/perfil-privacidad', label: 'Perfil y Privacidad', icon: UserCheck },
+        { to: '/legal', label: 'Políticas', icon: Scale },
+      ],
+    },
+  ];
+}
+
+function SidebarAvatar({ avatarUrl, avatarImgError, onImgError, fullName, initials }) {
+  return (
+    <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#6D28D9]/30 bg-[#6D28D9] text-xs font-bold text-white shadow-xs">
+      {avatarUrl && !avatarImgError ? (
+        <img
+          src={avatarUrl}
+          alt={fullName}
+          onError={onImgError}
+          className="h-full w-full object-cover"
+        />
+      ) : (
+        <span>{initials}</span>
+      )}
+    </span>
+  );
+}
+
 export function Navbar() {
   const { user, isAuthenticated, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [avatarImgError, setAvatarImgError] = useState(false);
 
   const resolvedAvatarUrl = resolveBackendAssetUrl(user?.avatar_url);
   const userInitials = getUserInitials(user?.full_name);
   const profilePath = user?.role === 'comprador' ? '/comprador/perfil' : '/perfil-privacidad';
+  const roleLabel = ROLE_DISPLAY_LABELS[user?.role] || user?.role || 'Usuario';
+  const navGroups = buildRoleNavGroups({ isAuthenticated, user });
 
   useEffect(() => {
     setAvatarImgError(false);
   }, [user?.avatar_url]);
+
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!mobileOpen) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setMobileOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mobileOpen]);
 
   const handleLogout = async () => {
     setMobileOpen(false);
@@ -46,264 +213,208 @@ export function Navbar() {
     navigate('/login');
   };
 
-  const roleNavLinks = () => {
-    if (!isAuthenticated || !user) {
-      return [
-        { to: '/', label: 'Explorar OEM' },
-        { to: '/legal', label: 'Políticas Ley 8968' },
-        { to: '/registro-taller', label: 'Soy Taller' },
-      ];
-    }
-
-    if (user.role === 'comprador') {
-      return [
-        { to: '/comprador/garaje', label: 'Garaje', icon: Bike },
-        { to: '/comprador/catalogo', label: 'Catálogo', icon: Search },
-        { to: '/comprador/visor-3d', label: 'Visor 3D', icon: Box },
-        { to: '/comprador/wishlist', label: 'Deseos', icon: Heart },
-        { to: '/comprador/solicitudes', label: 'Solicitudes', icon: FileQuestion },
-        { to: '/comprador/ordenes', label: 'Órdenes', icon: PackageCheck },
-      ];
-    }
-
-    if (user.role === 'colaborador') {
-      return [
-        { to: '/taller', label: 'Panel Taller', icon: Wrench },
-        { to: '/taller/inventario', label: 'Inventario', icon: Package },
-        { to: '/taller/cotizaciones', label: 'Cotizaciones', icon: FileQuestion },
-        { to: '/taller/pedidos', label: 'Pedidos', icon: Truck },
-      ];
-    }
-
-    if (user.role === 'admin') {
-      return [
-        { to: '/admin', label: 'Panel Admin', icon: ShieldCheck },
-        { to: '/admin/moderacion', label: 'Moderación', icon: Package },
-        { to: '/admin/modelos-3d', label: 'Modelos 3D', icon: Box },
-        { to: '/admin/usuarios', label: 'Usuarios', icon: Users },
-        { to: '/admin/operaciones', label: 'Operaciones', icon: Truck },
-        { to: '/ia', label: 'Automatización', icon: Cpu },
-        { to: '/auditor', label: 'Auditoría', icon: FileSearch },
-      ];
-    }
-
-    if (user.role === 'auditor') {
-      return [
-        { to: '/auditor', label: 'Panel Auditor', icon: FileSearch },
-        { to: '/ia', label: 'Auditoría IA', icon: Cpu },
-        { to: '/perfil-privacidad', label: 'Privacidad', icon: UserCheck },
-        { to: '/legal', label: 'Políticas', icon: Scale },
-      ];
-    }
-
-    return [
-      {
-        to: getDashboardPathForRole(user.role),
-        label: 'Mi Panel',
-        icon: LayoutDashboard,
-      },
-      { to: '/perfil-privacidad', label: 'Perfil y Privacidad', icon: UserCheck },
-      { to: '/legal', label: 'Políticas', icon: Scale },
-    ];
-  };
-
-  const links = roleNavLinks();
-
-  return (
-    <header className="relative shrink-0 z-40 mx-auto w-full max-w-7xl px-4 pt-3 pb-2">
-      <nav className="ios-glass rounded-full px-4 py-2 sm:px-5">
-        <div className="flex items-center justify-between gap-4">
-          {/* Marca */}
-          <Link
-            to="/"
-            className="flex items-center gap-2.5 rounded-full pr-2 transition-opacity hover:opacity-85"
-          >
-            <ApexLogo size={32} />
-            <div className="flex flex-col leading-none">
-              <span className="text-sm font-bold tracking-tight text-[#09090B]">
-                APEX <span className="text-[#6D28D9]">OEM CR</span>
-              </span>
-              <span className="text-[10px] font-medium tracking-wide text-[#52525B]">
-                REPUESTOS ORIGINALES DE FÁBRICA
-              </span>
-            </div>
-          </Link>
-
-          {/* Navegación Desktop */}
-          <div className="hidden md:flex items-center gap-1.5">
-            {links.map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={
-                  item.to === '/' ||
-                  item.to === '/comprador' ||
-                  item.to === '/taller' ||
-                  item.to === '/admin' ||
-                  item.to === '/auditor'
-                }
-                className={({ isActive }) =>
-                  `rounded-full px-3.5 py-1.5 text-xs font-semibold transition-all duration-150 ${
-                    isActive
-                      ? 'bg-[#F3E8FF] text-[#6D28D9]'
-                      : 'text-[#52525B] hover:bg-[#F5F5F7] hover:text-[#09090B]'
-                  }`
-                }
-              >
-                {item.label}
-              </NavLink>
-            ))}
+  const renderSidebarContent = (isDrawer = false) => (
+    <div className="flex h-full min-h-0 flex-col bg-white/92 backdrop-blur-xl">
+      {/* Cabecera superior con Logo y Subtítulo */}
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#E5E7EB]/90 px-4 py-4">
+        <Link
+          to="/"
+          onClick={() => isDrawer && setMobileOpen(false)}
+          className="flex min-w-0 items-center gap-2.5 transition-opacity hover:opacity-85"
+        >
+          <ApexLogo size={34} />
+          <div className="flex min-w-0 flex-col leading-none">
+            <span className="truncate text-sm font-bold tracking-tight text-[#09090B]">
+              APEX <span className="text-[#6D28D9]">OEM CR</span>
+            </span>
+            <span className="mt-1 truncate text-[10px] font-medium tracking-wide text-[#52525B]">
+              REPUESTOS ORIGINALES DE FÁBRICA
+            </span>
           </div>
+        </Link>
 
-          {/* Acciones de sesión */}
-          <div className="hidden md:flex items-center gap-2.5">
-            {isAuthenticated && user ? (
-              <>
-                <Link
-                  to={profilePath}
-                  title="Mi Perfil y Panel"
-                  aria-label="Mi Perfil y Panel"
-                  className="group relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#6D28D9]/35 bg-[#6D28D9] text-xs font-bold text-white shadow-sm ring-2 ring-[#F3E8FF] transition hover:border-[#9D00FF] hover:scale-105"
-                >
-                  {resolvedAvatarUrl && !avatarImgError ? (
-                    <img
-                      src={resolvedAvatarUrl}
-                      alt={user.full_name}
-                      onError={() => setAvatarImgError(true)}
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <span>{userInitials}</span>
-                  )}
-                </Link>
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[#E5E7EB] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#18181B] hover:bg-[#F5F5F7] transition-colors"
-                >
-                  <LogOut className="h-3.5 w-3.5 text-[#52525B]" />
-                  Salir
-                </button>
-              </>
-            ) : (
-              <>
-                <Link
-                  to="/login"
-                  className="rounded-full px-4 py-1.5 text-xs font-semibold text-[#18181B] hover:bg-[#F5F5F7] transition-colors"
-                >
-                  Iniciar sesión
-                </Link>
-                <Link
-                  to="/registro"
-                  className="rounded-full bg-[#6D28D9] px-4 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-[#9D00FF] transition-colors"
-                >
-                  Crear cuenta
-                </Link>
-              </>
-            )}
-          </div>
-
-          {/* Botón móvil */}
+        {isDrawer && (
           <button
             type="button"
-            onClick={() => setMobileOpen((prev) => !prev)}
-            className="inline-flex items-center justify-center rounded-full p-2 text-[#18181B] hover:bg-[#F5F5F7] md:hidden"
-            aria-label="Abrir menú"
+            onClick={() => setMobileOpen(false)}
+            aria-label="Cerrar menú lateral"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#E5E7EB] bg-white text-[#52525B] hover:bg-[#F5F5F7] hover:text-[#09090B]"
           >
-            {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            <X className="h-4 w-4" />
           </button>
-        </div>
+        )}
+      </div>
+
+      {/* Centro desplazable con grupos por rol */}
+      <nav
+        aria-label="Navegación principal"
+        className="flex-1 min-h-0 overflow-y-auto apple-scroll px-3 py-4 space-y-5"
+      >
+        {navGroups.map((group) => (
+          <div key={group.title} className="space-y-1">
+            <p className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-[#71717A]">
+              {group.title}
+            </p>
+            <div className="space-y-1">
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    end={EXACT_END_PATHS.has(item.to)}
+                    onClick={() => isDrawer && setMobileOpen(false)}
+                    className={({ isActive }) =>
+                      `group flex items-center gap-2.5 rounded-2xl border px-3 py-2.5 text-xs transition-all duration-150 ${
+                        isActive
+                          ? 'border-[#DDD6FE] bg-[#F3E8FF] font-semibold text-[#6D28D9] shadow-xs'
+                          : 'border-transparent text-[#52525B] font-medium hover:bg-[#F5F5F7] hover:text-[#09090B]'
+                      }`
+                    }
+                  >
+                    {({ isActive }) => (
+                      <>
+                        {Icon && (
+                          <Icon
+                            className={`h-4 w-4 shrink-0 transition-colors ${
+                              isActive
+                                ? 'text-[#6D28D9]'
+                                : 'text-[#71717A] group-hover:text-[#09090B]'
+                            }`}
+                          />
+                        )}
+                        <span className="truncate">{item.label}</span>
+                      </>
+                    )}
+                  </NavLink>
+                );
+              })}
+            </div>
+          </div>
+        ))}
       </nav>
 
-      {/* Menú móvil desplegable */}
-      {mobileOpen && (
-        <div className="ios-card absolute left-4 right-4 top-16 z-50 p-4 md:hidden">
-          <div className="flex flex-col gap-1">
-            {links.map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={
-                  item.to === '/' ||
-                  item.to === '/comprador' ||
-                  item.to === '/taller' ||
-                  item.to === '/admin' ||
-                  item.to === '/auditor'
-                }
-                onClick={() => setMobileOpen(false)}
-                className={({ isActive }) =>
-                  `rounded-2xl px-4 py-2.5 text-sm font-medium ${
-                    isActive
-                      ? 'bg-[#F3E8FF] text-[#6D28D9]'
-                      : 'text-[#18181B] hover:bg-[#F5F5F7]'
-                  }`
-                }
-              >
-                {item.label}
-              </NavLink>
-            ))}
-          </div>
+      {/* Pie fijo de sesión */}
+      <div className="shrink-0 border-t border-[#E5E7EB]/90 bg-white/95 p-3">
+        {isAuthenticated && user ? (
+          <div className="space-y-2.5">
+            <Link
+              to={profilePath}
+              title="Mi Perfil y Panel"
+              onClick={() => isDrawer && setMobileOpen(false)}
+              className="flex items-center gap-2.5 rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7]/70 p-2 transition hover:border-[#6D28D9]/40 hover:bg-[#FAF5FF]"
+            >
+              <SidebarAvatar
+                avatarUrl={resolvedAvatarUrl}
+                avatarImgError={avatarImgError}
+                onImgError={() => setAvatarImgError(true)}
+                fullName={user.full_name}
+                initials={userInitials}
+              />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xs font-bold text-[#09090B]">
+                  {user.full_name || 'Usuario APEX'}
+                </p>
+                <span className="inline-block rounded-full bg-[#F3E8FF] px-2 py-0.5 font-mono-tech text-[10px] font-semibold text-[#6D28D9]">
+                  {roleLabel}
+                </span>
+              </div>
+            </Link>
 
-          <div className="mt-3 border-t border-[#E5E7EB] pt-3">
-            {isAuthenticated && user ? (
-              <div className="flex items-center justify-between gap-3">
-                <Link
-                  to={profilePath}
-                  onClick={() => setMobileOpen(false)}
-                  className="flex min-w-0 items-center gap-2.5"
-                >
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#6D28D9]/30 bg-[#6D28D9] text-xs font-bold text-white">
-                    {resolvedAvatarUrl && !avatarImgError ? (
-                      <img
-                        src={resolvedAvatarUrl}
-                        alt={user.full_name}
-                        onError={() => setAvatarImgError(true)}
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <span>{userInitials}</span>
-                    )}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-semibold text-[#09090B]">
-                      {user.full_name}
-                    </p>
-                    <p className="font-mono-tech text-[11px] font-semibold text-[#6D28D9]">
-                      Mi Perfil y Panel
-                    </p>
-                  </div>
-                </Link>
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  className="ios-btn-secondary py-2 px-4 text-xs"
-                >
-                  <LogOut className="h-3.5 w-3.5" />
-                  Salir
-                </button>
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 gap-2">
-                <Link
-                  to="/login"
-                  onClick={() => setMobileOpen(false)}
-                  className="ios-btn-secondary py-2.5 text-xs"
-                >
-                  Iniciar sesión
-                </Link>
-                <Link
-                  to="/registro"
-                  onClick={() => setMobileOpen(false)}
-                  className="ios-btn-primary py-2.5 text-xs"
-                >
-                  Crear cuenta
-                </Link>
-              </div>
-            )}
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="ios-btn-secondary w-full py-2 text-xs"
+            >
+              <LogOut className="h-3.5 w-3.5 text-[#52525B]" />
+              Cerrar sesión
+            </button>
           </div>
+        ) : (
+          <div className="space-y-2">
+            <Link
+              to="/login"
+              onClick={() => isDrawer && setMobileOpen(false)}
+              className="ios-btn-secondary w-full py-2 text-xs"
+            >
+              <LogIn className="h-3.5 w-3.5 text-[#52525B]" />
+              Iniciar sesión
+            </Link>
+            <Link
+              to="/registro"
+              onClick={() => isDrawer && setMobileOpen(false)}
+              className="ios-btn-primary w-full py-2 text-xs"
+            >
+              <UserPlus className="h-3.5 w-3.5" />
+              Crear cuenta
+            </Link>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  return (
+    <>
+      {/* Sidebar fijo en escritorio */}
+      <aside className="hidden md:flex md:sticky md:top-0 md:h-screen md:w-64 md:shrink-0 md:flex-col z-40 border-r border-[#E5E7EB]/90 bg-white/90 shadow-ios-card">
+        {renderSidebarContent(false)}
+      </aside>
+
+      {/* Barra superior compacta en móvil */}
+      <header className="sticky top-0 z-40 flex h-14 w-full shrink-0 items-center justify-between border-b border-[#E5E7EB]/90 bg-white/92 px-4 backdrop-blur-xl md:hidden">
+        <Link to="/" className="flex min-w-0 items-center gap-2">
+          <ApexLogo size={28} />
+          <div className="flex min-w-0 flex-col leading-none">
+            <span className="truncate text-sm font-bold tracking-tight text-[#09090B]">
+              APEX <span className="text-[#6D28D9]">OEM CR</span>
+            </span>
+            <span className="truncate text-[9px] font-medium text-[#52525B]">
+              REPUESTOS ORIGINALES DE FÁBRICA
+            </span>
+          </div>
+        </Link>
+
+        <div className="flex items-center gap-2">
+          {isAuthenticated && user && (
+            <Link
+              to={profilePath}
+              aria-label="Mi Perfil y Panel"
+              className="shrink-0"
+            >
+              <SidebarAvatar
+                avatarUrl={resolvedAvatarUrl}
+                avatarImgError={avatarImgError}
+                onImgError={() => setAvatarImgError(true)}
+                fullName={user.full_name}
+                initials={userInitials}
+              />
+            </Link>
+          )}
+          <button
+            type="button"
+            onClick={() => setMobileOpen(true)}
+            aria-label="Abrir menú"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#E5E7EB] bg-white text-[#18181B] shadow-xs hover:bg-[#F5F5F7]"
+          >
+            <Menu className="h-5 w-5" />
+          </button>
+        </div>
+      </header>
+
+      {/* Drawer lateral deslizable en móvil */}
+      {mobileOpen && (
+        <div className="fixed inset-0 z-50 flex md:hidden" role="dialog" aria-modal="true">
+          <div
+            className="fixed inset-0 bg-[#09090B]/35 backdrop-blur-xs transition-opacity"
+            onClick={() => setMobileOpen(false)}
+          />
+          <aside className="relative z-10 flex h-full w-64 max-w-[85vw] flex-col border-r border-[#E5E7EB] bg-white shadow-2xl">
+            {renderSidebarContent(true)}
+          </aside>
         </div>
       )}
-    </header>
+    </>
   );
 }
 

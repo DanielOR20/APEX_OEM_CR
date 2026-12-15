@@ -1144,7 +1144,7 @@ export function OemAssemblyViewer3D({
           }`}
         >
           <div
-            className={`relative w-full ${viewportHeightClass}`}
+            className={`relative w-full min-h-[380px] ${viewportHeightClass}`}
             style={{ background: canvasBackground }}
           >
             {resolvedGlbUrl && !glbLoadFailed ? (
