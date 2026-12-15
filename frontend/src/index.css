@@ -139,11 +139,46 @@
   will-change: transform, opacity;
 }
 
+@keyframes yezzeniaFloat {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(0, -1.5px, 0) rotate(-1.5deg);
+  }
+}
+
+@keyframes yezzeniaBlink {
+  0%,
+  90%,
+  100% {
+    transform: scaleY(1);
+  }
+  94%,
+  96% {
+    transform: scaleY(0.12);
+  }
+}
+
+.animate-yezzenia-float {
+  animation: yezzeniaFloat 2.8s ease-in-out infinite;
+  transform-origin: center bottom;
+}
+
+.animate-yezzenia-blink {
+  animation: yezzeniaBlink 4.6s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center center;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-moto-left,
   .animate-moto-right,
   .animate-moto-left-slow,
-  .animate-pulse-trail {
+  .animate-pulse-trail,
+  .animate-yezzenia-float,
+  .animate-yezzenia-blink {
     animation: none !important;
   }
 }

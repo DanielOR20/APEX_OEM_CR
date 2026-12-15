@@ -131,3 +131,15 @@ export async function getAdminDailyReport(req, res, next) {
     return next(error);
   }
 }
+
+export async function executeAdminAssistantAction(req, res, next) {
+  try {
+    const result = await aiAgentService.executeAdminAssistantAction(req.user, req.body ?? {});
+    return res.status(200).json({
+      success: true,
+      data: result,
+    });
+  } catch (error) {
+    return next(error);
+  }
+}

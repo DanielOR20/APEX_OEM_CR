@@ -25,7 +25,6 @@ import {
   LogIn,
   UserPlus,
   Activity,
-  Bot,
   MessageCircle,
 } from 'lucide-react';
 import { getDashboardPathForRole, useAuth } from '../context/AuthContext.jsx';
@@ -33,6 +32,7 @@ import { getUserInitials } from '../models/userModel.js';
 import { resolveBackendAssetUrl } from '../services/apiClient.js';
 import { DEFAULT_WHATSAPP_NUMBER, integrationService } from '../services/integrationService.js';
 import { ApexLogo } from './ApexLogo.jsx';
+import { YezzeniaAvatar } from './YezzeniaAvatar.jsx';
 import { getRoleAssistantMeta } from './RoleAssistantWidget.jsx';
 
 const EXACT_END_PATHS = new Set(['/', '/comprador', '/taller', '/admin', '/auditor']);
@@ -347,10 +347,10 @@ export function Navbar({ assistantOpen = false, onToggleAssistant } = {}) {
             }`}
           >
             <span className="flex min-w-0 items-center gap-2">
-              <Bot
-                className={`h-4 w-4 shrink-0 ${
-                  assistantOpen ? 'text-white' : 'text-[#6D28D9]'
-                }`}
+              <YezzeniaAvatar
+                size={26}
+                animated={!assistantOpen}
+                className={assistantOpen ? 'ring-2 ring-white/50 rounded-full' : ''}
               />
               <span className="truncate">{assistantMeta.sidebarLabel}</span>
             </span>
@@ -358,10 +358,16 @@ export function Navbar({ assistantOpen = false, onToggleAssistant } = {}) {
               className={`shrink-0 rounded-full px-1.5 py-0.5 font-mono-tech text-[9.5px] font-semibold ${
                 assistantOpen
                   ? 'bg-white/20 text-white'
-                  : 'bg-[#F3E8FF] text-[#6D28D9]'
+                  : user.role === 'admin'
+                    ? 'bg-[#EDE9FE] text-[#5B21B6]'
+                    : 'bg-[#EFF6FF] text-[#2563EB]'
               }`}
             >
-              {user.role === 'auditor' ? 'Lectura' : 'IA'}
+              {user.role === 'auditor'
+                ? 'Lectura'
+                : user.role === 'admin'
+                  ? 'Admin'
+                  : 'APEX'}
             </span>
           </button>
         )}

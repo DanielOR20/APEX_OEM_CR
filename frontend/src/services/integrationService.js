@@ -90,6 +90,11 @@ export const integrationService = {
     const { data } = await apiClient.get('/ai/assistant/daily-report');
     return data?.data || null;
   },
+
+  async executeAdminAssistantAction(payload = {}) {
+    const { data } = await apiClient.post('/ai/assistant/admin-action', payload);
+    return data?.data || null;
+  },
 };
 
 export default integrationService;

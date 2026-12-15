@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import {
-  Bot,
   Check,
   Copy,
   ExternalLink,
@@ -11,7 +10,6 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
-  Wrench,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -21,32 +19,37 @@ import {
   DEFAULT_WHATSAPP_NUMBER,
   integrationService,
 } from '../services/integrationService.js';
+import { YezzeniaAvatar } from './YezzeniaAvatar.jsx';
 
 const ROLE_UI_PROFILES = {
   comprador: {
-    title: 'Asistente Técnico APEX',
-    sidebarLabel: 'Asistente Comprador',
-    badge: 'Comprador OEM',
-    subtitle: 'Catálogo OEM · Garaje · BCCR e Importación',
+    title: 'Yezzenia',
+    sidebarLabel: 'Yezzenia',
+    badge: 'Asistente APEX OEM CR',
+    subtitle: 'Catálogo OEM · Garaje · Envíos y BCCR',
     greeting:
-      'Hola, soy el Asistente Técnico APEX. Pregúntame por compatibilidad OEM con tu motocicleta, cotización aduanal con IVA 13% y BCCR, diagnóstico por horómetro o estado de tus órdenes.',
-    placeholder: 'Ej: ¿Calza este repuesto en mi moto? o ¿Cuál es el total con BCCR?',
+      '¡Hola! Soy Yezzenia, tu asistente técnica en APEX OEM CR. Puedo ayudarte a encontrar repuestos originales compatibles con tu moto, explicarte la diferencia entre OEM y genéricos, calcular precios en USD y colones con tipo de cambio BCCR, revisar mantenimiento por horas, envíos, garantías o el estado de tus pedidos.',
+    placeholder: 'Ej: ¿Calza este repuesto en mi moto? o ¿Cuál es la diferencia OEM vs genérico?',
     quickPrompts: [
       {
         label: 'Compatibilidad OEM',
         prompt: '¿Qué repuestos OEM compatibles y torque de montaje aplican para mi moto del garaje?',
       },
       {
-        label: 'Cotizar BCCR + IVA',
-        prompt: 'Calcula con tipo de cambio BCCR, IVA 13% y arancel una importación OEM a la GAM.',
+        label: 'OEM vs Genéricos',
+        prompt: '¿Cuál es la diferencia entre un repuesto original OEM y uno genérico o aftermarket?',
       },
       {
-        label: 'Horómetro y mantenimiento',
+        label: 'Envíos y BCCR',
+        prompt: '¿Cómo funcionan los envíos en Costa Rica, tiempos de entrega y tipo de cambio BCCR?',
+      },
+      {
+        label: 'Garantías y Privacidad',
+        prompt: '¿Qué garantía tienen los repuestos OEM y cómo protegen mis datos personales?',
+      },
+      {
+        label: 'Horómetro y pedidos',
         prompt: '¿Qué servicio y repuestos OEM me recomiendas según las horas actuales de mi moto?',
-      },
-      {
-        label: 'Estado de pedidos',
-        prompt: '¿Cuál es el estado actual y tracking de mis pedidos activos?',
       },
     ],
     defaultLinks: [
@@ -57,12 +60,12 @@ const ROLE_UI_PROFILES = {
     ],
   },
   colaborador: {
-    title: 'Asistente Operativo Taller',
-    sidebarLabel: 'Asistente Taller',
-    badge: 'Taller Afiliado',
-    subtitle: 'Solicitudes · Órdenes · Stock Bajo · 4=1',
+    title: 'Yezzenia Taller',
+    sidebarLabel: 'Yezzenia Taller',
+    badge: 'Asistente Taller',
+    subtitle: 'Solicitudes · Órdenes · Stock Bajo · Lealtad 4=1',
     greeting:
-      'Hola, soy tu Asistente de Taller CR. Consulta tus solicitudes abiertas por cotizar, órdenes en preparación, alertas de inventario bajo (<=3 uds) y vouchers de lealtad 4=1.',
+      '¡Hola! Soy Yezzenia, asistente de tu taller en APEX OEM CR. Consulta tus solicitudes abiertas por cotizar, órdenes en preparación, alertas de inventario bajo (<=3 uds), moderación y beneficios 4=1.',
     placeholder: 'Ej: ¿Qué solicitudes abiertas o ítems con stock bajo tengo hoy?',
     quickPrompts: [
       {
@@ -91,29 +94,33 @@ const ROLE_UI_PROFILES = {
     ],
   },
   admin: {
-    title: 'Copiloto Admin APEX',
-    sidebarLabel: 'Copiloto Admin',
-    badge: 'Administrador',
-    subtitle: 'Reporte Diario · Moderación · IA · AuditLog',
+    title: 'Yezzenia Admin',
+    sidebarLabel: 'Yezzenia Admin',
+    badge: 'Modo Administración',
+    subtitle: 'Ejecución Directa · Moderación · Órdenes · IA',
     greeting:
-      'Hola Administrador. Genera el Reporte Diario Ejecutivo en 1 clic o consulta talleres pendientes de aprobación, telemetría de agentes IA, órdenes hoy y bitácora AuditLog.',
-    placeholder: 'Ej: Dame el reporte diario ejecutivo o talleres pendientes de aprobar...',
+      '¡Hola Administrador! Soy Yezzenia en Modo Administración. Genera el Reporte Diario Ejecutivo o pídemelo directamente: aprobar o rechazar talleres, moderar inventario, actualizar estados de órdenes, consultar usuarios, pedidos o métricas de IA (entradas y salidas).',
+    placeholder: 'Ej: Muéstrame talleres pendientes, usuarios o "Aprobar taller #5"...',
     quickPrompts: [
       {
-        label: 'Talleres pendientes',
-        prompt: '¿Cuántos talleres e ítems de inventario están pendientes de moderación?',
+        label: 'Talleres por aprobar',
+        prompt: '¿Qué talleres e ítems de inventario están pendientes de moderación?',
       },
       {
-        label: 'Métricas y errores IA',
-        prompt: 'Resumen de ejecuciones de agentes IA hoy, errores y bloqueos.',
+        label: 'Órdenes recientes',
+        prompt: 'Muéstrame las órdenes recientes y su estado logístico actual.',
       },
       {
-        label: 'Bitácora AuditLog',
-        prompt: 'Muéstrame los últimos eventos recientes en AuditLog.',
+        label: 'Usuarios',
+        prompt: 'Muéstrame el resumen y listado reciente de usuarios registrados.',
       },
       {
-        label: 'Resumen operativo hoy',
-        prompt: 'Dame el reporte diario ejecutivo completo con órdenes y tipo de cambio BCCR.',
+        label: 'Métricas IA (I/O)',
+        prompt: 'Muéstrame las métricas de IA con entradas, salidas, latencia y errores.',
+      },
+      {
+        label: 'Bitácora',
+        prompt: 'Muéstrame los últimos eventos recientes en bitácora de auditoría.',
       },
     ],
     defaultLinks: [
@@ -125,24 +132,24 @@ const ROLE_UI_PROFILES = {
     ],
   },
   auditor: {
-    title: 'Copiloto Auditoría APEX',
-    sidebarLabel: 'Auditoría Lectura',
+    title: 'Yezzenia Auditoría',
+    sidebarLabel: 'Yezzenia Lectura',
     badge: 'Solo Lectura',
     subtitle: 'Ley 8968 · Trazabilidad · Métricas IA',
     greeting:
-      'Hola Auditor (modo Solo Lectura). Puedes consultar el Reporte Diario Ejecutivo, revisar la bitácora inmutable AuditLog, moderación pendiente o errores de agentes IA.',
-    placeholder: 'Ej: Muéstrame el reporte diario o eventos recientes de AuditLog...',
+      '¡Hola! Soy Yezzenia en modo Auditoría (Solo Lectura). Puedes consultar el Reporte Diario Ejecutivo, revisar la bitácora inmutable de auditoría, colas de moderación y métricas de IA.',
+    placeholder: 'Ej: Muéstrame el reporte diario o eventos recientes de bitácora...',
     quickPrompts: [
       {
-        label: 'Bitácora AuditLog',
-        prompt: 'Muéstrame los últimos eventos en AuditLog y cumplimiento Ley 8968.',
+        label: 'Bitácora',
+        prompt: 'Muéstrame los últimos eventos en bitácora de auditoría y cumplimiento Ley 8968.',
       },
       {
-        label: 'Incidentes y logs IA',
-        prompt: 'Resumen de ejecuciones IA, errores, fallbacks y bloqueos por política.',
+        label: 'Métricas IA (I/O)',
+        prompt: 'Resumen de ejecuciones IA, entradas, salidas, fallbacks y bloqueos.',
       },
       {
-        label: 'Cola de moderación',
+        label: 'Cola moderación',
         prompt: '¿Cuántos talleres o ítems de inventario siguen pendientes de revisión?',
       },
     ],
@@ -258,6 +265,8 @@ export function RoleAssistantWidget({ open: controlledOpen, onOpenChange }) {
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [loadingReport, setLoadingReport] = useState(false);
+  const [executingActionId, setExecutingActionId] = useState(null);
+  const [executedActionIds, setExecutedActionIds] = useState({});
   const [copiedId, setCopiedId] = useState(null);
   const [buyerStats, setBuyerStats] = useState({ garageCount: 0, activeOrders: 0 });
   const [workshopContext, setWorkshopContext] = useState(null);
@@ -267,6 +276,8 @@ export function RoleAssistantWidget({ open: controlledOpen, onOpenChange }) {
   useEffect(() => {
     setMessages([createInitialGreetingMessage(role)]);
     setInput('');
+    setExecutedActionIds({});
+    setExecutingActionId(null);
     setBuyerStats({ garageCount: 0, activeOrders: 0 });
     setWorkshopContext(null);
   }, [user?.id, role]);
@@ -358,7 +369,7 @@ export function RoleAssistantWidget({ open: controlledOpen, onOpenChange }) {
           id: `a-rep-${Date.now()}`,
           sender: 'assistant',
           agentName:
-            role === 'auditor' ? 'Copiloto Auditoría · Corte Diario' : 'Copiloto Admin · Corte Diario',
+            role === 'auditor' ? 'Yezzenia Auditoría · Corte Diario' : 'Yezzenia Admin · Corte Diario',
           text:
             report?.report_text ||
             'No se pudo construir el reporte diario ejecutivo en este momento.',
@@ -366,7 +377,7 @@ export function RoleAssistantWidget({ open: controlledOpen, onOpenChange }) {
           actionLinks: Array.isArray(report?.action_links)
             ? report.action_links
             : profile.defaultLinks,
-          sources: ['Order', 'Workshop', 'WorkshopInventory', 'PartRequest', 'AiExecutionLog', 'AuditLog'],
+          sources: ['Órdenes APEX', 'Red de Talleres CR', 'Bitácora de Auditoría', 'Telemetría IA'],
         },
       ]);
     } catch (error) {
@@ -420,8 +431,12 @@ export function RoleAssistantWidget({ open: controlledOpen, onOpenChange }) {
             result?.reply ||
             result?.summary ||
             'Consulta procesada con datos en tiempo real.',
-          sources: result?.sources_cited || [],
+          sources: Array.isArray(result?.sources_cited) ? result.sources_cited : [],
           dailyReport: result?.daily_report || null,
+          executableActions:
+            role === 'admin' && Array.isArray(result?.executable_actions)
+              ? result.executable_actions
+              : [],
           actionLinks:
             Array.isArray(result?.action_links) && result.action_links.length > 0
               ? result.action_links
@@ -447,13 +462,52 @@ export function RoleAssistantWidget({ open: controlledOpen, onOpenChange }) {
     }
   };
 
+  const handleExecuteAdminAction = async (msgId, act) => {
+    if (role !== 'admin' || !act?.action_type || executingActionId) return;
+    const actionKey = `${msgId}-${act.id}`;
+    setExecutingActionId(actionKey);
+    try {
+      const execRes = await integrationService.executeAdminAssistantAction({
+        action_type: act.action_type,
+        ...(act.payload || {}),
+      });
+      setExecutedActionIds((prev) => ({ ...prev, [actionKey]: true }));
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `a-exec-${Date.now()}`,
+          sender: 'assistant',
+          agentName: 'Yezzenia Admin · Acción Ejecutada',
+          text:
+            execRes?.summary ||
+            `Acción "${act.label}" aplicada correctamente y registrada en auditoría.`,
+          sources: ['Administración APEX', 'Bitácora de Auditoría'],
+          actionLinks: profile.defaultLinks,
+        },
+      ]);
+    } catch (error) {
+      const errText =
+        error?.response?.data?.message ||
+        `No se pudo completar "${act.label}". Verifica los datos o usa el panel directo.`;
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `err-exec-${Date.now()}`,
+          sender: 'assistant',
+          agentName: 'Yezzenia Admin',
+          text: errText,
+          isError: true,
+        },
+      ]);
+    } finally {
+      setExecutingActionId(null);
+    }
+  };
+
   const whatsappHref = integrationService.buildWhatsAppDirectUrl({
     phone: DEFAULT_WHATSAPP_NUMBER,
     message: `Hola Soporte APEX OEM CR (${profile.badge}), necesito apoyo técnico desde la plataforma.`,
   });
-
-  const HeaderIcon =
-    role === 'colaborador' ? Wrench : isPrivilegedRole ? ShieldCheck : Bot;
 
   return createPortal(
     <div
@@ -461,30 +515,37 @@ export function RoleAssistantWidget({ open: controlledOpen, onOpenChange }) {
       aria-label={profile.title}
       className="fixed bottom-5 right-5 z-[9990] flex w-[calc(100vw-2rem)] sm:w-[410px] max-w-[420px] max-h-[82vh] flex-col overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-2xl"
     >
-      {/* Cabecera de marca blanca/morada */}
+      {/* Cabecera de identidad Yezzenia */}
       <div className="flex items-start justify-between gap-2 border-b border-[#E5E7EB] bg-white px-4 py-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#F3E8FF] text-[#6D28D9]">
-              <HeaderIcon className="h-3.5 w-3.5" />
-            </span>
-            <p className="text-sm font-bold text-[#09090B]">{profile.title}</p>
-            <span className="rounded-full bg-[#F3E8FF] px-2 py-0.5 font-mono-tech text-[10px] font-semibold text-[#6D28D9]">
-              {profile.badge}
-            </span>
+        <div className="flex min-w-0 items-start gap-2.5">
+          <YezzeniaAvatar size={36} animated />
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <p className="text-sm font-bold text-[#09090B]">{profile.title}</p>
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono-tech text-[10px] font-semibold ${
+                  role === 'admin'
+                    ? 'bg-[#EDE9FE] text-[#5B21B6] border border-[#DDD6FE]'
+                    : 'bg-[#EFF6FF] text-[#2563EB] border border-[#BFDBFE]'
+                }`}
+              >
+                {role === 'admin' && <ShieldCheck className="h-2.5 w-2.5" />}
+                {profile.badge}
+              </span>
+            </div>
+            <p className="mt-0.5 text-[11px] text-[#52525B]">{profile.subtitle}</p>
+            {role === 'comprador' && (
+              <p className="mt-1 font-mono-tech text-[10px] text-[#2563EB]">
+                Garaje: {buyerStats.garageCount} moto(s) · Órdenes activas: {buyerStats.activeOrders}
+              </p>
+            )}
+            {role === 'colaborador' && workshopContext?.workshop_name && (
+              <p className="mt-1 font-mono-tech text-[10px] text-[#6D28D9]">
+                {workshopContext.workshop_name} · Solicitudes: {workshopContext.open_requests_count} ·
+                Stock bajo: {workshopContext.low_stock_count}
+              </p>
+            )}
           </div>
-          <p className="mt-0.5 text-[11px] text-[#52525B]">{profile.subtitle}</p>
-          {role === 'comprador' && (
-            <p className="mt-1 font-mono-tech text-[10px] text-[#6D28D9]">
-              Garaje: {buyerStats.garageCount} moto(s) · Órdenes activas: {buyerStats.activeOrders}
-            </p>
-          )}
-          {role === 'colaborador' && workshopContext?.workshop_name && (
-            <p className="mt-1 font-mono-tech text-[10px] text-[#6D28D9]">
-              {workshopContext.workshop_name} · Solicitudes: {workshopContext.open_requests_count} ·
-              Stock bajo: {workshopContext.low_stock_count}
-            </p>
-          )}
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
@@ -549,10 +610,13 @@ export function RoleAssistantWidget({ open: controlledOpen, onOpenChange }) {
                   : 'mr-4 border border-[#E5E7EB] bg-[#F5F5F7] text-[#09090B]'
             }`}
           >
-            {msg.sender === 'assistant' && msg.agentName && (
-              <p className="mb-1 font-mono-tech text-[10px] font-semibold uppercase tracking-wide text-[#6D28D9]">
-                {msg.agentName}
-              </p>
+            {msg.sender === 'assistant' && (
+              <div className="mb-1.5 flex items-center gap-1.5">
+                <YezzeniaAvatar size={20} animated={false} />
+                <p className="font-mono-tech text-[10px] font-semibold uppercase tracking-wide text-[#2563EB]">
+                  {msg.agentName || profile.title}
+                </p>
+              </div>
             )}
 
             <p className="whitespace-pre-line leading-relaxed">{msg.text}</p>
@@ -564,6 +628,36 @@ export function RoleAssistantWidget({ open: controlledOpen, onOpenChange }) {
                 onCopy={(txt) => handleCopyReport(msg.id, txt)}
               />
             )}
+
+            {role === 'admin' &&
+              Array.isArray(msg.executableActions) &&
+              msg.executableActions.length > 0 && (
+                <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-black/10 pt-2">
+                  {msg.executableActions.map((act) => {
+                    const actionKey = `${msg.id}-${act.id}`;
+                    const done = Boolean(executedActionIds[actionKey]);
+                    const busy = executingActionId === actionKey;
+                    const variantClass = done
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                      : act.variant === 'danger'
+                        ? 'border-red-200 bg-white text-red-700 hover:bg-red-50'
+                        : act.variant === 'primary'
+                          ? 'border-[#6D28D9] bg-[#6D28D9] text-white hover:bg-[#5B21B6]'
+                          : 'border-[#E5E7EB] bg-white text-[#09090B] hover:bg-[#F5F5F7]';
+                    return (
+                      <button
+                        key={actionKey}
+                        type="button"
+                        disabled={done || Boolean(executingActionId)}
+                        onClick={() => handleExecuteAdminAction(msg.id, act)}
+                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-semibold transition disabled:opacity-60 ${variantClass}`}
+                      >
+                        {busy ? 'Ejecutando...' : done ? `${act.label} ✓` : act.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
             {Array.isArray(msg.actionLinks) && msg.actionLinks.length > 0 && (
               <div className="mt-2.5 flex flex-wrap gap-1.5 border-t border-black/10 pt-2">
@@ -581,7 +675,7 @@ export function RoleAssistantWidget({ open: controlledOpen, onOpenChange }) {
 
             {Array.isArray(msg.sources) && msg.sources.length > 0 && (
               <p className="mt-1.5 font-mono-tech text-[9.5px] text-[#71717A]">
-                Fuentes: {msg.sources.join(' · ')}
+                Respaldo: {msg.sources.join(' · ')}
               </p>
             )}
           </div>

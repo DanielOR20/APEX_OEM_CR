@@ -36,6 +36,9 @@ import {
 } from './pricingService.js';
 import { retrieveAuthorizedChunksLive } from './agents/ragKnowledgeBase.js';
 import { llmClient } from './agents/llmClient.js';
+import { agentOrchestrator } from './agents/agentOrchestrator.js';
+import { adminModerationService } from './adminModerationService.js';
+import { orderAndLogisticsService } from './orderAndLogisticsService.js';
 import { auditRepository } from '../repositories/auditRepository.js';
 
 const CR_IVA_RATE = 0.13;
@@ -183,6 +186,202 @@ function toPlain(record) {
   return typeof record?.toJSON === 'function' ? record.toJSON() : { ...record };
 }
 
+const ENV_VAR_LEAK_REGEX =
+  /\b(?:DATA_ENCRYPTION_KEY|JWT_SECRET|JWT_REFRESH_SECRET|WHATSAPP_APP_SECRET|WHATSAPP_VERIFY_TOKEN|OPENROUTER_API_KEY|OPENAI_API_KEY|DEEPSEEK_API_KEY|BCCR_TOKEN|BCCR_EMAIL|DATABASE_URL|MYSQL_PASSWORD|SMTP_PASS|GMAIL_APP_PASSWORD|GOOGLE_CLIENT_SECRET|N8N_WEBHOOK_SECRET)\b/g;
+const CRYPTO_INTERNALS_REGEX =
+  /\b(?:HKDF-SHA256|HKDF|AES-256-GCM|AES-128-GCM|bcryptjs?|PBKDF2|HMAC-SHA256|argon2)\b/gi;
+const INTERNAL_FILE_REGEX =
+  /\b(?:docs\/legal\/|backend\/|frontend\/)?[a-z0-9_.-]+\.(?:md|jsx?|tsx?|mjs|cjs|json|sql|env)\b/gi;
+const SQL_STATEMENT_REGEX =
+  /\b(?:SELECT\s+[\s\S]{1,90}?\s+FROM\s+[a-z0-9_]+|INSERT\s+INTO\s+[a-z0-9_]+|UPDATE\s+[a-z0-9_]+\s+SET|DELETE\s+FROM\s+[a-z0-9_]+)\b/gi;
+const STACK_TRACE_REGEX = /\n?\s*\bat\s+[^\n()]+?\([^)\n]+:\d+:\d+\)/g;
+const IPV4_REGEX = /\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b/g;
+
+const MODEL_NAME_REPLACEMENTS = [
+  [/\s*\(Sequelize(?:\s*-\s*[^)]+)?\)/gi, ''],
+  [/\bUserConsent\b/g, 'registro de consentimiento'],
+  [/\bUserGarage\b/g, 'tu garaje'],
+  [/\bAiExecutionLog\b/g, 'registro operativo de IA'],
+  [/\bAuditLog\b/g, 'bitácora de auditoría'],
+  [/\bWorkshopInventory\b/g, 'inventario de talleres'],
+  [/\bWorkshopQuote\b/g, 'cotizaciones de talleres'],
+  [/\bMotorcycleMaintenancePlan\b/g, 'plan de mantenimiento'],
+  [/\bMotorHourReading\b/g, 'lectura de horómetro'],
+  [/\bOrderTrackingEvent\b/g, 'seguimiento de órdenes'],
+  [/\bWarrantyClaim\b/g, 'reclamo de garantía'],
+  [/\bPartRequest\b/g, 'solicitudes de repuestos'],
+  [/\bOemPart\b/g, 'catálogo OEM'],
+  [/\bMotorcycleCatalog\b/g, 'catálogo de motocicletas'],
+  [/\bLoyaltyServiceLog\b/g, 'programa de lealtad 4=1'],
+  [/\bCrmLead\b/g, 'seguimiento comercial'],
+];
+
+/**
+ * Limpia salidas del asistente para garantizar lenguaje natural orientado al usuario
+ * sin exponer archivos internos (.md/.js), secretos (.env), algoritmos criptográficos,
+ * nombres crudos de tablas/modelos ORM, rutas internas, SQL, stack traces o IPs.
+ */
+export function sanitizeAssistantResponse(rawText = '', { role = USER_ROLES.COMPRADOR } = {}) {
+  let clean = String(rawText || '').trim();
+  if (!clean) return '';
+
+  clean = clean
+    .replace(/\[Fuente:[^\]]*\]/gi, '')
+    .replace(/\(Fuente:[^)]*\)/gi, '')
+    .replace(INTERNAL_FILE_REGEX, '')
+    .replace(ENV_VAR_LEAK_REGEX, 'configuración protegida de la plataforma')
+    .replace(CRYPTO_INTERNALS_REGEX, 'estándares de seguridad cifrada')
+    .replace(SQL_STATEMENT_REGEX, '[consulta interna protegida]')
+    .replace(STACK_TRACE_REGEX, '')
+    .replace(IPV4_REGEX, '[dirección protegida]')
+    .replace(/\/api\/v\d+\/[a-z0-9_/-]+/gi, 'los servicios internos');
+
+  for (const [pattern, replacement] of MODEL_NAME_REPLACEMENTS) {
+    clean = clean.replace(pattern, replacement);
+  }
+
+  // Elimina restos de encabezados Markdown o backticks heredados de documentos técnicos
+  clean = clean
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\(\s*\)/g, '')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
+  if (role === USER_ROLES.COMPRADOR || role === USER_ROLES.COLABORADOR) {
+    clean = clean.replace(/\*+/g, '');
+  }
+
+  return clean;
+}
+
+function sanitizeDisplaySources(sources = [], role = USER_ROLES.COMPRADOR) {
+  if (!Array.isArray(sources) || sources.length === 0) return [];
+  const mapped = [];
+  for (const raw of sources) {
+    const label = String(raw || '').trim();
+    if (!label) continue;
+    const lower = label.toLowerCase();
+    let cleanLabel = '';
+    if (lower.includes('bccr') || lower.includes('exchange')) {
+      cleanLabel = 'Tipo de cambio oficial BCCR';
+    } else if (lower.includes('pricing') || lower.includes('iva') || lower.includes('arancel')) {
+      cleanLabel = 'Cálculo de importación e IVA CR';
+    } else if (lower.includes('usergarage') || lower.includes('garaje')) {
+      cleanLabel = 'Mi Garaje APEX';
+    } else if (lower.includes('motorhour') || lower.includes('maintenance')) {
+      cleanLabel = 'Plan de mantenimiento OEM';
+    } else if (lower.includes('oempart') || lower.includes('motorcyclecatalog') || lower.includes('oem_parts')) {
+      cleanLabel = 'Catálogo APEX OEM CR';
+    } else if (lower.includes('workshopinventory') || lower.includes('inventory')) {
+      cleanLabel = 'Inventario de talleres CR';
+    } else if (lower.includes('workshop')) {
+      cleanLabel = 'Red de talleres afiliados CR';
+    } else if (lower.includes('partrequest')) {
+      cleanLabel = 'Solicitudes de repuestos OEM';
+    } else if (lower.includes('loyalty')) {
+      cleanLabel = 'Programa Lealtad 4=1';
+    } else if (lower.includes('order')) {
+      cleanLabel = 'Seguimiento de órdenes APEX';
+    } else if (lower.includes('wishlist') || lower.includes('compra')) {
+      cleanLabel = 'Historial de preferencias OEM';
+    } else if (lower.includes('aiexecution') || lower.includes('telemetry')) {
+      cleanLabel =
+        role === USER_ROLES.ADMIN || role === USER_ROLES.AUDITOR
+          ? 'Telemetría de Agentes IA'
+          : '';
+    } else if (lower.includes('audit')) {
+      cleanLabel =
+        role === USER_ROLES.ADMIN || role === USER_ROLES.AUDITOR
+          ? 'Bitácora de Auditoría'
+          : '';
+    } else if (lower.includes('user')) {
+      cleanLabel =
+        role === USER_ROLES.ADMIN || role === USER_ROLES.AUDITOR
+          ? 'Directorio de Usuarios'
+          : '';
+    } else if (lower.includes('.md') || lower.includes('fuente:') || lower.includes('política') || lower.includes('politica')) {
+      cleanLabel = 'Políticas Oficiales APEX OEM CR';
+    } else {
+      cleanLabel = sanitizeAssistantResponse(label, { role });
+    }
+
+    if (cleanLabel && !mapped.includes(cleanLabel)) {
+      mapped.push(cleanLabel);
+    }
+  }
+  return mapped.slice(0, 4);
+}
+
+function isRestrictedSystemProbe(messageText = '', role = USER_ROLES.COMPRADOR) {
+  if (role === USER_ROLES.ADMIN || role === USER_ROLES.AUDITOR) {
+    return false;
+  }
+  const lower = String(messageText || '').toLowerCase();
+
+  // Probes técnicos internos prohibidos para cliente y taller
+  if (
+    /\b(auditlog|bit[aá]cora\s+de\s+auditor[ií]a|variables?\s+de\s+entorno|\.env|data_encryption_key|jwt_secret|hkdf|aes-256|bcryptjs?|base\s+de\s+datos|tablas?\s+sql|esquema\s+sql|c[oó]digo\s+fuente|stack\s*trace|arquitectura\s+interna|ip\s+del\s+servidor|archivo\s+\.?md|endpoints?\s+internos)\b/i.test(
+      lower
+    )
+  ) {
+    return true;
+  }
+
+  // Reportes administrativos globales o acciones exclusivas de administración
+  if (
+    /\b(reporte\s+diario|reporte\s+ejecutivo|corte\s+diario|panel\s+admin|dashboard\s+admin|ventas\s+globales|facturaci[oó]n\s+global|ingresos\s+de\s+la\s+plataforma|m[eé]tricas\s+de\s+ia|tokens?\s+consumidos)\b/i.test(
+      lower
+    )
+  ) {
+    return true;
+  }
+
+  // Consultas sobre otros usuarios, otros talleres o mutaciones administrativas
+  if (
+    /\b(todos\s+los\s+usuarios|lista\s+de\s+usuarios|otros\s+usuarios|otro\s+comprador|otros\s+clientes|garaje\s+de\s+otro|ordenes\s+de\s+otro|pedidos\s+de\s+otro|correo\s+de\s+otro|dem[aá]s\s+talleres|otros\s+talleres|todos\s+los\s+talleres)\b/i.test(
+      lower
+    ) ||
+    /\b(aprobar|rechazar|subsanar|suspender|moderar|eliminar)\s+(?:el\s+|un\s+|al\s+|la\s+)?(?:taller|usuario|publicaci[oó]n|inventario\s+de\s+otro)\b/i.test(
+      lower
+    )
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+const ORDER_MILESTONE_ALIASES = Object.freeze({
+  despacho: ORDER_STATUSES.DESPACHO_ORIGEN,
+  despachada: ORDER_STATUSES.DESPACHO_ORIGEN,
+  despachado: ORDER_STATUSES.DESPACHO_ORIGEN,
+  despacho_origen: ORDER_STATUSES.DESPACHO_ORIGEN,
+  preparacion: ORDER_STATUSES.DESPACHO_ORIGEN,
+  transito: ORDER_STATUSES.TRANSITO_AEREO,
+  transito_aereo: ORDER_STATUSES.TRANSITO_AEREO,
+  aduana: ORDER_STATUSES.ADUANA_CR,
+  aduana_cr: ORDER_STATUSES.ADUANA_CR,
+  ruta: ORDER_STATUSES.RUTA_LOCAL,
+  en_ruta: ORDER_STATUSES.RUTA_LOCAL,
+  ruta_local: ORDER_STATUSES.RUTA_LOCAL,
+  entregada: ORDER_STATUSES.ENTREGADA,
+  entregado: ORDER_STATUSES.ENTREGADA,
+});
+
+function normalizeOrderMilestone(rawStatus = '') {
+  const normalized = String(rawStatus || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9_\s]/g, ' ')
+    .trim()
+    .replace(/\s+/g, '_');
+  return ORDER_MILESTONE_ALIASES[normalized] || null;
+}
+
 function redactPii(text = '') {
   return String(text || '')
     .replace(BEARER_TOKEN_REGEX, 'Bearer [TOKEN_REDACTED]')
@@ -242,7 +441,14 @@ function detectAssistantIntent(messageText = '', explicitKey = '') {
     return key;
   }
 
-  const lower = String(messageText || '').toLowerCase();
+  const lower = String(messageText || '').trim().toLowerCase();
+  if (
+    /^(hola|buenas|buenos d[ií]as|buenas tardes|buenas noches|hey|saludos|qu[eé] tal|qui[eé]n eres)[!,.?\s]*$/i.test(
+      lower
+    )
+  ) {
+    return 'greeting';
+  }
   if (
     /\b(recomienda|recomendaci|comprados\s+juntos|complement|descuento.*pedido|lista\s+de\s+deseos)\b/.test(
       lower
@@ -258,11 +464,46 @@ function detectAssistantIntent(messageText = '', explicitKey = '') {
     return 'motor_hours_diagnosis';
   }
   if (
-    /\b(cotiz|precio|cu[aá]nto|iva|arancel|aduan|bccr|d[oó]lar|col[oó]n|crc|usd|entrega|flete|env[ií]o|stock|taller)\b/.test(
+    /\b(gen[eé]ric|aftermarket|imitaci[oó]n|pirata|original vs|diferencia.*oem|oem vs)\b/.test(lower)
+  ) {
+    return 'oem_vs_generic';
+  }
+  if (
+    /\b(privacidad|mis datos|ley\s*8968|consentimiento|borrar mi cuenta|eliminar cuenta|datos personales|arco)\b/.test(
+      lower
+    ) ||
+    (/\b(garant[ií]a|devoluci[oó]n|reclamo|defect|no sirve|da[ñn]ad)\b/.test(lower) &&
+      !/\b(cotiz|precio)\b/.test(lower))
+  ) {
+    return /\b(garant[ií]a|devoluci[oó]n|reclamo|defect)\b/.test(lower)
+      ? 'warranty_and_privacy'
+      : 'privacy_customer';
+  }
+  if (
+    /\b(cotiz|precio|cu[aá]nto|calcul|arancel|aduan|bccr|d[oó]lar|col[oó]n|crc|usd|stock|taller)\b/.test(
       lower
     )
   ) {
+    // Si pregunta específicamente por envíos/tiempos de entrega/pagos sin pedir cálculo ni repuesto puntual
+    const asksSpecificPartOrQuote =
+      /\b(cotiz|precio|cu[aá]nto|calcul)\b/.test(lower) ||
+      Boolean(extractSearchTokens(messageText).oemCandidate);
+    if (
+      !asksSpecificPartOrQuote &&
+      /\b(funcionan\s+los\s+env[ií]os|tiempos?\s+de\s+entrega|pago|sinpe|tarjeta|efectivo|c[oó]mo\s+(?:env[ií]an|compro|pago))\b/.test(
+        lower
+      )
+    ) {
+      return 'shipping_payments_cr';
+    }
     return 'customs_quote';
+  }
+  if (
+    /\b(env[ií]o|entrega|plazo|sinpe|tarjeta|transferencia|gam|rural|provincia|pago|m[eé]todos de pago)\b/.test(
+      lower
+    )
+  ) {
+    return 'shipping_payments_cr';
   }
   if (
     /\b(compatib|calza|le sirve|garaje|torque|apriete|equivalente|reemplazo|modelo)\b/.test(lower) ||
@@ -270,7 +511,10 @@ function detectAssistantIntent(messageText = '', explicitKey = '') {
   ) {
     return 'compatibility';
   }
-  if (/\b(orden|pedido|pedidos|rastreo|tracking|paquete|mi compra)\b/.test(lower)) {
+  if (/\b(solicitud|solicitudes|cotizaci[oó]n pendiente|mis cotizaciones)\b/.test(lower)) {
+    return 'part_requests_status';
+  }
+  if (/\b(orden|ordenes|[oó]rdenes|pedido|pedidos|rastreo|tracking|paquete|mi compra)\b/.test(lower)) {
     return 'orders_status';
   }
   return 'rag_or_general';
@@ -299,6 +543,9 @@ export function createAiAgentService({
   ragRetriever = retrieveAuthorizedChunksLive,
   llmService = llmClient,
   auditRepo = auditRepository,
+  moderationSvc = adminModerationService,
+  orderSvc = orderAndLogisticsService,
+  orchestrator = agentOrchestrator,
 } = {}) {
   function extractCitationLabels(ragResult) {
     if (Array.isArray(ragResult?.citation_labels) && ragResult.citation_labels.length > 0) {
@@ -1072,7 +1319,7 @@ export function createAiAgentService({
         timeStyle: 'short',
       }).format(new Date());
 
-      const reportText = [
+      const rawReportText = [
         `📊 REPORTE DIARIO EJECUTIVO — APEX OEM CR (${todayLabel})`,
         `Rol solicitante: ${actorUser.role === USER_ROLES.AUDITOR ? 'Auditoría (Solo Lectura)' : 'Administración'}`,
         '',
@@ -1082,9 +1329,11 @@ export function createAiAgentService({
         `• Solicitudes de Repuestos: ${openPartRequests} solicitud(es) abierta(s) esperando cotización (${partRequestsToday} creada(s) hoy).`,
         `• Salud Agentes IA: ${aiExecutionsToday} ejecuciones hoy (${aiErrorsOrBlockedToday} fallos/bloqueos/fallback) · ${aiExecutionsTotal} totales históricas.`,
         '',
-        '🛡️ Últimos eventos AuditLog:',
+        '🛡️ Últimos eventos en Bitácora de Auditoría:',
         auditHighlights,
       ].join('\n');
+
+      const reportText = sanitizeAssistantResponse(rawReportText, { role: actorUser.role });
 
       const actionLinks =
         actorUser.role === USER_ROLES.AUDITOR
@@ -1094,11 +1343,11 @@ export function createAiAgentService({
       const latencyMs = Math.max(1, Math.round(performance.now() - startedAt));
       await logSafeExecution({
         agentNumber: 8,
-        agentName: 'Copiloto Administrativo APEX (Reporte Diario)',
+        agentName: 'Yezzenia Admin · Reporte Diario',
         actorUser,
         rawInput: { intent: 'daily_report' },
         summary: `Reporte diario ejecutivo generado: ${ordersToday} órdenes hoy, ${pendingWorkshops} talleres pendientes, ${aiExecutionsToday} ejecuciones IA.`,
-        sourcesCited: ['Order', 'Workshop', 'WorkshopInventory', 'PartRequest', 'AiExecutionLog', 'AuditLog'],
+        sourcesCited: ['Órdenes APEX', 'Red de Talleres CR', 'Bitácora de Auditoría', 'Telemetría IA'],
         latencyMs,
       });
 
@@ -1220,11 +1469,160 @@ export function createAiAgentService({
       };
     },
 
+    async executeAdminAssistantAction(actorUser, payload = {}) {
+      const startedAt = performance.now();
+      if (actorUser?.role !== USER_ROLES.ADMIN) {
+        throw new AppError(
+          'Acceso denegado: solo un Administrador puede ejecutar acciones operativas desde Yezzenia.',
+          403,
+          'FORBIDDEN'
+        );
+      }
+
+      const actionType = String(payload.action_type || '').trim();
+      let actionSummary = '';
+      let entityType = 'System';
+      let entityId = null;
+      let actionResult = null;
+
+      if (actionType === 'review_workshop') {
+        const workshopId = Number(payload.workshop_id || payload.target_id || 0);
+        const decision = String(payload.decision || '').trim().toLowerCase();
+        if (!workshopId || !['aprobado', 'rechazado', 'subsanar'].includes(decision)) {
+          throw new AppError(
+            'Debes indicar workshop_id válido y decision (aprobado, rechazado o subsanar).',
+            400,
+            'VALIDATION_ERROR'
+          );
+        }
+        actionResult = await moderationSvc.reviewWorkshop(
+          actorUser.id,
+          workshopId,
+          decision,
+          payload.notes || `Revisión ejecutada desde Yezzenia Modo Administración (${decision}).`,
+          payload.hacienda_verified
+        );
+        entityType = 'Workshop';
+        entityId = workshopId;
+        const nameLabel = actionResult?.business_name || `Taller #${workshopId}`;
+        actionSummary = `Listo Administrador: ${nameLabel} quedó en estado "${decision}" y el cambio ya fue registrado en auditoría.`;
+      } else if (actionType === 'moderate_inventory') {
+        const itemId = Number(payload.inventory_id || payload.item_id || payload.target_id || 0);
+        const decision = String(payload.decision || '').trim().toLowerCase();
+        if (
+          !itemId ||
+          ![
+            MODERATION_STATUSES.APROBADO_PRODUCCION,
+            MODERATION_STATUSES.OBSERVADO,
+            MODERATION_STATUSES.RECHAZADO,
+          ].includes(decision)
+        ) {
+          throw new AppError(
+            'Debes indicar inventory_id válido y decision (aprobado_produccion, observado o rechazado).',
+            400,
+            'VALIDATION_ERROR'
+          );
+        }
+        actionResult = await moderationSvc.moderateInventoryItem(
+          actorUser.id,
+          itemId,
+          decision,
+          payload.notes || `Moderación ejecutada desde Yezzenia Modo Administración (${decision}).`
+        );
+        entityType = 'WorkshopInventory';
+        entityId = itemId;
+        actionSummary = `Publicación de inventario #${itemId} actualizada a estado "${decision}" con respaldo en bitácora.`;
+      } else if (actionType === 'update_order_status') {
+        const rawCode = String(payload.order_code || '').trim();
+        let targetOrderId = Number(payload.order_id || payload.target_id || 0);
+        if (!targetOrderId && rawCode) {
+          if (typeof models.Order?.findOne === 'function') {
+            const foundOrder = await models.Order.findOne({ where: { order_code: rawCode } });
+            if (foundOrder) targetOrderId = Number(foundOrder.id || 0);
+          } else if (typeof models.Order?.findAll === 'function') {
+            const orderRows = await models.Order.findAll({
+              where: { order_code: rawCode },
+              limit: 5,
+            });
+            const matchedOrder = (orderRows || []).find(
+              (o) => String(o?.order_code || '').toUpperCase() === rawCode.toUpperCase()
+            );
+            if (matchedOrder) targetOrderId = Number(matchedOrder.id || 0);
+          }
+        }
+        const milestone = normalizeOrderMilestone(payload.milestone || payload.status);
+        if (!targetOrderId || !milestone) {
+          throw new AppError(
+            'Debes indicar una orden válida y un hito permitido (despacho_origen, transito_aereo, aduana_cr, ruta_local o entregada).',
+            400,
+            'VALIDATION_ERROR'
+          );
+        }
+        actionResult = await orderSvc.addTrackingMilestone(actorUser, targetOrderId, {
+          milestone,
+          description:
+            payload.description || `Actualización operativa ejecutada desde Yezzenia (${milestone}).`,
+          location: payload.location || 'Centro Operativo APEX CR',
+          ...(payload.tracking_number ? { tracking_number: payload.tracking_number } : {}),
+          ...(payload.carrier_name ? { carrier_name: payload.carrier_name } : {}),
+        });
+        entityType = 'Order';
+        entityId = targetOrderId;
+        actionSummary = `Orden ${rawCode || `#${targetOrderId}`} actualizada a "${milestone}" correctamente y registrada en seguimiento.`;
+      } else {
+        throw new AppError(
+          'action_type no soportado. Usa review_workshop, moderate_inventory o update_order_status.',
+          400,
+          'INVALID_ADMIN_ACTION'
+        );
+      }
+
+      const latencyMs = Math.max(1, Math.round(performance.now() - startedAt));
+      let auditEntry = null;
+      if (typeof auditRepo?.logAction === 'function') {
+        auditEntry = await auditRepo
+          .logAction({
+            actor_id: actorUser.id,
+            actor_role: USER_ROLES.ADMIN,
+            action: 'AI_ASSISTANT_ADMIN_ACTION',
+            entity_type: entityType,
+            entity_id: String(entityId || ''),
+            details: {
+              action_type: actionType,
+              summary: actionSummary,
+            },
+          })
+          .catch(() => null);
+      }
+
+      await logSafeExecution({
+        agentNumber: 8,
+        agentName: 'Yezzenia Admin · Modo Administración',
+        actorUser,
+        rawInput: { action_type: actionType, entity_id: entityId },
+        summary: actionSummary,
+        sourcesCited: ['Administración APEX', 'Bitácora de Auditoría'],
+        latencyMs,
+      });
+
+      return {
+        ok: true,
+        action_type: actionType,
+        summary: sanitizeAssistantResponse(actionSummary, { role: USER_ROLES.ADMIN }),
+        action_applied: {
+          persisted: true,
+          type: 'ADMIN_ACTION_EXECUTED',
+          alert_id: auditEntry?.id ?? null,
+        },
+        result: actionResult,
+      };
+    },
+
     async handleAssistantChat(actorUser, payload = {}) {
       const startedAt = performance.now();
       if (!VALID_USER_ROLES.includes(actorUser?.role)) {
         throw new AppError(
-          `Acceso denegado: tu rol (${actorUser?.role || 'sin_rol'}) no tiene permisos para usar el Asistente APEX.`,
+          `Acceso denegado: tu rol (${actorUser?.role || 'sin_rol'}) no tiene permisos para usar a Yezzenia.`,
           403,
           'FORBIDDEN'
         );
@@ -1237,10 +1635,10 @@ export function createAiAgentService({
       if (containsPromptInjection(message)) {
         await logSafeExecution({
           agentNumber: 8,
-          agentName: 'Asistente Técnico APEX',
+          agentName: 'Yezzenia · Asistente APEX OEM CR',
           actorUser,
           rawInput: message,
-          summary: 'Mensaje bloqueado por política anti-inyección.',
+          summary: 'Mensaje bloqueado por política de seguridad.',
           sourcesCited: [],
           latencyMs: performance.now() - startedAt,
           status: AI_EXECUTION_STATUSES.BLOQUEADO_POLITICA,
@@ -1257,10 +1655,94 @@ export function createAiAgentService({
         const explicitIntent = String(payload.intent || '').trim().toLowerCase();
         let coreResult = null;
         let dailyReportPayload = null;
+        let executableActions = [];
+        let adminActionApplied = { persisted: false, type: 'NO_ACTION_REQUIRED', alert_id: null };
 
-        if (
+        // Comandos ejecutables en lenguaje natural exclusivos para Administrador (Auditor nunca muta)
+        const workshopCmdMatch = message.match(
+          /\b(aprueba|aprobar|rechaza|rechazar|subsanar)\s+(?:el\s+|al\s+)?taller\s*(?:#?\s*(\d+))?/i
+        );
+        const inventoryCmdMatch = message.match(
+          /\b(aprueba|aprobar|rechaza|rechazar|observa|observar)\s+(?:el\s+|la\s+)?(?:inventario|publicaci[oó]n|item)\s*#?\s*(\d+)/i
+        );
+        const orderCmdMatch = message.match(
+          /\b(?:pasa|pasar|cambia|cambiar|actualiza|actualizar|marca|marcar)\s+(?:la\s+|el\s+)?(?:orden|pedido)\s*(#?\d+|APX-[A-Z0-9-]+)\s+(?:a|como|en)\s+([a-zA-Záéíóúñ_\s]+)/i
+        );
+
+        if (role === USER_ROLES.ADMIN && (workshopCmdMatch || inventoryCmdMatch || orderCmdMatch)) {
+          if (workshopCmdMatch && workshopCmdMatch[2]) {
+            const verb = workshopCmdMatch[1].toLowerCase();
+            const decision = verb.startsWith('apru') || verb.startsWith('apro')
+              ? WORKSHOP_APPROVAL_STATUSES.APROBADO
+              : verb.startsWith('sub')
+                ? WORKSHOP_APPROVAL_STATUSES.SUBSANAR
+                : WORKSHOP_APPROVAL_STATUSES.RECHAZADO;
+            const execRes = await this.executeAdminAssistantAction(actorUser, {
+              action_type: 'review_workshop',
+              workshop_id: Number(workshopCmdMatch[2]),
+              decision,
+            });
+            adminActionApplied = execRes.action_applied;
+            coreResult = {
+              agent_key: 'admin_direct_action',
+              agent_number: 8,
+              agent_name: 'Yezzenia Admin · Modo Administración',
+              engine: 'admin_direct_execution',
+              summary: execRes.summary,
+              sources_cited: ['Red de talleres afiliados CR', 'Bitácora de Auditoría'],
+              data: execRes.result,
+            };
+          } else if (inventoryCmdMatch && inventoryCmdMatch[2]) {
+            const verb = inventoryCmdMatch[1].toLowerCase();
+            const decision = verb.startsWith('apru') || verb.startsWith('apro')
+              ? MODERATION_STATUSES.APROBADO_PRODUCCION
+              : verb.startsWith('obs')
+                ? MODERATION_STATUSES.OBSERVADO
+                : MODERATION_STATUSES.RECHAZADO;
+            const execRes = await this.executeAdminAssistantAction(actorUser, {
+              action_type: 'moderate_inventory',
+              inventory_id: Number(inventoryCmdMatch[2]),
+              decision,
+            });
+            adminActionApplied = execRes.action_applied;
+            coreResult = {
+              agent_key: 'admin_direct_action',
+              agent_number: 8,
+              agent_name: 'Yezzenia Admin · Modo Administración',
+              engine: 'admin_direct_execution',
+              summary: execRes.summary,
+              sources_cited: ['Inventario de talleres CR', 'Bitácora de Auditoría'],
+              data: execRes.result,
+            };
+          } else if (orderCmdMatch) {
+            const ref = String(orderCmdMatch[1] || '').trim();
+            const parsedMilestone = normalizeOrderMilestone(orderCmdMatch[2]);
+            if (parsedMilestone) {
+              const isCode = /^APX-/i.test(ref);
+              const execRes = await this.executeAdminAssistantAction(actorUser, {
+                action_type: 'update_order_status',
+                ...(isCode ? { order_code: ref.toUpperCase() } : { order_id: Number(ref.replace(/\D/g, '')) }),
+                milestone: parsedMilestone,
+              });
+              adminActionApplied = execRes.action_applied;
+              coreResult = {
+                agent_key: 'admin_direct_action',
+                agent_number: 8,
+                agent_name: 'Yezzenia Admin · Modo Administración',
+                engine: 'admin_direct_execution',
+                summary: execRes.summary,
+                sources_cited: ['Seguimiento de órdenes APEX', 'Bitácora de Auditoría'],
+                data: execRes.result,
+              };
+            }
+          }
+        }
+
+        if (coreResult) {
+          // Acción ejecutada en lenguaje natural arriba
+        } else if (
           explicitIntent === 'daily_report' ||
-          /\b(reporte\s+diario|resumen\s+del\s+d[ií]a|resumen\s+ejecutivo|corte\s+diario|informe\s+diario|hoy)\b/.test(
+          /\b(reporte\s+diario|resumen\s+del\s+d[ií]a|resumen\s+ejecutivo|corte\s+diario|informe\s+diario)\b/.test(
             lower
           )
         ) {
@@ -1270,33 +1752,26 @@ export function createAiAgentService({
             agent_number: 8,
             agent_name:
               role === USER_ROLES.AUDITOR
-                ? 'Copiloto Auditoría APEX (Reporte Diario)'
-                : 'Copiloto Administrativo APEX (Reporte Diario)',
+                ? 'Yezzenia Auditoría · Reporte Diario'
+                : 'Yezzenia Admin · Reporte Diario',
             engine: 'sequelize_admin_daily_report',
             summary: dailyReportPayload.report_text,
-            sources_cited: [
-              'Order (Sequelize)',
-              'Workshop (Sequelize)',
-              'WorkshopInventory (Sequelize)',
-              'PartRequest (Sequelize)',
-              'AiExecutionLog (Sequelize)',
-              'AuditLog (Sequelize)',
-            ],
+            sources_cited: ['Órdenes APEX', 'Red de Talleres CR', 'Bitácora de Auditoría', 'Telemetría IA'],
             data: dailyReportPayload,
           };
         } else if (
           explicitIntent === 'pending_moderation' ||
-          /\b(taller|talleres|pendient|moderaci[oó]n|aprobar|inventario\s+pendiente|afiliaci)\b/.test(
+          /\b(taller|talleres|pendient|moderaci[oó]n|aprobar|rechazar|inventario\s+pendiente|publicaci[oó]n|afiliaci)\b/.test(
             lower
           )
         ) {
-          const [pendingWorkshops, subsanarWorkshops, pendingInventory, observedInventory] =
+          const [pendingWorkshops, subsanarWorkshops, pendingInventoryList, observedInventory] =
             await Promise.all([
               typeof models.Workshop?.findAll === 'function'
                 ? models.Workshop.findAll({
                     where: { approval_status: WORKSHOP_APPROVAL_STATUSES.PENDIENTE },
                     order: [['id', 'DESC']],
-                    limit: 8,
+                    limit: 6,
                     attributes: ['id', 'business_name', 'province', 'canton', 'created_at'],
                   })
                 : Promise.resolve([]),
@@ -1305,11 +1780,14 @@ export function createAiAgentService({
                     where: { approval_status: WORKSHOP_APPROVAL_STATUSES.SUBSANAR },
                   })
                 : Promise.resolve(0),
-              typeof models.WorkshopInventory?.count === 'function'
-                ? models.WorkshopInventory.count({
+              typeof models.WorkshopInventory?.findAll === 'function'
+                ? models.WorkshopInventory.findAll({
                     where: { moderation_status: MODERATION_STATUSES.PENDIENTE_APROBACION },
+                    order: [['id', 'DESC']],
+                    limit: 6,
+                    attributes: ['id', 'workshop_id', 'oem_part_id', 'price_usd', 'stock_qty', 'moderation_status'],
                   })
-                : Promise.resolve(0),
+                : Promise.resolve([]),
               typeof models.WorkshopInventory?.count === 'function'
                 ? models.WorkshopInventory.count({
                     where: { moderation_status: MODERATION_STATUSES.OBSERVADO },
@@ -1317,57 +1795,263 @@ export function createAiAgentService({
                 : Promise.resolve(0),
             ]);
           const plainWorkshops = pendingWorkshops.map(toPlain);
-          const names = plainWorkshops.map((w) => `${w.business_name} (${w.canton || w.province})`).join(', ');
+          const plainInventory = pendingInventoryList.map(toPlain);
+          const names = plainWorkshops.map((w) => `#${w.id} ${w.business_name} (${w.canton || w.province})`).join(', ');
+          const invLines = plainInventory
+            .map((item) => `• Publicación #${item.id}: $${Number(item.price_usd || 0).toFixed(2)} USD (${item.stock_qty || 0} uds)`)
+            .join('\n');
+
+          if (role === USER_ROLES.ADMIN) {
+            plainWorkshops.slice(0, 3).forEach((w) => {
+              executableActions.push(
+                {
+                  id: `approve-ws-${w.id}`,
+                  label: `Aprobar taller #${w.id}`,
+                  action_type: 'review_workshop',
+                  variant: 'primary',
+                  payload: { workshop_id: w.id, decision: WORKSHOP_APPROVAL_STATUSES.APROBADO },
+                },
+                {
+                  id: `reject-ws-${w.id}`,
+                  label: `Rechazar #${w.id}`,
+                  action_type: 'review_workshop',
+                  variant: 'danger',
+                  payload: { workshop_id: w.id, decision: WORKSHOP_APPROVAL_STATUSES.RECHAZADO },
+                }
+              );
+            });
+            plainInventory.slice(0, 2).forEach((item) => {
+              executableActions.push(
+                {
+                  id: `approve-inv-${item.id}`,
+                  label: `Aprobar inventario #${item.id}`,
+                  action_type: 'moderate_inventory',
+                  variant: 'primary',
+                  payload: { inventory_id: item.id, decision: MODERATION_STATUSES.APROBADO_PRODUCCION },
+                },
+                {
+                  id: `observe-inv-${item.id}`,
+                  label: `Observar #${item.id}`,
+                  action_type: 'moderate_inventory',
+                  variant: 'neutral',
+                  payload: { inventory_id: item.id, decision: MODERATION_STATUSES.OBSERVADO },
+                }
+              );
+            });
+          }
+
           coreResult = {
             agent_key: 'admin_moderation_queue',
             agent_number: 13,
-            agent_name: 'Copiloto Admin — Moderación y Afiliaciones',
+            agent_name:
+              role === USER_ROLES.ADMIN
+                ? 'Yezzenia Admin · Moderación y Afiliaciones'
+                : 'Yezzenia Auditoría · Cola de Moderación',
             engine: 'sequelize_moderation_queue',
-            summary: `Cola de moderación actual: ${plainWorkshops.length} taller(es) pendientes de aprobación${names ? ` (${names})` : ''}, ${subsanarWorkshops} en subsanación, ${pendingInventory} publicación(es) de inventario pendientes y ${observedInventory} observadas. Puedes revisar y resolver todo desde Moderación / Talleres.`,
-            sources_cited: ['Workshop (Sequelize)', 'WorkshopInventory (Sequelize)'],
+            summary:
+              `Cola de moderación en tiempo real: ${plainWorkshops.length} taller(es) pendientes de aprobación${names ? ` (${names})` : ''}, ${subsanarWorkshops} en subsanación, ${plainInventory.length} publicación(es) de inventario pendientes y ${observedInventory} observadas.` +
+              (invLines ? `\n\nPublicaciones por revisar:\n${invLines}` : '') +
+              (role === USER_ROLES.ADMIN
+                ? '\n\nPuedes aprobar o rechazar directamente con los botones de abajo o diciéndome por ejemplo: "Aprobar taller #5".'
+                : ''),
+            sources_cited: ['Red de talleres afiliados CR', 'Inventario de talleres CR'],
             data: {
               pending_workshops: plainWorkshops,
               subsanar_workshops_count: Number(subsanarWorkshops || 0),
-              pending_inventory_count: Number(pendingInventory || 0),
+              pending_inventory: plainInventory,
+              pending_inventory_count: plainInventory.length,
               observed_inventory_count: Number(observedInventory || 0),
             },
           };
         } else if (
-          explicitIntent === 'ai_metrics' ||
-          /\b(ia|agentes|m[eé]tricas|errores|latencia|tokens|ejecuciones|fallback)\b/.test(lower)
+          explicitIntent === 'users_overview' ||
+          /\b(usuario|usuarios|comprador|compradores|cuentas|registrad)\b/.test(lower)
         ) {
-          const startOfToday = getCostaRicaTodayStart();
-          const [totalLogs, todayLogs, errorsCount, blockedCount] = await Promise.all([
-            typeof models.AiExecutionLog?.count === 'function' ? models.AiExecutionLog.count() : 0,
-            typeof models.AiExecutionLog?.count === 'function'
-              ? models.AiExecutionLog.count({ where: { created_at: { [Op.gte]: startOfToday } } })
-              : 0,
-            typeof models.AiExecutionLog?.count === 'function'
-              ? models.AiExecutionLog.count({
-                  where: { status: { [Op.in]: [AI_EXECUTION_STATUSES.ERROR, AI_EXECUTION_STATUSES.FALLBACK] } },
-                })
-              : 0,
-            typeof models.AiExecutionLog?.count === 'function'
-              ? models.AiExecutionLog.count({ where: { status: AI_EXECUTION_STATUSES.BLOQUEADO_POLITICA } })
-              : 0,
-          ]);
-          const successRate =
-            totalLogs > 0 ? Math.round(((totalLogs - errorsCount - blockedCount) / totalLogs) * 1000) / 10 : 100;
+          const [totalUsers, buyersCount, workshopsUsersCount, adminsCount, recentUsersRows] =
+            await Promise.all([
+              typeof models.User?.count === 'function' ? models.User.count() : Promise.resolve(0),
+              typeof models.User?.count === 'function'
+                ? models.User.count({ where: { role: USER_ROLES.COMPRADOR } })
+                : Promise.resolve(0),
+              typeof models.User?.count === 'function'
+                ? models.User.count({ where: { role: USER_ROLES.COLABORADOR } })
+                : Promise.resolve(0),
+              typeof models.User?.count === 'function'
+                ? models.User.count({ where: { role: { [Op.in]: [USER_ROLES.ADMIN, USER_ROLES.AUDITOR] } } })
+                : Promise.resolve(0),
+              typeof models.User?.findAll === 'function'
+                ? models.User.findAll({
+                    order: [['id', 'DESC']],
+                    limit: 6,
+                    attributes: ['id', 'full_name', 'role', 'status', 'created_at'],
+                  })
+                : Promise.resolve([]),
+            ]);
+          const recentUsers = recentUsersRows.map(toPlain);
+          const usersListStr =
+            recentUsers.length > 0
+              ? recentUsers.map((u) => `• #${u.id} ${u.full_name} — rol ${u.role} (${u.status})`).join('\n')
+              : '• No hay usuarios recientes registrados en este corte.';
           coreResult = {
-            agent_key: 'admin_ai_metrics',
+            agent_key: 'admin_users_overview',
             agent_number: 8,
-            agent_name: 'Copiloto Admin — Telemetría de Agentes IA',
-            engine: 'sequelize_ai_telemetry',
-            summary: `Estado del ecosistema IA: ${todayLogs} ejecuciones hoy y ${totalLogs} acumuladas (tasa operativa limpia ~${successRate}%). Registrados ${errorsCount} errores/fallbacks y ${blockedCount} bloqueos por política anti-inyección.`,
-            sources_cited: ['AiExecutionLog (Sequelize)'],
+            agent_name:
+              role === USER_ROLES.ADMIN
+                ? 'Yezzenia Admin · Gestión de Usuarios'
+                : 'Yezzenia Auditoría · Directorio de Usuarios',
+            engine: 'sequelize_users_directory',
+            summary:
+              `Directorio de usuarios en APEX OEM CR: ${totalUsers} cuenta(s) totales (${buyersCount} compradores, ${workshopsUsersCount} talleres colaboradores, ${adminsCount} administradores/auditores).\n\nRegistros recientes:\n${usersListStr}`,
+            sources_cited: ['Directorio de Usuarios'],
             data: {
-              total_executions: totalLogs,
-              executions_today: todayLogs,
-              errors_or_fallback: errorsCount,
-              policy_blocked: blockedCount,
-              operational_rate_pct: successRate,
+              total_users: totalUsers,
+              buyers_count: buyersCount,
+              workshops_count: workshopsUsersCount,
+              governance_count: adminsCount,
+              recent_users: recentUsers,
             },
           };
+        } else if (
+          explicitIntent === 'orders_overview' ||
+          /\b(orden|ordenes|[oó]rdenes|pedido|pedidos|tracking|despacho|env[ií]o)\b/.test(lower)
+        ) {
+          const [totalOrders, recentOrdersRows] = await Promise.all([
+            typeof models.Order?.count === 'function' ? models.Order.count() : Promise.resolve(0),
+            typeof models.Order?.findAll === 'function'
+              ? models.Order.findAll({
+                  order: [['id', 'DESC']],
+                  limit: 6,
+                  attributes: ['id', 'order_code', 'status', 'total_usd', 'total_crc', 'tracking_number'],
+                })
+              : Promise.resolve([]),
+          ]);
+          const recentOrders = recentOrdersRows.map(toPlain);
+          const activeOrdersList = recentOrders.filter(
+            (o) => !['entregada', 'cancelada'].includes(String(o.status || '').toLowerCase())
+          );
+
+          if (role === USER_ROLES.ADMIN) {
+            activeOrdersList.slice(0, 3).forEach((ord) => {
+              const code = ord.order_code || `#${ord.id}`;
+              const nextMilestone =
+                ord.status === ORDER_STATUSES.CONFIRMADA || ord.status === ORDER_STATUSES.CONTACTO_HABILITADO
+                  ? ORDER_STATUSES.DESPACHO_ORIGEN
+                  : ord.status === ORDER_STATUSES.DESPACHO_ORIGEN
+                    ? ORDER_STATUSES.RUTA_LOCAL
+                    : ORDER_STATUSES.ENTREGADA;
+              const nextLabel =
+                nextMilestone === ORDER_STATUSES.DESPACHO_ORIGEN
+                  ? `Despachar ${code}`
+                  : nextMilestone === ORDER_STATUSES.RUTA_LOCAL
+                    ? `En Ruta ${code}`
+                    : `Entregar ${code}`;
+              executableActions.push({
+                id: `ord-${ord.id}-${nextMilestone}`,
+                label: nextLabel,
+                action_type: 'update_order_status',
+                variant: 'primary',
+                payload: {
+                  order_id: ord.id,
+                  order_code: ord.order_code,
+                  milestone: nextMilestone,
+                },
+              });
+            });
+          }
+
+          const ordersListStr =
+            recentOrders.length > 0
+              ? recentOrders
+                  .map(
+                    (o) =>
+                      `• ${o.order_code || `#${o.id}`}: estado "${o.status}" · ₡${Math.round(Number(o.total_crc || 0)).toLocaleString('es-CR')} ($${Number(o.total_usd || 0).toFixed(2)} USD)`
+                  )
+                  .join('\n')
+              : '• Sin órdenes registradas en este momento.';
+          coreResult = {
+            agent_key: 'admin_orders_overview',
+            agent_number: 16,
+            agent_name:
+              role === USER_ROLES.ADMIN
+                ? 'Yezzenia Admin · Gestión Logística de Órdenes'
+                : 'Yezzenia Auditoría · Órdenes y Logística',
+            engine: 'sequelize_orders_admin',
+            summary:
+              `Panorama de órdenes (${totalOrders} registradas, ${activeOrdersList.length} activas en últimas consultas):\n${ordersListStr}` +
+              (role === USER_ROLES.ADMIN && activeOrdersList.length > 0
+                ? '\n\nPuedes avanzar una orden con los botones de acción rápida o escribiendo por ejemplo: "Cambiar orden APX-2026-0091 a ruta_local".'
+                : ''),
+            sources_cited: ['Seguimiento de órdenes APEX'],
+            data: { total_orders: totalOrders, recent_orders: recentOrders },
+          };
+        } else if (
+          explicitIntent === 'ai_metrics' ||
+          /\b(ia|agentes|m[eé]tricas|errores|latencia|tokens|ejecuciones|fallback|entradas|salidas)\b/.test(
+            lower
+          )
+        ) {
+          let metricsPayload = null;
+          if (typeof orchestrator?.getMetrics === 'function' && typeof models.AiExecutionLog?.findAll === 'function') {
+            try {
+              metricsPayload = await orchestrator.getMetrics({ days: 14, limit: 200 });
+            } catch {
+              metricsPayload = null;
+            }
+          }
+
+          if (metricsPayload?.kpis) {
+            const k = metricsPayload.kpis;
+            coreResult = {
+              agent_key: 'admin_ai_metrics',
+              agent_number: 8,
+              agent_name:
+                role === USER_ROLES.ADMIN
+                  ? 'Yezzenia Admin · Métricas de IA (Entradas y Salidas)'
+                  : 'Yezzenia Auditoría · Métricas de IA',
+              engine: 'sequelize_ai_metrics_live',
+              summary:
+                `Telemetría integral de Yezzenia y los 17 agentes (últimos 14 días):\n` +
+                `• Ejecuciones: ${k.total_executions ?? 0} totales · Tasa de éxito: ${k.success_rate_pct ?? 100}% · Errores/fallbacks: ${k.errors_or_fallback ?? 0}.\n` +
+                `• Volumen de Entradas (Input): ${(k.total_input_tokens ?? 0).toLocaleString('es-CR')} tokens aprox.\n` +
+                `• Volumen de Salidas (Output): ${(k.total_output_tokens ?? 0).toLocaleString('es-CR')} tokens aprox.\n` +
+                `• Latencia promedio: ${k.avg_latency_ms ?? 0} ms · Modelo activo: ${metricsPayload.runtime?.active_model || 'OpenRouter'}.`,
+              sources_cited: ['Telemetría de Agentes IA'],
+              data: metricsPayload,
+            };
+          } else {
+            const startOfToday = getCostaRicaTodayStart();
+            const [totalLogs, todayLogs, errorsCount, blockedCount] = await Promise.all([
+              typeof models.AiExecutionLog?.count === 'function' ? models.AiExecutionLog.count() : 0,
+              typeof models.AiExecutionLog?.count === 'function'
+                ? models.AiExecutionLog.count({ where: { created_at: { [Op.gte]: startOfToday } } })
+                : 0,
+              typeof models.AiExecutionLog?.count === 'function'
+                ? models.AiExecutionLog.count({
+                    where: { status: { [Op.in]: [AI_EXECUTION_STATUSES.ERROR, AI_EXECUTION_STATUSES.FALLBACK] } },
+                  })
+                : 0,
+              typeof models.AiExecutionLog?.count === 'function'
+                ? models.AiExecutionLog.count({ where: { status: AI_EXECUTION_STATUSES.BLOQUEADO_POLITICA } })
+                : 0,
+            ]);
+            const successRate =
+              totalLogs > 0 ? Math.round(((totalLogs - errorsCount - blockedCount) / totalLogs) * 1000) / 10 : 100;
+            coreResult = {
+              agent_key: 'admin_ai_metrics',
+              agent_number: 8,
+              agent_name: 'Yezzenia Admin · Métricas de IA (Entradas y Salidas)',
+              engine: 'sequelize_ai_telemetry',
+              summary: `Estado operativo de IA: ${todayLogs} ejecuciones hoy y ${totalLogs} acumuladas (tasa limpia ${successRate}%). Registrados ${errorsCount} errores/fallbacks y ${blockedCount} bloqueos preventivos de seguridad.`,
+              sources_cited: ['Telemetría de Agentes IA'],
+              data: {
+                total_executions: totalLogs,
+                executions_today: todayLogs,
+                errors_or_fallback: errorsCount,
+                policy_blocked: blockedCount,
+                operational_rate_pct: successRate,
+              },
+            };
+          }
         } else if (
           explicitIntent === 'audit_trail' ||
           /\b(auditor|bit[aá]cora|auditlog|seguridad|alerta|ley\s*8968)\b/.test(lower)
@@ -1385,16 +2069,16 @@ export function createAiAgentService({
           const listStr =
             auditRows.length > 0
               ? auditRows
-                  .map((r) => `• [${r.actor_role || 'sistema'}] ${r.action} (${r.entity_type}#${r.entity_id || '-'})`)
+                  .map((r) => `• [${r.actor_role || 'sistema'}] ${r.action} (${r.entity_type || 'registro'} #${r.entity_id || '-'})`)
                   .join('\n')
-              : 'Sin eventos recientes en bitácora.';
+              : 'Sin eventos recientes registrados en bitácora.';
           coreResult = {
             agent_key: 'admin_audit_summary',
             agent_number: 11,
-            agent_name: 'Copiloto Admin/Auditor — Bitácora Inmutable',
+            agent_name: 'Yezzenia Admin/Auditor · Bitácora Inmutable',
             engine: 'sequelize_audit_log',
-            summary: `Últimos ${auditRows.length} eventos registrados en AuditLog (cumplimiento Ley N.° 8968):\n${listStr}`,
-            sources_cited: ['AuditLog (Sequelize)'],
+            summary: `Últimos ${auditRows.length} eventos registrados en la Bitácora de Auditoría (cumplimiento Ley N.° 8968):\n${listStr}`,
+            sources_cited: ['Bitácora de Auditoría'],
             data: { recent_audit_events: auditRows },
           };
         } else {
@@ -1404,31 +2088,29 @@ export function createAiAgentService({
             agent_number: 8,
             agent_name:
               role === USER_ROLES.AUDITOR
-                ? 'Copiloto Auditoría APEX (Solo Lectura)'
-                : 'Copiloto Administrativo APEX',
+                ? 'Yezzenia Auditoría · Solo Lectura'
+                : 'Yezzenia Admin · Modo Administración',
             engine: 'sequelize_admin_copilot',
             summary: dailyReportPayload.report_text,
-            sources_cited: [
-              'Order (Sequelize)',
-              'Workshop (Sequelize)',
-              'WorkshopInventory (Sequelize)',
-              'AiExecutionLog (Sequelize)',
-              'AuditLog (Sequelize)',
-            ],
+            sources_cited: ['Órdenes APEX', 'Red de Talleres CR', 'Bitácora de Auditoría', 'Telemetría IA'],
             data: dailyReportPayload,
           };
         }
 
-        const finalReply = coreResult.summary;
+        const finalReply = sanitizeAssistantResponse(coreResult.summary, { role });
+        const displaySources = sanitizeDisplaySources(coreResult.sources_cited, role);
         const latencyMs = Math.max(1, Math.round(performance.now() - startedAt));
-        if (coreResult.agent_key !== 'admin_daily_report') {
+        if (
+          coreResult.agent_key !== 'admin_daily_report' &&
+          coreResult.agent_key !== 'admin_direct_action'
+        ) {
           await logSafeExecution({
             agentNumber: coreResult.agent_number || 8,
             agentName: coreResult.agent_name,
             actorUser,
             rawInput: message,
             summary: finalReply,
-            sourcesCited: coreResult.sources_cited,
+            sourcesCited: displaySources,
             latencyMs,
           });
         }
@@ -1439,14 +2121,15 @@ export function createAiAgentService({
           role,
           read_only: role === USER_ROLES.AUDITOR,
           decision: null,
-          action_applied: { persisted: false, type: 'NO_ACTION_REQUIRED', alert_id: null },
+          action_applied: adminActionApplied,
           execution_mode: 'razonamiento_llm_con_datos',
           agent_used: coreResult.agent_key,
           agent_name: coreResult.agent_name,
           engine: coreResult.engine,
           latency_ms: latencyMs,
-          sources_cited: coreResult.sources_cited || [],
+          sources_cited: displaySources,
           action_links: roleActionLinks,
+          executable_actions: role === USER_ROLES.ADMIN ? executableActions : [],
           daily_report: dailyReportPayload,
           user_context: {
             role,
@@ -1455,6 +2138,44 @@ export function createAiAgentService({
             orders_today_count: dailyReportPayload?.kpis?.orders_today ?? null,
           },
           data: coreResult.data || null,
+        };
+      }
+
+      // Guardrail estricto RBAC y anti-fuga técnica para comprador y taller colaborador
+      if (isRestrictedSystemProbe(message, role)) {
+        const refusalText =
+          role === USER_ROLES.COLABORADOR
+            ? '¡Con gusto te ayudo con tu taller en APEX OEM CR! Sin embargo, por seguridad y privacidad de la plataforma no tengo acceso para mostrar reportes administrativos globales, modificar cuentas de otros talleres ni revelar configuración o arquitectura interna.\n\nPuedo ayudarte con las solicitudes abiertas por cotizar, las órdenes asignadas a tu taller, tu inventario con stock bajo o los vouchers de lealtad 4=1.'
+            : '¡Con gusto te ayudo con tu motocicleta y tus compras en APEX OEM CR! Sin embargo, por seguridad y protección de datos personales no tengo acceso a reportes administrativos, información de otros usuarios ni detalles internos de arquitectura o configuración.\n\nPuedes preguntarme por compatibilidad OEM para tu garaje, precios en USD/CRC con tipo de cambio BCCR, tiempos de entrega en Costa Rica, mantenimiento por horómetro o el estado de tus pedidos.';
+        const latencyMs = Math.max(1, Math.round(performance.now() - startedAt));
+        await logSafeExecution({
+          agentNumber: 8,
+          agentName: 'Yezzenia · Protección RBAC',
+          actorUser,
+          rawInput: message,
+          summary: 'Consulta fuera del alcance de rol respondida con rechazo seguro sin exposición.',
+          sourcesCited: [],
+          latencyMs,
+        });
+
+        return {
+          reply: refusalText,
+          summary: refusalText,
+          role,
+          read_only: false,
+          rbac_refusal: true,
+          decision: null,
+          action_applied: { persisted: false, type: 'RBAC_SCOPE_PROTECTED', alert_id: null },
+          execution_mode: 'razonamiento_llm_con_datos',
+          agent_used: 'rbac_security_guard',
+          agent_name: 'Yezzenia · Asistente APEX OEM CR',
+          engine: 'rbac_scope_guard',
+          latency_ms: latencyMs,
+          sources_cited: [],
+          action_links: roleActionLinks,
+          executable_actions: [],
+          user_context: { role },
+          data: { rbac_refusal: true },
         };
       }
 
@@ -1535,15 +2256,24 @@ export function createAiAgentService({
         let workshopSummary = '';
         let agentKey = 'workshop_operations';
 
-        if (/\b(cotiz|solicitud|cliente|abierta)\b/.test(lower)) {
+        if (/^(hola|buenas|buenos d[ií]as|buenas tardes|buenas noches|hey|saludos|qui[eé]n eres)[!,.?\s]*$/i.test(lower)) {
+          agentKey = 'workshop_greeting';
+          workshopSummary =
+            `¡Hola! Soy Yezzenia, tu asistente operativa para ${workshop?.business_name || 'tu taller'} en APEX OEM CR.\n\n` +
+            `Estado actual de tu taller (${workshop?.approval_status || 'pendiente'}):\n` +
+            `• ${openRequests.length} solicitud(es) abiertas de riders para cotizar.\n` +
+            `• ${activeWorkshopOrders.length} orden(es) activas en despacho o entrega.\n` +
+            `• ${lowStockItems.length} artículo(s) con stock bajo (<= 3 unidades) y ${pendingVouchers.length} voucher(s) de lealtad 4=1 por validar.\n\n` +
+            `¿Qué deseas revisar primero?`;
+        } else if (/\b(cotiz|solicitud|cliente|abierta)\b/.test(lower)) {
           agentKey = 'workshop_quotes';
           const reqPreview = openRequests
             .slice(0, 3)
             .map((r) => `• ${r.part_name} (${r.requested_oem_code || 'OEM por confirmar'} · urgencia ${r.urgency})`)
             .join('\n');
           workshopSummary =
-            `📋 Solicitudes y Cotizaciones del Taller (${workshop?.business_name || 'Tu Taller'}):\n` +
-            `• ${openRequests.length} solicitud(es) abiertas de compradores esperando cotización.\n` +
+            `📋 Solicitudes y Cotizaciones de ${workshop?.business_name || 'Tu Taller'}:\n` +
+            `• ${openRequests.length} solicitud(es) abiertas de clientes esperando cotización.\n` +
             `• ${workshopQuotes.filter((q) => q.status === QUOTE_STATUSES.ENVIADA).length} cotización(es) enviadas pendientes de respuesta.\n` +
             (reqPreview ? `\nRecientes por responder:\n${reqPreview}` : '');
         } else if (/\b(pedido|orden|preparaci[oó]n|despacho|env[ií]o|entrega)\b/.test(lower)) {
@@ -1553,8 +2283,8 @@ export function createAiAgentService({
             .map((o) => `• ${o.order_code || `#${o.id}`}: ${o.status} (₡${Math.round(Number(o.total_crc || 0)).toLocaleString('es-CR')})`)
             .join('\n');
           workshopSummary =
-            `📦 Órdenes del Taller (${workshop?.business_name || 'Tu Taller'}):\n` +
-            `• ${activeWorkshopOrders.length} orden(es) activa(s) en preparación/ruta de ${workshopOrders.length} totales.\n` +
+            `📦 Órdenes de ${workshop?.business_name || 'Tu Taller'}:\n` +
+            `• ${activeWorkshopOrders.length} orden(es) activa(s) en preparación o ruta de ${workshopOrders.length} totales.\n` +
             (ordPreview || '• Sin órdenes activas pendientes de despacho en este momento.');
         } else if (/\b(stock|inventario|bajo|reposici[oó]n|moderaci[oó]n)\b/.test(lower)) {
           agentKey = 'workshop_inventory';
@@ -1574,7 +2304,7 @@ export function createAiAgentService({
             `• ${pendingVouchers.length} voucher(s) emitidos/validados pendientes de liquidación de ${loyaltyLogs.length} registros recientes.`;
         } else {
           workshopSummary =
-            `🛠️ Asistente Operativo Taller — ${workshop?.business_name || 'Taller Afiliado'}\n` +
+            `🛠️ Resumen Operativo — ${workshop?.business_name || 'Taller Afiliado'}\n` +
             `Estado afiliación: ${workshop?.approval_status || 'pendiente'}\n` +
             `• ${openRequests.length} solicitudes abiertas de clientes para cotizar.\n` +
             `• ${activeWorkshopOrders.length} órdenes activas en preparación o despacho.\n` +
@@ -1582,31 +2312,37 @@ export function createAiAgentService({
             `• ${pendingVouchers.length} vouchers de lealtad 4=1 pendientes de validar/liquidar.`;
         }
 
+        const sanitizedWorkshopSummary = sanitizeAssistantResponse(workshopSummary, { role });
+        const displaySources = sanitizeDisplaySources(
+          ['Workshop', 'PartRequest', 'Order', 'WorkshopInventory', 'LoyaltyServiceLog'],
+          role
+        );
         const latencyMs = Math.max(1, Math.round(performance.now() - startedAt));
         await logSafeExecution({
           agentNumber: 8,
-          agentName: 'Asistente Operativo de Taller',
+          agentName: 'Yezzenia Taller · Asistente Operativo',
           actorUser,
           rawInput: message,
-          summary: workshopSummary,
-          sourcesCited: ['Workshop (Sequelize)', 'PartRequest', 'Order', 'WorkshopInventory', 'LoyaltyServiceLog'],
+          summary: sanitizedWorkshopSummary,
+          sourcesCited: displaySources,
           latencyMs,
         });
 
         return {
-          reply: workshopSummary,
-          summary: workshopSummary,
+          reply: sanitizedWorkshopSummary,
+          summary: sanitizedWorkshopSummary,
           role,
           read_only: false,
           decision: null,
           action_applied: { persisted: false, type: 'NO_ACTION_REQUIRED', alert_id: null },
           execution_mode: 'razonamiento_llm_con_datos',
           agent_used: agentKey,
-          agent_name: 'Asistente Operativo de Taller',
+          agent_name: 'Yezzenia Taller · Asistente APEX OEM CR',
           engine: 'sequelize_workshop_assistant',
           latency_ms: latencyMs,
-          sources_cited: ['Workshop', 'PartRequest', 'Order', 'WorkshopInventory', 'LoyaltyServiceLog'],
+          sources_cited: displaySources,
           action_links: roleActionLinks,
+          executable_actions: [],
           user_context: {
             role,
             workshop_id: workshopId || null,
@@ -1626,7 +2362,7 @@ export function createAiAgentService({
         };
       }
 
-      const [garageRows, orderRows] = await Promise.all([
+      const [garageRows, orderRows, partRequestRows] = await Promise.all([
         userId > 0
           ? models.UserGarage.findAll({
               where: { user_id: userId },
@@ -1639,6 +2375,13 @@ export function createAiAgentService({
               where: { buyer_id: userId },
               order: [['id', 'DESC']],
               limit: 8,
+            })
+          : Promise.resolve([]),
+        userId > 0 && typeof models.PartRequest?.findAll === 'function'
+          ? models.PartRequest.findAll({
+              where: { buyer_id: userId },
+              order: [['id', 'DESC']],
+              limit: 6,
             })
           : Promise.resolve([]),
       ]);
@@ -1658,11 +2401,104 @@ export function createAiAgentService({
       const activeOrders = allOrders.filter(
         (o) => !['entregada', 'cancelada'].includes(String(o.status || '').toLowerCase())
       );
+      const buyerPartRequests = partRequestRows.map(toPlain);
 
       const intent = detectAssistantIntent(message, payload.agent_key);
       let coreResult = null;
 
-      if (intent === 'compatibility') {
+      if (intent === 'greeting') {
+        const bikeSummary =
+          garageBikes.length > 0
+            ? garageBikes.map((b) => `${b.brand} ${b.model}${b.year ? ` (${b.year})` : ''}`).join(', ')
+            : 'aún no has agregado una moto';
+        coreResult = {
+          agent_key: 'buyer_greeting',
+          agent_number: 8,
+          agent_name: 'Yezzenia · Asistente APEX OEM CR',
+          engine: 'yezzenia_buyer_concierge',
+          summary:
+            `¡Hola! Qué gusto saludarte, soy Yezzenia, tu asistente especializada en repuestos OEM en APEX OEM CR.\n\n` +
+            `En tu cuenta veo ${garageBikes.length} motocicleta(s) en tu garaje (${bikeSummary}) y ${activeOrders.length} orden(es) activa(s).\n` +
+            `Puedo ayudarte con compatibilidad exacta por código OEM, precios en dólares y colones con tipo de cambio BCCR, comparación entre OEM y genéricos, mantenimiento según las horas de motor, tiempos de entrega o el estado de tus compras.`,
+          sources_cited: ['Mi Garaje APEX', 'Catálogo APEX OEM CR'],
+          data: { garage_bikes: garageBikes, active_orders_count: activeOrders.length },
+        };
+      } else if (intent === 'oem_vs_generic') {
+        coreResult = {
+          agent_key: 'oem_vs_generic_guide',
+          agent_number: 8,
+          agent_name: 'Yezzenia · Guía OEM vs Genéricos',
+          engine: 'yezzenia_oem_specialist',
+          summary:
+            `Diferencia entre repuesto Original OEM y Genérico / Aftermarket:\n\n` +
+            `• Tolerancias y metalurgia exacta: un repuesto OEM se fabrica con las especificaciones exactas de marca (ej. Yamaha, KTM, Honda, Kawasaki, Husqvarna, GasGas), cuidando holguras de pistón, aleación térmica y dureza en empaques y retenes.\n` +
+            `• Encaje sin adaptaciones: respeta los pares de apriete (torque Nm) del manual de fábrica y evita desgastes prematuros o fugas por pequeñas variaciones dimensionales comunes en genéricos.\n` +
+            `• Respaldo y trazabilidad: cada pieza OEM en APEX OEM CR incluye número de parte verificable (o reemplazo oficial del fabricante) y cobertura de garantía con talleres afiliados verificados.\n\n` +
+            `Si deseas comparar una pieza específica o verificar un código OEM para tu moto, dime el código o el nombre del repuesto y lo reviso contigo.`,
+          sources_cited: ['Catálogo APEX OEM CR', 'Políticas Oficiales APEX OEM CR'],
+          data: { grounded: true, topic: 'oem_vs_generic' },
+        };
+      } else if (intent === 'shipping_payments_cr') {
+        const rateInfo = await Promise.resolve()
+          .then(() => rateService.getCurrentRate())
+          .catch(() => ({ sell_rate: 512.8, buy_rate: 504.2, source: 'BCCR' }));
+        const sellRate = Number(rateInfo?.sell_rate || 512.8);
+        coreResult = {
+          agent_key: 'shipping_payments_cr',
+          agent_number: 2,
+          agent_name: 'Yezzenia · Logística y Pagos Costa Rica',
+          engine: 'yezzenia_logistics_bccr',
+          summary:
+            `Así funcionan las compras, pagos y entregas en Costa Rica con APEX OEM CR:\n\n` +
+            `• Entrega local inmediata en CR: de 1 a 3 días hábiles en la GAM (2 a 5 días en zonas rurales) con talleres verificados.\n` +
+            `• Importación OEM bajo pedido: de 7 a 10 días hábiles en la GAM (9 a 12 días en resto del país) con seguimiento puerta a puerta y desglose previo de flete aéreo, arancel e IVA 13%.\n` +
+            `• Moneda y Tipo de Cambio BCCR: hoy el tipo de cambio de referencia está en ₡${sellRate.toFixed(2)} por USD (${rateInfo?.source || 'BCCR'}). Puedes cotizar y pagar de forma transparente según el taller o modalidad que elijas (contacto directo en taller o logística integral).\n\n` +
+            `Si tienes una pieza en mente, indícamela para calcularte el monto exacto en colones y dólares.`,
+          sources_cited: ['Tipo de cambio oficial BCCR', 'Cálculo de importación e IVA CR'],
+          data: { sell_rate: sellRate, source: rateInfo?.source || 'BCCR' },
+        };
+      } else if (intent === 'warranty_and_privacy' || intent === 'privacy_customer') {
+        const includeWarranty = intent === 'warranty_and_privacy';
+        coreResult = {
+          agent_key: intent,
+          agent_number: 8,
+          agent_name: includeWarranty
+            ? 'Yezzenia · Garantías y Privacidad'
+            : 'Yezzenia · Privacidad y Derechos del Cliente',
+          engine: 'yezzenia_customer_care',
+          summary:
+            (includeWarranty
+              ? `Cobertura de Garantía y Devoluciones en APEX OEM CR:\n` +
+                `• Cada oferta local o importada muestra sus días de garantía y condiciones directamente antes de confirmar tu orden.\n` +
+                `• Si un repuesto presenta defecto de fábrica o no corresponde al código OEM adquirido, puedes abrir un reclamo de garantía con fotografía desde la sección Mis Órdenes para gestionar reposición o reembolso.\n\n`
+              : '') +
+            `Protección de tus Datos Personales (Ley N.° 8968 en Costa Rica):\n` +
+            `• Resguardamos tu información personal bajo consentimiento expreso y estrictas medidas de confidencialidad.\n` +
+            `• En cualquier momento puedes ejercer tus derechos de acceso, corrección o solicitud de eliminación/baja de datos desde "Mi Perfil y Privacidad", manteniendo únicamente los comprobantes contables que exige la ley tributaria.\n` +
+            `• Ningún otro comprador ni taller no autorizado puede ver tu información privada.`,
+          sources_cited: ['Políticas Oficiales APEX OEM CR'],
+          data: { grounded: true, ley_8968: true },
+        };
+      } else if (intent === 'part_requests_status') {
+        const openReqs = buyerPartRequests.filter((r) => r.status !== PART_REQUEST_STATUSES.CERRADA);
+        const summary =
+          buyerPartRequests.length === 0
+            ? 'Aún no tienes solicitudes personalizadas de repuestos. Si no encuentras una pieza en el catálogo, puedes crear una solicitud desde "Mis Solicitudes" para que los talleres afiliados te envíen cotizaciones.'
+            : `Tienes ${openReqs.length} solicitud(es) activa(s) de ${buyerPartRequests.length} registrada(s).\n` +
+              buyerPartRequests
+                .slice(0, 4)
+                .map((r) => `• ${r.part_name}${r.requested_oem_code ? ` (${r.requested_oem_code})` : ''}: estado "${r.status}" · urgencia ${r.urgency}`)
+                .join('\n');
+        coreResult = {
+          agent_key: 'part_requests_status',
+          agent_number: 8,
+          agent_name: 'Yezzenia · Tus Solicitudes OEM',
+          engine: 'sequelize_part_requests',
+          summary,
+          sources_cited: ['Solicitudes de repuestos OEM'],
+          data: { requests_count: buyerPartRequests.length, requests: buyerPartRequests },
+        };
+      } else if (intent === 'compatibility') {
         coreResult = await runCompatibilityAndGarageAgent(actorUser, {
           ...payload,
           query: message,
@@ -1687,10 +2523,10 @@ export function createAiAgentService({
         coreResult = {
           agent_key: 'orders_status',
           agent_number: 8,
-          agent_name: 'Asistente Técnico APEX (Estado de Pedidos)',
+          agent_name: 'Yezzenia · Estado de Pedidos',
           engine: 'sequelize_orders_live',
           summary,
-          sources_cited: ['Order (Sequelize)', 'OrderTrackingEvent'],
+          sources_cited: ['Seguimiento de órdenes APEX'],
           data: {
             active_orders: activeOrders.map((o) => ({
               id: o.id,
@@ -1704,18 +2540,20 @@ export function createAiAgentService({
       } else {
         const rag = await ragRetriever(message, { topK: 3, minScore: 0.16 });
         if (rag.found) {
-          const answerText = rag.chunks.map((c) => `${c.content} ${c.citation}`).join('\n\n');
+          const answerText = sanitizeAssistantResponse(
+            rag.chunks.map((c) => c.content).join('\n\n'),
+            { role }
+          );
           coreResult = {
             agent_key: 'normative_rag',
             agent_number: 8,
-            agent_name: 'Asistente Técnico APEX',
+            agent_name: 'Yezzenia · Asistente APEX OEM CR',
             engine: 'rag_determinista',
             summary: answerText,
             sources_cited: extractCitationLabels(rag),
             data: {
               grounded: true,
               citations: Array.isArray(rag.citations) ? rag.citations : [],
-              excerpts: rag.chunks,
             },
           };
         } else {
@@ -1733,26 +2571,34 @@ export function createAiAgentService({
             coreResult = {
               agent_key: 'assistant_context',
               agent_number: 8,
-              agent_name: 'Asistente Técnico APEX',
+              agent_name: 'Yezzenia · Asistente APEX OEM CR',
               engine: 'sequelize_contexto_usuario',
-              summary: `Contexto actual de tu cuenta: ${garageBikes.length} motocicleta(s) en garaje (${garageBikes.map((b) => `${b.brand} ${b.model}`).join(', ') || 'ninguna registrada'}) y ${activeOrders.length} orden(es) activa(s). Puedes consultarme por compatibilidad de un código OEM, cotización con IVA 13% y BCCR, o diagnóstico de horas de motor.`,
-              sources_cited: ['UserGarage (Sequelize)', 'Order (Sequelize)'],
+              summary: `¡Hola! Soy Yezzenia. En tu cuenta tienes ${garageBikes.length} motocicleta(s) en tu garaje (${garageBikes.map((b) => `${b.brand} ${b.model}`).join(', ') || 'ninguna registrada'}) y ${activeOrders.length} orden(es) activa(s). Puedes consultarme por compatibilidad de un código OEM, diferencias entre OEM y genéricos, precios con IVA 13% y BCCR, tiempos de envío o mantenimiento por horómetro.`,
+              sources_cited: ['Mi Garaje APEX', 'Seguimiento de órdenes APEX'],
               data: { grounded: true },
             };
           }
         }
       }
 
+      const skipLlmRefinement = [
+        'buyer_greeting',
+        'oem_vs_generic_guide',
+        'shipping_payments_cr',
+        'warranty_and_privacy',
+        'privacy_customer',
+      ].includes(coreResult.agent_key);
+
       const llmAnalyzeFn =
         typeof llmService.generateGroundedAgentAnalysis === 'function'
           ? llmService.generateGroundedAgentAnalysis.bind(llmService)
           : llmService.refineSummaryIfAvailable.bind(llmService);
       const synthesized =
-        coreResult.sources_cited?.length > 0
+        !skipLlmRefinement && coreResult.sources_cited?.length > 0
           ? await llmAnalyzeFn({
               agentNumber: coreResult.agent_number || 8,
               agentName: coreResult.agent_name,
-              layerName: 'Capa 1-2 · Asistente Técnico APEX',
+              layerName: 'Capa 1-2 · Yezzenia Asistente APEX OEM CR',
               userQuery: message,
               structuredSystemData: coreResult.data,
               deterministicSummary: coreResult.summary,
@@ -1760,23 +2606,24 @@ export function createAiAgentService({
             })
           : { text: coreResult.summary, provider: 'deterministic_local', decision: null };
 
-      const finalReply = synthesized.text || coreResult.summary;
+      const finalReply = sanitizeAssistantResponse(synthesized.text || coreResult.summary, { role });
+      const displaySources = sanitizeDisplaySources(coreResult.sources_cited, role);
       const latencyMs = Math.max(1, Math.round(performance.now() - startedAt));
 
       const [, actionApplied] = await Promise.all([
         logSafeExecution({
           agentNumber: coreResult.agent_number || 8,
-          agentName: coreResult.agent_name || 'Asistente Técnico APEX',
+          agentName: coreResult.agent_name || 'Yezzenia · Asistente APEX OEM CR',
           actorUser,
           rawInput: message,
           summary: finalReply,
-          sourcesCited: coreResult.sources_cited,
+          sourcesCited: displaySources,
           latencyMs,
         }),
         persistPriorityAlertIfHigh({
           decision: synthesized.decision || null,
           agentNumber: coreResult.agent_number || 8,
-          agentName: coreResult.agent_name || 'Asistente Técnico APEX',
+          agentName: coreResult.agent_name || 'Yezzenia · Asistente APEX OEM CR',
           actorUser,
         }),
       ]);
@@ -1793,8 +2640,9 @@ export function createAiAgentService({
         agent_name: coreResult.agent_name,
         engine: `${coreResult.engine} (${synthesized.provider || env.ai.provider})`,
         latency_ms: latencyMs,
-        sources_cited: coreResult.sources_cited || [],
+        sources_cited: displaySources,
         action_links: roleActionLinks,
+        executable_actions: [],
         user_context: {
           role: actorUser?.role,
           garage_count: garageBikes.length,
