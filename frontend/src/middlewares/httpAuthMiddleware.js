@@ -205,6 +205,9 @@ export function attachHttpAuthMiddleware(axiosInstance, tokenStore = {}) {
       const isSilentAuthCheck = Boolean(error?.config?._silentAuthCheck);
       const parsedError = extractApiError(error);
 
+      const isGuestPublic401 =
+        status === 401 && !isLoginAttempt && !isLogoutAttempt && !hasStoredUserMetadata() && !(typeof tokenStore.getToken === 'function' && tokenStore.getToken());
+
       if (status === 401 && !isLoginAttempt && !isLogoutAttempt) {
         const hadSession = Boolean(
           (typeof tokenStore.getToken === 'function' && tokenStore.getToken()) ||
@@ -214,9 +217,9 @@ export function attachHttpAuthMiddleware(axiosInstance, tokenStore = {}) {
           tokenStore.clearToken();
         }
         syncSessionStorageAliases(null, null);
-        if (!isSilentAuthCheck && typeof window !== 'undefined') {
+        if (!isSilentAuthCheck && hadSession && typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('apex:auth-expired'));
-          if (hadSession && !window.location.pathname.startsWith('/login')) {
+          if (!window.location.pathname.startsWith('/login')) {
             window.location.assign('/login?expired=1');
           }
         }
@@ -231,6 +234,7 @@ export function attachHttpAuthMiddleware(axiosInstance, tokenStore = {}) {
       if (
         typeof window !== 'undefined' &&
         !isSilentAuthCheck &&
+        !isGuestPublic401 &&
         (status >= 300 || status === 0)
       ) {
         window.dispatchEvent(

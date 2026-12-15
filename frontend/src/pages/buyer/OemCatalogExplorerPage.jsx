@@ -496,7 +496,7 @@ export function OemCatalogExplorerPage() {
   } = paginateItems(federatedItems, federatedPage, ITEMS_PER_PAGE);
 
   return (
-    <div className="flex h-full flex-1 min-h-0 flex-col gap-3 overflow-hidden">
+    <div className="flex flex-1 flex-col gap-4">
       {/* Header + Buscador + Filtros Compactos */}
       <section className="ios-card-lg shrink-0 p-4 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -671,22 +671,37 @@ export function OemCatalogExplorerPage() {
         )}
 
         {errorMsg && (
-          <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
-            <span>{errorMsg}</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+            <div className="flex items-start gap-2">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+              <span>{errorMsg}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => fetchCatalog({ page: partsPage })}
+              disabled={loading}
+              className="rounded-lg border border-red-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-100/60"
+            >
+              Reintentar
+            </button>
           </div>
         )}
       </section>
 
-      {/* Resultados Paginados Sin Scroll Global */}
-      <div className="flex flex-1 min-h-0 flex-col justify-between gap-2.5 overflow-hidden">
+      {/* Resultados Paginados */}
+      <div className="flex flex-1 flex-col justify-between gap-4">
         {loading ? (
-          <div className="flex-1 min-h-0 apple-scroll pb-6 pr-1">
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 items-start content-start gap-3.5">
-              {Array.from({ length: ITEMS_PER_PAGE }, (_, idx) => (
-                <div key={idx} className="ios-card h-72 animate-pulse p-4" />
-              ))}
-            </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 items-stretch gap-4">
+            {Array.from({ length: ITEMS_PER_PAGE }, (_, idx) => (
+              <div key={idx} className="ios-card flex flex-col overflow-hidden p-0 animate-pulse">
+                <div className="h-52 w-full bg-[#F5F5F7]" />
+                <div className="p-4 space-y-2.5">
+                  <div className="h-4 w-24 rounded bg-[#F5F5F7]" />
+                  <div className="h-5 w-3/4 rounded bg-[#F5F5F7]" />
+                  <div className="h-4 w-1/2 rounded bg-[#F5F5F7]" />
+                </div>
+              </div>
+            ))}
           </div>
         ) : activeTab === 'kits' ? (
           filteredKits.length === 0 ? (
@@ -695,8 +710,8 @@ export function OemCatalogExplorerPage() {
             </div>
           ) : (
             <>
-              <div className="flex-1 min-h-0 apple-scroll pb-6 pr-1">
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 items-stretch gap-5">
+              <div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 items-stretch gap-5">
                   {pagedKits.map((kit) => {
                     const kitCode = kit.code || `KIT-${kit.id}`;
                     const itemsList =
@@ -895,8 +910,8 @@ export function OemCatalogExplorerPage() {
             </div>
           ) : (
             <>
-              <div className="flex-1 min-h-0 apple-scroll pb-6 pr-1">
-                <div className="grid items-start content-start gap-3 md:grid-cols-3">
+              <div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 items-stretch gap-4">
                   {pagedHardware.map((item) => {
                   const certBadgeClass =
                     item.certification_level === 'Certificado en Laboratorio'
@@ -926,12 +941,14 @@ export function OemCatalogExplorerPage() {
                         </div>
 
                         <div className="flex items-center gap-3">
-                          <div className="h-16 w-20 shrink-0 overflow-hidden rounded-xl border border-[#E5E7EB] bg-[#F5F5F7]">
+                          <div className="h-20 w-24 shrink-0 overflow-hidden rounded-xl border border-[#E5E7EB] bg-[#F8F8FA] p-1">
                             <PartImage
                               src={item.image_url}
                               alt={item.name}
                               category={item.category}
-                              className="h-full w-full object-cover"
+                              fit="contain"
+                              compact
+                              className="h-full w-full border-0"
                             />
                           </div>
                           <div className="min-w-0">
@@ -1040,8 +1057,8 @@ export function OemCatalogExplorerPage() {
             </div>
           ) : (
             <>
-              <div className="flex-1 min-h-0 apple-scroll pb-6 pr-1">
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 items-start content-start gap-3.5">
+              <div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 items-stretch gap-4">
                   {pagedFederatedItems.map((item) => {
                     const isLocalSaved =
                       item.local_part_id && wishlistPartIds.has(Number(item.local_part_id));
@@ -1054,7 +1071,7 @@ export function OemCatalogExplorerPage() {
                     return (
                       <article
                         key={item.federated_id}
-                        className="ios-card flex h-auto flex-col justify-between overflow-hidden p-0"
+                        className="ios-card flex h-full flex-col justify-between overflow-hidden p-0"
                       >
                         <PartImage
                           src={item.image_url}
@@ -1062,8 +1079,8 @@ export function OemCatalogExplorerPage() {
                           systemName={item.category}
                           partName={item.title}
                           alt={item.title}
-                          fit="cover"
-                          className="aspect-[4/3] w-full shrink-0 overflow-hidden rounded-t-2xl"
+                          fit="contain"
+                          className="h-52 w-full shrink-0 overflow-hidden rounded-t-2xl"
                         />
 
                         <div className="flex flex-1 flex-col justify-between gap-2 p-3.5">
@@ -1167,22 +1184,33 @@ export function OemCatalogExplorerPage() {
         ) : parts.length === 0 ? (
           <div className="ios-card flex flex-1 flex-col items-center justify-center p-8 text-center">
             <p className="text-base font-bold text-[#09090B]">
-              Sin resultados para tu búsqueda
+              {errorMsg ? 'No se pudo cargar el catálogo OEM' : 'Sin resultados para tu búsqueda'}
             </p>
             <p className="mt-1 text-sm text-[#52525B]">
-              Ajusta el código OEM, cambia el filtro de motocicleta o vuelve a todos los sistemas.
+              {errorMsg
+                ? errorMsg
+                : 'Ajusta el código OEM, cambia el filtro de motocicleta o vuelve a todos los sistemas.'}
             </p>
+            {errorMsg && (
+              <button
+                type="button"
+                onClick={() => fetchCatalog({ page: partsPage })}
+                className="ios-btn-primary mt-4 text-xs"
+              >
+                Reintentar carga
+              </button>
+            )}
           </div>
         ) : (
           <>
-            <div className="flex-1 min-h-0 apple-scroll pb-6 pr-1">
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 items-start content-start gap-3.5">
+            <div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 items-stretch gap-4">
                 {pagedParts.map((part) => {
                   const inWishlist = wishlistPartIds.has(Number(part.id));
                   return (
                     <article
                       key={part.id}
-                      className="ios-card flex h-auto flex-col justify-between overflow-hidden p-0"
+                      className="ios-card flex h-full flex-col justify-between overflow-hidden p-0"
                     >
                       <PartImage
                         src={part.image_url}
@@ -1190,11 +1218,11 @@ export function OemCatalogExplorerPage() {
                         systemName={part.system_name}
                         partName={part.name}
                         alt={part.name}
-                        fit="cover"
-                        className="aspect-[4/3] w-full shrink-0 overflow-hidden rounded-t-2xl"
+                        fit="contain"
+                        className="h-52 w-full shrink-0 overflow-hidden rounded-t-2xl"
                       />
 
-                      <div className="flex flex-1 flex-col justify-between gap-2 p-3.5">
+                      <div className="flex flex-1 flex-col justify-between gap-2.5 p-4">
                         <div className="space-y-1">
                           <div className="flex items-start justify-between gap-2">
                             <span className="ios-pill shrink-0 bg-[#F3E8FF] font-mono-tech text-[10px] text-[#6D28D9]">
