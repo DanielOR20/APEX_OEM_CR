@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Cpu,
   Eye,
+  Focus,
   Layers,
   Loader2,
   RotateCcw,
@@ -43,16 +44,16 @@ function inferSystemGroup(rawSystemName = '', rawPartName = '') {
   const name = String(rawPartName || '').toLowerCase();
   const txt = `${sys} ${name}`;
 
-  if (/horquilla|tija|manillar|amortiguador|monoshock|basculante|bieleta|suspensi|direcci/.test(txt)) {
+  if (/horquilla|tija|manillar|manubrio|pu[ñn]o|maneta|comando|amortiguador|monoshock|basculante|bieleta|suspensi|direcci/.test(txt)) {
     return 'Suspensión y Dirección';
   }
-  if (/freno|disco|pastilla|pinza|caliper|cáliper|rueda|aro|llanta|buj|radio|neum/.test(txt)) {
+  if (/freno|disco|pastilla|pinza|caliper|cáliper|rueda|aro|llanta|maza|radio|neum[áa]tico|cadena|corona|pi[ñn][óo]n/.test(txt)) {
     return 'Frenos y Ruedas';
   }
   if (/escape|silenciador|colector|mofle|admisi|inyector|filtro de aire|combustible|radiador|refrigeraci/.test(txt)) {
     return 'Admisión y Escape';
   }
-  if (/chasis|bastidor|subchasis|tanque|asiento|plástic|guardabarro|carenado|estribera|eléctrico|estator|ecu|bujía/.test(txt)) {
+  if (/chasis|bastidor|subchasis|tanque|asiento|carrocer|pl[áa]stic|guardabarro|porta n[úu]mero|carenado|estribera|el[ée]ctrico|estator|ecu|buj[ií]a/.test(txt)) {
     return 'Chasis, Carrocería y Asiento';
   }
   return 'Motor y Cilindro';
@@ -82,6 +83,7 @@ export function Buyer3DStudioPage() {
   const [treeSearch, setTreeSearch] = useState('');
 
   const [renderMode, setRenderMode] = useState('studio');
+  const [isolateMode, setIsolateMode] = useState(false);
   const [resetSignal, setResetSignal] = useState(0);
 
   const [assistantLoading, setAssistantLoading] = useState(false);
@@ -153,9 +155,11 @@ export function Buyer3DStudioPage() {
     setSelectedNodeMeta(null);
     setSelectedCatalogPartId(null);
     setGlbNodes([]);
+    setIsolateMode(false);
     setAssistantResult(null);
     setAssistantError('');
     setRenderMode('studio');
+    setIsolateMode(false);
     setResetSignal(0);
     setExpandedSystems(new Set(SYSTEM_GROUP_ORDER));
   };
@@ -165,6 +169,7 @@ export function Buyer3DStudioPage() {
     setSelectedNodeMeta(null);
     setSelectedCatalogPartId(null);
     setGlbNodes([]);
+    setIsolateMode(false);
     setAssistantResult(null);
     setAssistantError('');
   };
@@ -490,6 +495,7 @@ export function Buyer3DStudioPage() {
             type="button"
             onClick={() => {
               setRenderMode('studio');
+              setIsolateMode(false);
               setResetSignal((s) => s + 1);
             }}
             className="inline-flex items-center gap-1 rounded-xl border border-[#E5E7EB] bg-[#FFFFFF] px-2.5 py-1.5 text-[11px] font-semibold text-[#18181B] transition hover:bg-[#F5F5F7]"
@@ -609,6 +615,8 @@ export function Buyer3DStudioPage() {
               hideSideInspector
               renderModeProp={renderMode}
               onRenderModeChange={setRenderMode}
+              isolateModeProp={isolateMode}
+              onIsolateModeChange={setIsolateMode}
               resetSignal={resetSignal}
               onMeshesLoaded={(nodes) => {
                 setGlbNodes(nodes);
@@ -706,9 +714,25 @@ export function Buyer3DStudioPage() {
                 </div>
 
                 <div>
-                  <span className="font-mono-tech text-[11px] font-bold text-[#6D28D9]">
-                    {matchedDbPart?.oem_code || activeSelection.oemCode}
-                  </span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono-tech text-[11px] font-bold text-[#6D28D9]">
+                      {matchedDbPart?.oem_code || activeSelection.oemCode}
+                    </span>
+                    {activeBike.hasInteractive3D && (
+                      <button
+                        type="button"
+                        onClick={() => setIsolateMode((prev) => !prev)}
+                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold transition ${
+                          isolateMode
+                            ? 'bg-[#6D28D9] text-white'
+                            : 'border border-[#DDD6FE] bg-[#FAF5FF] text-[#6D28D9] hover:bg-[#F3E8FF]'
+                        }`}
+                      >
+                        <Focus className="h-3 w-3" />
+                        {isolateMode ? 'Vista completa' : 'Aislar en 3D'}
+                      </button>
+                    )}
+                  </div>
                   <h3 className="mt-0.5 text-sm font-bold leading-snug text-[#09090B]">
                     {activeSelection.name}
                   </h3>

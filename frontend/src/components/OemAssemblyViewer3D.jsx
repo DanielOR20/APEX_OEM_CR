@@ -3,6 +3,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import {
   ContactShadows,
   Environment,
+  Html,
   Lightformer,
   OrbitControls,
   useGLTF,
@@ -15,6 +16,7 @@ import {
   Cpu,
   Download,
   Eye,
+  Focus,
   Grid,
   Layers,
   Loader2,
@@ -23,7 +25,6 @@ import {
   Sliders,
   Sparkles,
   Wrench,
-  ZoomIn,
   AlertCircle,
   CheckCircle2,
   Youtube,
@@ -228,6 +229,7 @@ function ExternalGlbAssembly({
   selectedMeshId,
   hoveredMeshId,
   renderMode,
+  isolateMode,
   calibrationMode,
   calibrationOverrides,
   cadTelemetryRef,
@@ -318,9 +320,25 @@ function ExternalGlbAssembly({
         ? rawMat.clone()
         : new THREE.MeshStandardMaterial({ color: '#D4D4D8' });
 
+      const enhanceTextureQuality = (tex, isColorTex = false) => {
+        if (!tex) return;
+        tex.anisotropy = 16;
+        if (isColorTex) {
+          tex.colorSpace = THREE.SRGBColorSpace;
+        }
+        tex.needsUpdate = true;
+      };
+
+      enhanceTextureQuality(clonedOrigMat.map, true);
+      enhanceTextureQuality(clonedOrigMat.emissiveMap, true);
+      enhanceTextureQuality(clonedOrigMat.normalMap, false);
+      enhanceTextureQuality(clonedOrigMat.roughnessMap, false);
+      enhanceTextureQuality(clonedOrigMat.metalnessMap, false);
+      enhanceTextureQuality(clonedOrigMat.aoMap, false);
+
       child.material = clonedOrigMat;
-      child.castShadow = false;
-      child.receiveShadow = false;
+      child.castShadow = true;
+      child.receiveShadow = true;
 
       const sceneFocusPos = meshWorldCenter
         .clone()
@@ -340,6 +358,13 @@ function ExternalGlbAssembly({
         radialDir,
         sceneFocusPos,
         origMaterial: clonedOrigMat,
+        origTransparent: Boolean(clonedOrigMat.transparent),
+        origOpacity: clonedOrigMat.opacity ?? 1,
+        origDepthWrite: clonedOrigMat.depthWrite ?? true,
+        origEmissiveHex: clonedOrigMat.emissive
+          ? `#${clonedOrigMat.emissive.getHexString()}`
+          : '#000000',
+        origEmissiveIntensity: clonedOrigMat.emissiveIntensity ?? 0,
       });
     });
 
@@ -378,6 +403,11 @@ function ExternalGlbAssembly({
         radialDir: item.radialDir,
         sceneFocusPos: item.sceneFocusPos,
         clonedOrigMat: item.origMaterial,
+        origTransparent: item.origTransparent,
+        origOpacity: item.origOpacity,
+        origDepthWrite: item.origDepthWrite,
+        origEmissiveHex: item.origEmissiveHex,
+        origEmissiveIntensity: item.origEmissiveIntensity,
         techMeta,
         explodeMagnitude: 0.95,
       };
@@ -443,7 +473,7 @@ function ExternalGlbAssembly({
     });
   };
 
-  // Aplica los 4 modos visuales de estudio con resaltado morado sutil (emissiveIntensity: 0.22)
+  // Aplica los 4 modos visuales de estudio + Modo "Aislar Pieza" (vista fantasma del resto)
   useEffect(() => {
     const modeMaterialsToDispose = [];
 
@@ -456,15 +486,40 @@ function ExternalGlbAssembly({
         selectedMeshId && entry.id.toLowerCase() === selectedMeshId.toLowerCase();
       const isHovered =
         hoveredMeshId && entry.id.toLowerCase() === hoveredMeshId.toLowerCase();
+      const isGhostFaded = Boolean(isolateMode && selectedMeshId && !isSelected);
 
-      if (renderMode === 'studio') {
+      if (isGhostFaded) {
+        const ghostMat = new THREE.MeshStandardMaterial({
+          color: entry.clonedOrigMat.color ? entry.clonedOrigMat.color.clone() : '#CBD5E1',
+          emissive: isHovered ? '#6D28D9' : '#000000',
+          emissiveIntensity: isHovered ? 0.25 : 0,
+          metalness: 0.25,
+          roughness: 0.6,
+          transparent: true,
+          opacity: isHovered ? 0.32 : 0.14,
+          depthWrite: false,
+        });
+        modeMaterialsToDispose.push(ghostMat);
+        child.material = ghostMat;
+      } else if (renderMode === 'studio') {
         const mat = entry.clonedOrigMat;
         if (mat.emissive) {
-          mat.emissive.set(isSelected || isHovered ? '#6D28D9' : '#000000');
-          mat.emissiveIntensity = isSelected ? 0.22 : isHovered ? 0.1 : 0;
+          mat.emissive.set(
+            isSelected
+              ? '#6D28D9'
+              : isHovered
+                ? '#FFFFFF'
+                : entry.origEmissiveHex || '#000000'
+          );
+          mat.emissiveIntensity = isSelected
+            ? 0.2
+            : isHovered
+              ? 0.12
+              : entry.origEmissiveIntensity || 0;
         }
-        mat.transparent = false;
-        mat.opacity = 1;
+        mat.transparent = entry.origTransparent;
+        mat.opacity = entry.origOpacity;
+        mat.depthWrite = entry.origDepthWrite;
         mat.wireframe = false;
         child.material = mat;
       } else if (renderMode === 'hologram') {
@@ -510,7 +565,7 @@ function ExternalGlbAssembly({
         m.dispose();
       }
     };
-  }, [clonedScene, renderMode, selectedMeshId, hoveredMeshId]);
+  }, [clonedScene, renderMode, isolateMode, selectedMeshId, hoveredMeshId]);
 
   // Optimización en useFrame: solo recalcula posiciones si delta de despiece > 0.001
   useFrame(() => {
@@ -559,7 +614,10 @@ function ExternalGlbAssembly({
           if (entry) {
             const resolvedMeta = resolveInteractionMeta(entry, e.point);
             lastHoverSigRef.current = `${entry.id}:${resolvedMeta?.categoryKey || ''}`;
-            onHoverMesh(entry.id, resolvedMeta);
+            const anchorPos = e.point
+              ? [e.point.x, e.point.y, e.point.z]
+              : [entry.sceneFocusPos.x, entry.sceneFocusPos.y, entry.sceneFocusPos.z];
+            onHoverMesh(entry.id, resolvedMeta, anchorPos);
           }
         }}
         onPointerMove={(e) => {
@@ -570,13 +628,16 @@ function ExternalGlbAssembly({
           const nextSig = `${entry.id}:${resolvedMeta?.categoryKey || ''}`;
           if (nextSig !== lastHoverSigRef.current) {
             lastHoverSigRef.current = nextSig;
-            onHoverMesh(entry.id, resolvedMeta);
+            const anchorPos = e.point
+              ? [e.point.x, e.point.y, e.point.z]
+              : [entry.sceneFocusPos.x, entry.sceneFocusPos.y, entry.sceneFocusPos.z];
+            onHoverMesh(entry.id, resolvedMeta, anchorPos);
           }
         }}
         onPointerOut={() => {
           document.body.style.cursor = 'auto';
           lastHoverSigRef.current = '';
-          onHoverMesh(null, null);
+          onHoverMesh(null, null, null);
         }}
       />
     </group>
@@ -659,6 +720,8 @@ export function OemAssemblyViewer3D({
   hideHeaderBar = false,
   renderModeProp = undefined,
   onRenderModeChange = undefined,
+  isolateModeProp = undefined,
+  onIsolateModeChange = undefined,
   resetSignal = 0,
   viewportHeightClass = 'h-[420px] sm:h-[500px]',
   className = '',
@@ -682,13 +745,25 @@ export function OemAssemblyViewer3D({
   const [selectedMeshMeta, setSelectedMeshMeta] = useState(null);
   const [hoveredMeshId, setHoveredMeshId] = useState(null);
   const [hoveredZoneMeta, setHoveredZoneMeta] = useState(null);
+  const [hoverWorldPoint, setHoverWorldPoint] = useState(null);
 
   const [calibrationMode, setCalibrationMode] = useState(false);
   const [calibrationOverrides, setCalibrationOverrides] = useState(() => load3DCalibrationMap());
   const [copiedCalibrationJson, setCopiedCalibrationJson] = useState(false);
 
-  const [autoExplode, setAutoExplode] = useState(true);
+  const [autoExplode, setAutoExplode] = useState(false);
   const [manualExplodePercent, setManualExplodePercent] = useState(0);
+  const [internalIsolateMode, setInternalIsolateMode] = useState(false);
+  const isolateMode =
+    typeof isolateModeProp === 'boolean' ? isolateModeProp : internalIsolateMode;
+  const setIsolateMode = (nextVal) => {
+    const resolved = typeof nextVal === 'function' ? nextVal(isolateMode) : Boolean(nextVal);
+    if (typeof onIsolateModeChange === 'function') {
+      onIsolateModeChange(resolved);
+    } else {
+      setInternalIsolateMode(resolved);
+    }
+  };
   const [internalRenderMode, setInternalRenderMode] = useState('studio');
   const renderMode = renderModeProp || internalRenderMode;
   const setRenderMode = (modeId) => {
@@ -811,7 +886,7 @@ export function OemAssemblyViewer3D({
         }
         return matched;
       });
-      if ((propChanged || !selectedMeshId) && matched.sceneFocusPos) {
+      if (propChanged && matched.sceneFocusPos) {
         cameraGoalRef.current = matched.sceneFocusPos.clone();
       }
     }
@@ -830,9 +905,10 @@ export function OemAssemblyViewer3D({
     }
   };
 
-  const handleHoverMesh = (meshId, zoneMeta = null) => {
+  const handleHoverMesh = (meshId, zoneMeta = null, anchorPos = null) => {
     setHoveredMeshId(meshId);
     setHoveredZoneMeta(meshId && zoneMeta ? { meshId, ...zoneMeta } : null);
+    setHoverWorldPoint(meshId && Array.isArray(anchorPos) ? anchorPos : null);
   };
 
   const handleGlbMeshSelect = (entry, focusTarget, resolvedMeta = null) => {
@@ -939,7 +1015,9 @@ export function OemAssemblyViewer3D({
       controlsRef.current.update();
     }
     cameraGoalRef.current = null;
-    setAutoExplode(true);
+    setAutoExplode(false);
+    setManualExplodePercent(0);
+    setIsolateMode(false);
     setRenderMode('studio');
   };
 
@@ -1124,6 +1202,21 @@ export function OemAssemblyViewer3D({
 
             <button
               type="button"
+              onClick={() => setIsolateMode((prev) => !prev)}
+              disabled={!selectedMeshId}
+              title="Hacer translúcido el resto de la moto para inspeccionar esta pieza"
+              className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition disabled:opacity-45 ${
+                isolateMode
+                  ? 'bg-[#6D28D9] text-white shadow-sm'
+                  : 'border border-[#E5E7EB] bg-[#FFFFFF] text-[#09090B] hover:border-[#6D28D9]/40 hover:text-[#6D28D9]'
+              }`}
+            >
+              <Focus className="h-3.5 w-3.5" />
+              Aislar pieza
+            </button>
+
+            <button
+              type="button"
               onClick={() => setCalibrationMode((prev) => !prev)}
               title="Calibrar Etiquetas 3D"
               className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition ${
@@ -1160,21 +1253,36 @@ export function OemAssemblyViewer3D({
           >
             {resolvedGlbUrl && !glbLoadFailed ? (
               <Canvas
-                dpr={[1, 1.5]}
-                gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
+                shadows
+                dpr={[1, 2]}
+                gl={{
+                  antialias: true,
+                  alpha: true,
+                  powerPreference: 'high-performance',
+                  toneMapping: THREE.ACESFilmicToneMapping,
+                  toneMappingExposure: 1.15,
+                }}
                 camera={{ position: [4.8, 2.2, 5.2], fov: 38 }}
               >
-                {/* Iluminación de estudio equilibrada sin sombras dinámicas pesadas */}
-                <ambientLight intensity={0.68} />
-                <directionalLight position={[6, 8, 6]} intensity={1.15} color="#FFFFFF" />
-                <directionalLight position={[-6, 6, -6]} intensity={0.75} color="#F3E8FF" />
+                {/* Iluminación de estudio de 3 puntos para volumen PBR real */}
+                <ambientLight intensity={0.48} />
+                <directionalLight
+                  position={[6, 9, 6]}
+                  intensity={1.35}
+                  color="#FFFFFF"
+                  castShadow
+                  shadow-mapSize={[1024, 1024]}
+                  shadow-bias={-0.0004}
+                />
+                <directionalLight position={[-6, 5, -5]} intensity={0.85} color="#EDE9FE" />
+                <directionalLight position={[0, 4, -8]} intensity={0.65} color="#FFFFFF" />
 
                 <Model3DErrorBoundary
                   resetKey="env-preset"
                   fallback={<LocalStudioEnvironment />}
                 >
                   <Suspense fallback={<LocalStudioEnvironment />}>
-                    <Environment preset="city" environmentIntensity={0.65} />
+                    <Environment preset="studio" environmentIntensity={0.7} />
                   </Suspense>
                 </Model3DErrorBoundary>
 
@@ -1203,6 +1311,7 @@ export function OemAssemblyViewer3D({
                       selectedMeshId={selectedMeshId}
                       hoveredMeshId={hoveredMeshId}
                       renderMode={renderMode}
+                      isolateMode={isolateMode}
                       calibrationMode={calibrationMode}
                       calibrationOverrides={calibrationOverrides}
                       cadTelemetryRef={cadTelemetryRef}
@@ -1214,12 +1323,30 @@ export function OemAssemblyViewer3D({
                   </Suspense>
                 </Model3DErrorBoundary>
 
+                {hoveredMeta && Array.isArray(hoverWorldPoint) && (
+                  <Html
+                    position={[hoverWorldPoint[0], hoverWorldPoint[1] + 0.14, hoverWorldPoint[2]]}
+                    center
+                    zIndexRange={[20, 0]}
+                    style={{ pointerEvents: 'none' }}
+                  >
+                    <div className="pointer-events-none select-none whitespace-nowrap rounded-xl border border-[#DDD6FE] bg-white/95 px-2.5 py-1 shadow-lg backdrop-blur-md">
+                      <div className="flex items-center gap-1.5 text-[11px]">
+                        <span className="font-bold text-[#09090B]">{hoveredMeta.name}</span>
+                        <span className="rounded-full bg-[#F3E8FF] px-1.5 py-0.5 font-mono-tech text-[10px] font-bold text-[#6D28D9]">
+                          {hoveredMeta.oemCode}
+                        </span>
+                      </div>
+                    </div>
+                  </Html>
+                )}
+
                 <ContactShadows
                   position={[0, -0.98, 0]}
                   frames={1}
-                  opacity={0.35}
+                  opacity={0.4}
                   scale={10}
-                  blur={2}
+                  blur={1.8}
                   far={4}
                 />
 
@@ -1289,9 +1416,24 @@ export function OemAssemblyViewer3D({
               </span>
             </div>
 
-            {/* Botón discreto Calibrar Piezas en barra superior del lienzo cuando hideHeaderBar está activo */}
+            {/* Botones Aislar Pieza + Calibrar Piezas en barra superior derecha del lienzo */}
             {hideHeaderBar && (
               <div className="absolute top-3 right-3 z-20 flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setIsolateMode((prev) => !prev)}
+                  disabled={!selectedMeshId}
+                  title="Vista fantasma del resto de la moto para inspeccionar esta pieza"
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-[11px] font-semibold shadow-sm backdrop-blur-md transition disabled:opacity-45 ${
+                    isolateMode
+                      ? 'bg-[#6D28D9] text-white'
+                      : 'border border-[#E5E7EB] bg-white/95 text-[#09090B] hover:border-[#6D28D9]/45 hover:text-[#6D28D9]'
+                  }`}
+                >
+                  <Focus className="h-3 w-3" />
+                  Aislar pieza
+                </button>
+
                 <button
                   type="button"
                   onClick={() => setCalibrationMode((prev) => !prev)}
@@ -1432,44 +1574,30 @@ export function OemAssemblyViewer3D({
             )}
           </div>
 
-          {/* Barra inferior Auto-Despiece por Zoom + Control Manual */}
+          {/* Barra inferior de Despiece Manual Opcional */}
           <div className="shrink-0 border-t border-[#E5E7EB] bg-[#FFFFFF] px-4 py-2 space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setAutoExplode(true)}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition ${
-                    autoExplode
-                      ? 'bg-[#6D28D9] text-white'
-                      : 'border border-[#E5E7EB] bg-[#F5F5F7] text-[#18181B]'
-                  }`}
-                >
-                  <ZoomIn className="h-3.5 w-3.5" />
-                  Auto-Despiece por Zoom
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAutoExplode(false);
-                    setManualExplodePercent(hudMetrics.explodePct);
-                  }}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition ${
-                    !autoExplode
-                      ? 'bg-[#6D28D9] text-white'
-                      : 'border border-[#E5E7EB] bg-[#F5F5F7] text-[#18181B]'
-                  }`}
-                >
-                  <Sliders className="h-3.5 w-3.5" />
-                  Control Manual
-                </button>
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#09090B]">
+                  <Sliders className="h-3.5 w-3.5 text-[#6D28D9]" />
+                  Despiece manual opcional
+                </span>
+                {manualExplodePercent > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAutoExplode(false);
+                      setManualExplodePercent(0);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-full border border-[#DDD6FE] bg-[#FAF5FF] px-2.5 py-0.5 text-[11px] font-semibold text-[#6D28D9] transition hover:bg-[#F3E8FF]"
+                  >
+                    Ensamblar (0%)
+                  </button>
+                )}
               </div>
 
               <span className="font-mono-tech text-xs font-bold text-[#6D28D9]">
-                {autoExplode
-                  ? `${hudMetrics.explodePct}% (Auto)`
-                  : `${manualExplodePercent}% (Manual)`}
+                {manualExplodePercent === 0 ? 'Ensamblada (0%)' : `${manualExplodePercent}%`}
               </span>
             </div>
 
@@ -1478,12 +1606,12 @@ export function OemAssemblyViewer3D({
               min={0}
               max={100}
               step={2}
-              value={autoExplode ? hudMetrics.explodePct : manualExplodePercent}
+              value={manualExplodePercent}
               onChange={(e) => {
                 setAutoExplode(false);
                 setManualExplodePercent(Number(e.target.value));
               }}
-              aria-label="Control manual de despiece radial"
+              aria-label="Control manual opcional de despiece"
               className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-[#E5E7EB] accent-[#6D28D9]"
             />
           </div>

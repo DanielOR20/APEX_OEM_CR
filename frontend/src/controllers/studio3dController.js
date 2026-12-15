@@ -385,6 +385,113 @@ export const DEFAULT_YZ450F_MESH_CATEGORY_MAP = Object.freeze({
   Part13_1: 'rear_wheel',
 });
 
+/**
+ * Etiquetas únicas y descriptivas por nodo real del archivo Yamaha_YZ_450F.glb,
+ * evitando duplicados en la lista "Piezas del Ensamblaje".
+ */
+export const DEFAULT_YZ450F_NODE_DESCRIPTORS = Object.freeze({
+  Part1: {
+    label: 'Motor DOHC 450cc, Chasis y Cilindro OEM',
+    oemCode: 'B2W-11311-00-00',
+    category: 'Bloque Motor 450cc y Chasis',
+  },
+  Part1_1: {
+    label: 'Tanque EFI, Asiento y Carrocería Racing',
+    oemCode: 'B2W-24710-00-00',
+    category: 'Carrocería y Combustible',
+  },
+  Part2: {
+    label: 'Manubrio Cónico Yamaha ProTaper',
+    oemCode: 'B2W-26111-00-00',
+    category: 'Manubrio Cónico 28.6mm',
+    material: 'Aluminio 7075-T6 Anodizado Sin Barra',
+    torqueNm: 'Torretas M8 · 22 Nm',
+  },
+  Part3: {
+    label: 'Puños, Comandos y Manetas Freno/Embrague',
+    oemCode: 'B2W-83912-00-00',
+    category: 'Controles y Palancas',
+    material: 'Aluminio Forjado + Compuesto Grip Dual',
+    torqueNm: 'Abrazadera Manetas · 10 Nm',
+  },
+  Part4: {
+    label: 'Tija Superior CNC y Torretas de Dirección',
+    oemCode: 'B2W-23435-00-00',
+    category: 'Tija Superior y Dirección',
+    material: 'Aluminio Billet Mecanizado CNC',
+    torqueNm: 'Tuerca Vástago · 105 Nm / Abrazaderas · 17 Nm',
+  },
+  Part5: {
+    label: 'Porta Número y Guardabarros Delantero',
+    oemCode: 'B2W-21511-00-00',
+    category: 'Plásticos Frontales MX',
+    material: 'Polipropileno Inyectado Yamaha Racing Blue',
+    torqueNm: 'Pernos M6 · 7 Nm',
+  },
+  Part6: {
+    label: 'Horquilla Invertida KYB 48mm y Subchasis Frontal',
+    oemCode: 'B2W-23102-00-00',
+    category: 'Horquilla KYB SSS 48mm',
+  },
+  Part7: {
+    label: 'Sistema de Escape y Silenciador Titanio',
+    oemCode: 'B2W-14610-00-00',
+    category: 'Escape Racing Titanio',
+  },
+  Part8: {
+    label: 'Cadena de Transmisión 520 O-Ring',
+    oemCode: '94568-H6114-00',
+    category: 'Cadena Reforzada 520',
+    material: 'Acero Tratado con Sellos O-Ring (114 eslabones)',
+    torqueNm: 'Holgura Off-Road · 50–55 mm',
+  },
+  Part9: {
+    label: 'Corona Trasera 49T, Piñón y Guía',
+    oemCode: 'B2W-25449-00-00',
+    category: 'Transmisión Final 49T',
+    material: 'Aluminio 7075-T6 CNC + Guía Polímero',
+    torqueNm: 'Pernos Corona M8 · 35 Nm',
+  },
+  Part10: {
+    label: 'Disco y Caliper de Freno Trasero 240mm',
+    oemCode: 'B2W-2582W-00-00',
+    category: 'Freno Trasero 240mm',
+  },
+  Part11: {
+    label: 'Disco Lobulado 270mm y Caliper Delantero',
+    oemCode: 'B2W-2581T-00-00',
+    category: 'Freno Delantero 270mm',
+  },
+  Part12: {
+    label: 'Aro Aluminio DID 21" y Maza Delantera',
+    oemCode: 'B2W-25111-00-00',
+    category: 'Rueda Delantera DID 21"',
+    material: 'Aro DID DirtStar Aluminio + Radios Acero + Maza CNC',
+    torqueNm: 'Eje Delantero · 105 Nm / Radios · 4 Nm',
+  },
+  Part13: {
+    label: 'Neumático Delantero MX 80/100-21',
+    oemCode: '94108-21015-00',
+    category: 'Neumático Delantero 21"',
+    material: 'Compuesto Motocross Intermedio/Blando',
+    torqueNm: 'Presión Off-Road · 12–13 PSI',
+  },
+  Part12_1: {
+    label: 'Aro Aluminio 19", Radios y Maza Trasera',
+    oemCode: 'B2W-25311-00-00',
+    category: 'Rueda Trasera DID 19"',
+    material: 'Aro Aluminio 7050 19" + Buje CNC reforzado',
+    torqueNm: 'Eje Trasero · 125 Nm / Radios · 4.5 Nm',
+  },
+  Part13_1: {
+    label: 'Neumático Trasero MX 110/90-19',
+    oemCode: '94111-19015-00',
+    category: 'Neumático Trasero 19"',
+    material: 'Compuesto Motocross Tracción Alta',
+    torqueNm: 'Presión Off-Road · 12 PSI',
+  },
+});
+
 export function getOemAnatomicalSpec(categoryKey) {
   return CATALOG_BY_KEY.get(categoryKey) || CATALOG_BY_KEY.get('engine_cylinder');
 }
@@ -733,15 +840,16 @@ export function classifyMeshAnatomicalPart({
   const fixedDefaultKey = DEFAULT_YZ450F_MESH_CATEGORY_MAP[nodeName];
   if (fixedDefaultKey && CATALOG_BY_KEY.has(fixedDefaultKey)) {
     const spec = getOemAnatomicalSpec(fixedDefaultKey);
+    const nodeCustom = DEFAULT_YZ450F_NODE_DESCRIPTORS[nodeName] || {};
     return {
       categoryKey: spec.key,
-      meshLabel: spec.label,
+      meshLabel: nodeCustom.label || spec.label,
       systemName: spec.systemName,
-      category: spec.category,
-      oemCode: spec.oemCode,
-      material: spec.material,
-      torqueNm: spec.torqueNm,
-      functionDesc: spec.functionDesc,
+      category: nodeCustom.category || spec.category,
+      oemCode: nodeCustom.oemCode || spec.oemCode,
+      material: nodeCustom.material || spec.material,
+      torqueNm: nodeCustom.torqueNm || spec.torqueNm,
+      functionDesc: nodeCustom.functionDesc || spec.functionDesc,
       isComposite: false,
       isFixedDefault: true,
       isCalibrated: false,
