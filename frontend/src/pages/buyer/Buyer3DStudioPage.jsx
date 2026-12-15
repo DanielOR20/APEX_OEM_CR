@@ -316,7 +316,7 @@ export function Buyer3DStudioPage() {
   // =========================================================================
   if (!activeBike) {
     return (
-      <div className="flex h-full flex-1 min-h-0 flex-col gap-3 overflow-hidden py-1">
+      <div className="flex flex-1 flex-col gap-3 py-1">
         <div className="ios-card flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 py-2.5">
           <div>
             <h1 className="text-base sm:text-lg font-bold tracking-tight text-[#09090B]">
@@ -331,8 +331,8 @@ export function Buyer3DStudioPage() {
           </span>
         </div>
 
-        <div className="flex-1 min-h-0 apple-scroll pb-6 pr-1">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-start content-start">
+        <div className="pb-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-stretch">
             {showcaseBikes.map((bike) => (
               <div
                 key={bike.slug}
@@ -435,7 +435,7 @@ export function Buyer3DStudioPage() {
       : '';
 
   return (
-    <div className="flex h-full flex-1 min-h-0 flex-col gap-2.5 overflow-hidden py-1">
+    <div className="flex flex-1 flex-col gap-2.5 py-1">
       {/* Barra superior compacta (h-12): Botón regresar + Moto activa + 4 Modos + Reset */}
       <div className="ios-card flex h-12 shrink-0 items-center justify-between gap-2 px-3">
         <div className="flex min-w-0 items-center gap-2.5">
@@ -499,7 +499,7 @@ export function Buyer3DStudioPage() {
       {/* Área principal 3 columnas a altura completa sin scroll global */}
       <div className="grid flex-1 min-h-0 gap-2.5 lg:grid-cols-12">
         {/* Columna Izquierda: Árbol de Piezas OEM */}
-        <div className="ios-card flex min-h-0 flex-col overflow-hidden p-3 lg:col-span-3">
+        <div className="ios-card flex flex-col p-3 lg:col-span-3 lg:max-h-[600px]">
           <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               <Layers className="h-4 w-4 text-[#6D28D9]" />
@@ -617,11 +617,11 @@ export function Buyer3DStudioPage() {
                 setSelectedCatalogPartId(null);
                 setAssistantError('');
               }}
-              viewportHeightClass="flex-1 min-h-0"
-              className="h-full"
+              viewportHeightClass="h-[440px] lg:h-[560px]"
+              className="w-full"
             />
           ) : (
-            <div className="ios-card-lg flex h-full min-h-0 flex-col overflow-hidden">
+            <div className="ios-card-lg flex flex-col overflow-hidden min-h-[420px]">
               <div
                 className={`relative flex flex-1 min-h-0 flex-col items-center justify-center p-5 transition-colors ${nonGlbStageBackdrop}`}
               >

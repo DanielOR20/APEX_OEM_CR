@@ -116,7 +116,7 @@ export function AdminDashboardPage() {
   const adminCharts = overview?.charts || {};
 
   return (
-    <div className="flex h-full flex-1 min-h-0 flex-col gap-3 overflow-hidden">
+    <div className="flex flex-1 flex-col gap-3">
       <section className="ios-card-lg shrink-0 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -160,7 +160,7 @@ export function AdminDashboardPage() {
       </section>
 
       {activeTab === 'resumen' && (
-        <div className="flex flex-1 min-h-0 flex-col gap-3 apple-scroll pb-6 pr-1">
+        <div className="flex flex-1 flex-col gap-3 pb-4">
           <section className="ios-card-lg p-4 sm:p-5">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <Link to="/admin/usuarios" className="ios-card p-4 hover:-translate-y-0.5">

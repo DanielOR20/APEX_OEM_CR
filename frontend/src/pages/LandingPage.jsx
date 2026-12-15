@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import {
   Search,
@@ -64,12 +65,67 @@ export function LandingPage() {
   const [activeTab, setActiveTab] = useState('explorar');
   const [currentPage, setCurrentPage] = useState(1);
   const [bccrOpen, setBccrOpen] = useState(false);
+  const [bccrPos, setBccrPos] = useState({ top: 0, left: 16, width: 320 });
   const [usdInput, setUsdInput] = useState('100');
   const [crcInput, setCrcInput] = useState('51280');
   const [partnerAgreements, setPartnerAgreements] = useState([]);
   const [agreementsLoading, setAgreementsLoading] = useState(true);
   const [agreementsError, setAgreementsError] = useState('');
   const partsScrollRef = useRef(null);
+  const bccrButtonRef = useRef(null);
+  const bccrPopoverRef = useRef(null);
+
+  const updateBccrPosition = useCallback(() => {
+    const btn = bccrButtonRef.current;
+    if (!btn) return;
+    const rect = btn.getBoundingClientRect();
+    const width = Math.min(320, Math.max(260, window.innerWidth - 24));
+    const left = Math.max(12, Math.min(rect.left, window.innerWidth - width - 12));
+    const estimatedHeight = 268;
+    const belowTop = rect.bottom + 8;
+    const aboveTop = rect.top - estimatedHeight - 8;
+    const top =
+      belowTop + estimatedHeight > window.innerHeight - 16 && aboveTop > 12
+        ? aboveTop
+        : belowTop;
+    setBccrPos({ top, left, width });
+  }, []);
+
+  useEffect(() => {
+    if (!bccrOpen) return undefined;
+    updateBccrPosition();
+
+    const handleOutsideClick = (event) => {
+      const target = event.target;
+      if (
+        bccrPopoverRef.current?.contains(target) ||
+        bccrButtonRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setBccrOpen(false);
+    };
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setBccrOpen(false);
+      }
+    };
+
+    window.addEventListener('resize', updateBccrPosition);
+    window.addEventListener('scroll', updateBccrPosition, true);
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('touchstart', handleOutsideClick);
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      window.removeEventListener('resize', updateBccrPosition);
+      window.removeEventListener('scroll', updateBccrPosition, true);
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('touchstart', handleOutsideClick);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [bccrOpen, updateBccrPosition]);
 
   const fetchParts = async (query = '', page = 1) => {
     setLoading(true);
@@ -210,7 +266,7 @@ export function LandingPage() {
   return (
     <div className="flex flex-1 flex-col gap-4">
       {/* Compact Hero + Search Header */}
-      <section className="ios-card-lg shrink-0 relative p-4 sm:p-5">
+      <section className="ios-card-lg shrink-0 relative z-30 overflow-visible p-4 sm:p-5">
         <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]">
           <div className="absolute -right-16 -top-16 h-48 w-48 rounded-full bg-[#F3E8FF] opacity-75 blur-3xl" />
         </div>
@@ -224,8 +280,16 @@ export function LandingPage() {
               </span>
               <div className="relative">
                 <button
+                  ref={bccrButtonRef}
                   type="button"
-                  onClick={() => setBccrOpen((prev) => !prev)}
+                  onClick={() => {
+                    if (!bccrOpen) {
+                      updateBccrPosition();
+                    }
+                    setBccrOpen((prev) => !prev);
+                  }}
+                  aria-expanded={bccrOpen}
+                  aria-haspopup="dialog"
                   className="inline-flex items-center gap-1.5 rounded-full border border-[#E5E7EB] bg-white px-3 py-1 font-mono-tech text-[11px] font-semibold text-[#09090B] shadow-xs transition hover:border-[#6D28D9]/45 hover:bg-[#F5F5F7]"
                 >
                   <span>USD ₡{sellRateValue.toFixed(2)}</span>
@@ -237,90 +301,103 @@ export function LandingPage() {
                   />
                 </button>
 
-                {bccrOpen && (
-                  <div className="absolute left-0 top-full z-40 mt-2 w-80 max-w-[calc(100vw-2.5rem)] rounded-2xl border border-[#E5E7EB] bg-white/95 p-3.5 shadow-xl backdrop-blur-xl">
-                    <div className="flex items-start justify-between gap-2 pb-2.5 border-b border-[#E5E7EB]">
-                      <div>
-                        <p className="text-xs font-bold text-[#09090B]">
-                          Tipo de cambio oficial BCCR
-                        </p>
-                        <p className="text-[10px] text-[#52525B]">
-                          Banco Central de Costa Rica ·{' '}
-                          {exchangeRate?.rate_date ||
-                            exchangeRate?.effective_date ||
-                            'Referencia del día'}
-                        </p>
+                {bccrOpen &&
+                  typeof document !== 'undefined' &&
+                  createPortal(
+                    <div
+                      ref={bccrPopoverRef}
+                      role="dialog"
+                      aria-label="Calculadora Tipo de Cambio Oficial BCCR"
+                      style={{
+                        top: `${bccrPos.top}px`,
+                        left: `${bccrPos.left}px`,
+                        width: `${bccrPos.width}px`,
+                      }}
+                      className="fixed z-[9999] rounded-2xl border border-[#E5E7EB] bg-white/95 p-3.5 shadow-2xl backdrop-blur-xl"
+                    >
+                      <div className="flex items-start justify-between gap-2 border-b border-[#E5E7EB] pb-2.5">
+                        <div>
+                          <p className="text-xs font-bold text-[#09090B]">
+                            Tipo de cambio oficial BCCR
+                          </p>
+                          <p className="text-[10px] text-[#52525B]">
+                            Banco Central de Costa Rica ·{' '}
+                            {exchangeRate?.rate_date ||
+                              exchangeRate?.effective_date ||
+                              'Referencia del día'}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setBccrOpen(false)}
+                          aria-label="Cerrar panel de tipo de cambio"
+                          className="rounded-full p-1 text-[#52525B] hover:bg-[#F5F5F7] hover:text-[#09090B]"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setBccrOpen(false)}
-                        aria-label="Cerrar panel de tipo de cambio"
-                        className="rounded-full p-1 text-[#52525B] hover:bg-[#F5F5F7] hover:text-[#09090B]"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
 
-                    <div className="mt-2.5 grid grid-cols-2 gap-2">
-                      <div className="rounded-xl bg-[#F5F5F7] px-3 py-2">
-                        <span className="block text-[10px] font-medium text-[#52525B]">
-                          Compra
-                        </span>
-                        <span className="font-mono-tech text-sm font-bold text-[#09090B]">
-                          ₡{buyRateValue.toFixed(2)}
-                        </span>
+                      <div className="mt-2.5 grid grid-cols-2 gap-2">
+                        <div className="rounded-xl bg-[#F5F5F7] px-3 py-2">
+                          <span className="block text-[10px] font-medium text-[#52525B]">
+                            Compra
+                          </span>
+                          <span className="font-mono-tech text-sm font-bold text-[#09090B]">
+                            ₡{buyRateValue.toFixed(2)}
+                          </span>
+                        </div>
+                        <div className="rounded-xl border border-[#6D28D9]/25 bg-[#F3E8FF]/60 px-3 py-2">
+                          <span className="block text-[10px] font-medium text-[#6D28D9]">
+                            Venta
+                          </span>
+                          <span className="font-mono-tech text-sm font-bold text-[#09090B]">
+                            ₡{sellRateValue.toFixed(2)}
+                          </span>
+                        </div>
                       </div>
-                      <div className="rounded-xl border border-[#6D28D9]/25 bg-[#F3E8FF]/60 px-3 py-2">
-                        <span className="block text-[10px] font-medium text-[#6D28D9]">
-                          Venta
-                        </span>
-                        <span className="font-mono-tech text-sm font-bold text-[#09090B]">
-                          ₡{sellRateValue.toFixed(2)}
-                        </span>
-                      </div>
-                    </div>
 
-                    <div className="mt-3 rounded-xl border border-[#E5E7EB] bg-[#F5F5F7]/60 p-2.5">
-                      <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold text-[#09090B]">
-                        <span className="inline-flex items-center gap-1">
-                          <ArrowLeftRight className="h-3 w-3 text-[#6D28D9]" />
-                          Calculadora rápida USD ⇄ CRC
-                        </span>
-                        <span className="text-[10px] font-normal text-[#52525B]">
-                          Base venta
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-2 gap-2">
-                        <label className="block">
-                          <span className="mb-0.5 block text-[10px] text-[#52525B]">
-                            Dólares (USD)
+                      <div className="mt-3 rounded-xl border border-[#E5E7EB] bg-[#F5F5F7]/60 p-2.5">
+                        <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold text-[#09090B]">
+                          <span className="inline-flex items-center gap-1">
+                            <ArrowLeftRight className="h-3 w-3 text-[#6D28D9]" />
+                            Calculadora rápida USD ⇄ CRC
                           </span>
-                          <input
-                            type="number"
-                            min="0"
-                            step="any"
-                            value={usdInput}
-                            onChange={(e) => handleUsdChange(e.target.value)}
-                            className="ios-input py-1.5 px-2.5 font-mono-tech text-xs"
-                          />
-                        </label>
-                        <label className="block">
-                          <span className="mb-0.5 block text-[10px] text-[#52525B]">
-                            Colones (CRC)
+                          <span className="text-[10px] font-normal text-[#52525B]">
+                            Base venta
                           </span>
-                          <input
-                            type="number"
-                            min="0"
-                            step="any"
-                            value={crcInput}
-                            onChange={(e) => handleCrcChange(e.target.value)}
-                            className="ios-input py-1.5 px-2.5 font-mono-tech text-xs"
-                          />
-                        </label>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <label className="block">
+                            <span className="mb-0.5 block text-[10px] text-[#52525B]">
+                              Dólares (USD)
+                            </span>
+                            <input
+                              type="number"
+                              min="0"
+                              step="any"
+                              value={usdInput}
+                              onChange={(e) => handleUsdChange(e.target.value)}
+                              className="ios-input py-1.5 px-2.5 font-mono-tech text-xs"
+                            />
+                          </label>
+                          <label className="block">
+                            <span className="mb-0.5 block text-[10px] text-[#52525B]">
+                              Colones (CRC)
+                            </span>
+                            <input
+                              type="number"
+                              min="0"
+                              step="any"
+                              value={crcInput}
+                              onChange={(e) => handleCrcChange(e.target.value)}
+                              className="ios-input py-1.5 px-2.5 font-mono-tech text-xs"
+                            />
+                          </label>
+                        </div>
                       </div>
-                    </div>
-                  </div>
-                )}
+                    </div>,
+                    document.body
+                  )}
               </div>
             </div>
 
@@ -438,7 +515,7 @@ export function LandingPage() {
       </div>
 
       {/* Tab Content Area */}
-      <div className="flex flex-1 flex-col">
+      <div className="relative z-10 flex flex-1 flex-col">
         {activeTab === 'explorar' && (
           <div className="flex flex-1 flex-col justify-between gap-4">
             {errorMsg && (
@@ -536,7 +613,7 @@ export function LandingPage() {
                           systemName={part.system_name}
                           partName={part.name}
                           alt={part.name}
-                          fit="contain"
+                          fit="cover"
                           className="h-52 w-full shrink-0 overflow-hidden rounded-t-2xl"
                         />
 

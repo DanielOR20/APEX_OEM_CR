@@ -168,7 +168,7 @@ export function AuditorDashboardPage() {
   const pagedBccr = paginateItems(bccrHistory, bccrPage, 6);
 
   return (
-    <div className="flex h-full flex-1 min-h-0 flex-col gap-3 overflow-hidden">
+    <div className="flex flex-1 flex-col gap-3">
       <section className="ios-card-lg shrink-0 p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -274,7 +274,7 @@ export function AuditorDashboardPage() {
         </div>
       </section>
 
-      <div className="flex flex-1 min-h-0 flex-col gap-3 apple-scroll pb-6 pr-1">
+      <div className="flex flex-1 flex-col gap-3 pb-4">
         {activeTab !== 'traceability' && (
           <section className="grid shrink-0 gap-3 lg:grid-cols-3 print:hidden">
             <ApexBarChartCard

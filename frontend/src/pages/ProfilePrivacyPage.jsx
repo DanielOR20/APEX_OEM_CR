@@ -309,7 +309,7 @@ export function ProfilePrivacyPage() {
   ];
 
   return (
-    <div className="flex h-full flex-1 min-h-0 flex-col gap-3 overflow-hidden">
+    <div className="flex flex-1 flex-col gap-3">
       {/* Cabecera Fija y Pestañas Apple iOS */}
       <div className="ios-card-lg shrink-0 p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -357,7 +357,7 @@ export function ProfilePrivacyPage() {
 
       {/* Pestaña 1: Perfil y Foto + Datos Personales / Dirección CR */}
       {activeTab === 'perfil' && (
-        <div className="flex-1 min-h-0 apple-scroll pb-6 pr-1 space-y-3">
+        <div className="space-y-3 pb-4">
           <section className="ios-card-lg p-5 space-y-4">
             <div className="flex flex-col gap-4 border-b border-[#E5E7EB] pb-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-4">
@@ -525,14 +525,14 @@ export function ProfilePrivacyPage() {
 
       {/* Pestaña 2: Mi Panel y Pedidos Hechos */}
       {activeTab === 'panel' && isBuyer && (
-        <div className="flex-1 min-h-0 apple-scroll pb-6 pr-1">
+        <div className="pb-4">
           <BuyerDashboardPage embedded />
         </div>
       )}
 
       {/* Pestaña 3: Seguridad (Cambio de Contraseña) y Privacidad Ley N.° 8968 (ARCO) */}
       {activeTab === 'seguridad' && (
-        <div className="flex-1 min-h-0 apple-scroll pb-6 pr-1 space-y-3">
+        <div className="space-y-3 pb-4">
           {/* Cambio de Contraseña */}
           <section className="ios-card-lg p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] pb-3">

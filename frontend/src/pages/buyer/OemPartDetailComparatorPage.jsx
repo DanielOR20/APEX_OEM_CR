@@ -512,8 +512,8 @@ export function OemPartDetailComparatorPage() {
 
   if (loading) {
     return (
-      <div className="flex h-full flex-1 min-h-0 flex-col overflow-hidden">
-        <div className="flex-1 min-h-0 apple-scroll space-y-6 pr-1">
+      <div className="flex flex-1 flex-col">
+        <div className="space-y-6">
           <div className="ios-card-lg h-[480px] animate-pulse p-8" />
           <div className="ios-card-lg h-72 animate-pulse p-8" />
         </div>
@@ -523,8 +523,8 @@ export function OemPartDetailComparatorPage() {
 
   if (errorMsg || !detail?.part) {
     return (
-      <div className="flex h-full flex-1 min-h-0 flex-col overflow-hidden">
-        <div className="flex-1 min-h-0 apple-scroll pr-1">
+      <div className="flex flex-1 flex-col">
+        <div>
           <div className="mx-auto flex min-h-full max-w-xl items-center justify-center py-6">
             <div className="ios-card-lg w-full p-8 text-center">
               <AlertCircle className="mx-auto h-8 w-8 text-red-600" />
@@ -567,7 +567,7 @@ export function OemPartDetailComparatorPage() {
   } = paginateItems(offers, offersPage, 1);
 
   return (
-    <div className="flex h-full flex-1 min-h-0 flex-col gap-3 overflow-hidden">
+    <div className="flex flex-1 flex-col gap-3">
       {/* Navegación + Pestañas Segmentadas Compactas */}
       <div className="ios-card flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 py-2.5">
         <div className="flex min-w-0 items-center gap-2.5">
@@ -612,10 +612,10 @@ export function OemPartDetailComparatorPage() {
 
       {/* Área Principal Sin Scroll */}
       {activeTab === 'visor' ? (
-        <div className="grid flex-1 min-h-0 gap-3 xl:grid-cols-12 overflow-hidden">
+        <div className="grid flex-1 gap-3 xl:grid-cols-12 items-start">
           {/* Visor 3D interactivo .glb para Yamaha o Vista Técnica Limpia para otras marcas */}
           {showInteractiveGlbViewer ? (
-            <div className="xl:col-span-7 flex h-full min-h-0 flex-col">
+            <div className="xl:col-span-7 flex flex-col">
               <OemAssemblyViewer3D
                 title={`${part.motorcycle?.brand || 'Yamaha'} ${part.motorcycle?.model || ''} · ${part.system_name}`}
                 selectedMeshNodeId={part.mesh_node_id}
@@ -624,8 +624,8 @@ export function OemPartDetailComparatorPage() {
                 candidateGlbUrls={isYamahaPart ? DEFAULT_STAR_GLB_CANDIDATES : [uploadedGlbUrl]}
                 hideSideInspector={true}
                 onSelectNode={(nodeMeta) => setSelected3DNode(nodeMeta)}
-                viewportHeightClass="flex-1 min-h-0"
-                className="flex-1 min-h-0 h-full"
+                viewportHeightClass="h-[440px] lg:h-[540px]"
+                className="w-full"
               />
               {selected3DNode && (
                 <div className="mt-1.5 flex shrink-0 items-center justify-between rounded-xl border border-[#E5E7EB] bg-white px-3 py-1.5 text-[11px]">
@@ -699,8 +699,8 @@ export function OemPartDetailComparatorPage() {
           )}
 
           {/* Derecha: Galería de Estudio + Ficha Técnica OEM */}
-          <div className="ios-card-lg xl:col-span-5 flex h-full min-h-0 flex-col justify-between gap-3 overflow-hidden p-5">
-            <div className="space-y-3 apple-scroll pb-6 pr-1 flex-1 min-h-0">
+          <div className="ios-card-lg xl:col-span-5 flex flex-col justify-between gap-3 p-5">
+            <div className="space-y-3">
               <div className="relative overflow-hidden rounded-2xl border border-[#E5E7EB]">
                 <PartImage
                   src={part.image_url}
@@ -898,7 +898,7 @@ export function OemPartDetailComparatorPage() {
         </div>
       ) : (
         /* TAB COMPARADOR MULTI-OFERTA ANCHO COMPLETO */
-        <section className="ios-card-lg flex flex-1 min-h-0 flex-col justify-between gap-3 overflow-hidden p-4">
+        <section className="ios-card-lg flex flex-1 flex-col justify-between gap-3 p-4">
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] pb-3">
             <div>
               <h2 className="text-base font-bold text-[#09090B]">

@@ -941,12 +941,12 @@ export function OemCatalogExplorerPage() {
                         </div>
 
                         <div className="flex items-center gap-3">
-                          <div className="h-20 w-24 shrink-0 overflow-hidden rounded-xl border border-[#E5E7EB] bg-[#F8F8FA] p-1">
+                          <div className="h-20 w-24 shrink-0 overflow-hidden rounded-xl border border-[#E5E7EB] bg-[#F5F5F7]">
                             <PartImage
                               src={item.image_url}
                               alt={item.name}
                               category={item.category}
-                              fit="contain"
+                              fit="cover"
                               compact
                               className="h-full w-full border-0"
                             />
@@ -1079,7 +1079,7 @@ export function OemCatalogExplorerPage() {
                           systemName={item.category}
                           partName={item.title}
                           alt={item.title}
-                          fit="contain"
+                          fit="cover"
                           className="h-52 w-full shrink-0 overflow-hidden rounded-t-2xl"
                         />
 
@@ -1218,7 +1218,7 @@ export function OemCatalogExplorerPage() {
                         systemName={part.system_name}
                         partName={part.name}
                         alt={part.name}
-                        fit="contain"
+                        fit="cover"
                         className="h-52 w-full shrink-0 overflow-hidden rounded-t-2xl"
                       />
 

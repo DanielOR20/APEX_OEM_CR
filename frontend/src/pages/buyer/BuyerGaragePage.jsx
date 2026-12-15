@@ -592,7 +592,7 @@ export function BuyerGaragePage() {
     ) || null;
 
   return (
-    <div className="flex h-full flex-1 min-h-0 flex-col gap-3 overflow-hidden">
+    <div className="flex flex-1 flex-col gap-3">
       {/* Encabezado Compacto con Acción en Modal */}
       <section className="ios-card-lg shrink-0 p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -636,7 +636,7 @@ export function BuyerGaragePage() {
       </section>
 
       {/* Lista Paginada de Motos en Garaje */}
-      <div className="flex flex-1 min-h-0 flex-col justify-between gap-2.5 overflow-hidden">
+      <div className="flex flex-1 flex-col justify-between gap-3">
         {loading ? (
           <div className="grid flex-1 min-h-0 gap-4 md:grid-cols-2">
             {[1, 2].map((s) => (
@@ -659,7 +659,7 @@ export function BuyerGaragePage() {
             </button>
           </div>
         ) : (
-          <div className="flex-1 min-h-0 apple-scroll pb-6 pr-1">
+          <div className="pb-2">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start content-start">
               {pageItems.map((entry) => {
                 const moto = entry.motorcycle || {};

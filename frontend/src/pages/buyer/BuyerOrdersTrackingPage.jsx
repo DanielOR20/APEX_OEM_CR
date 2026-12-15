@@ -394,7 +394,7 @@ export function BuyerOrdersTrackingPage() {
   } = paginateItems(claims, claimsPage, 4);
 
   return (
-    <div className="flex h-full flex-1 min-h-0 flex-col gap-3 overflow-hidden">
+    <div className="flex flex-1 flex-col gap-3">
       <section className="ios-card-lg shrink-0 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -463,10 +463,10 @@ export function BuyerOrdersTrackingPage() {
             Todavía no registras órdenes confirmadas en la plataforma.
           </div>
         ) : (
-          <div className="grid flex-1 min-h-0 gap-4 lg:grid-cols-12 overflow-hidden">
-            {/* Lista izquierda paginada con scroll interno */}
-            <div className="ios-card-lg lg:col-span-5 flex h-full min-h-0 flex-col justify-between gap-2 overflow-hidden p-3.5">
-              <div className="flex-1 min-h-0 apple-scroll pb-6 pr-1">
+          <div className="grid flex-1 gap-4 lg:grid-cols-12 items-start">
+            {/* Lista izquierda paginada */}
+            <div className="ios-card-lg lg:col-span-5 flex flex-col justify-between gap-2 p-3.5">
+              <div className="pb-2">
                 <div className="space-y-2.5 content-start">
                   {pagedOrders.map((order) => {
                     const isSelected = Number(order.id) === Number(selectedOrderId);
@@ -532,9 +532,9 @@ export function BuyerOrdersTrackingPage() {
             </div>
 
             {/* Detalle derecha: Resumen, Guía, Línea de Tiempo Vertical Apple y Botones */}
-            <div className="ios-card-lg lg:col-span-7 flex h-full min-h-0 flex-col overflow-hidden p-4">
+            <div className="ios-card-lg lg:col-span-7 flex flex-col p-4">
               {activeOrder && (
-                <div className="flex-1 min-h-0 apple-scroll pb-6 pr-1 space-y-3.5">
+                <div className="space-y-3.5 pb-2">
                   {/* Encabezado de orden y acciones rápidas */}
                   <div className="flex flex-wrap items-start justify-between gap-2.5 border-b border-[#E5E7EB] pb-3">
                     <div>
@@ -807,7 +807,7 @@ export function BuyerOrdersTrackingPage() {
         )
       ) : (
         /* TAB GARANTÍAS Y RECLAMOS POSTVENTA */
-        <div className="ios-card-lg flex flex-1 min-h-0 flex-col justify-between gap-3 overflow-hidden p-5">
+        <div className="ios-card-lg flex flex-1 flex-col justify-between gap-3 p-5">
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-base font-bold text-[#09090B]">
@@ -856,7 +856,7 @@ export function BuyerOrdersTrackingPage() {
               No tienes reclamos abiertos ni históricos.
             </div>
           ) : (
-            <div className="flex-1 min-h-0 apple-scroll pb-6 pr-1">
+            <div className="pb-2">
               <div className="grid gap-3 md:grid-cols-2 items-start content-start">
                 {pagedClaims.map((claim) => (
                   <div

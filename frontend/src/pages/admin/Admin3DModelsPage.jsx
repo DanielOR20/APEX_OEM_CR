@@ -245,7 +245,7 @@ export function Admin3DModelsPage() {
   } = paginateItems(registeredAssets, assetsPage, 4);
 
   return (
-    <div className="flex h-full flex-1 min-h-0 flex-col gap-3 overflow-hidden">
+    <div className="flex flex-1 flex-col gap-3">
       <section className="ios-card-lg shrink-0 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -307,9 +307,9 @@ export function Admin3DModelsPage() {
         )}
       </section>
 
-      <div className="grid flex-1 min-h-0 gap-4 lg:grid-cols-12 overflow-hidden">
+      <div className="grid flex-1 gap-4 lg:grid-cols-12 items-start">
         {/* Columna Izquierda con Tabs Segmentados */}
-        <div className="ios-card-lg lg:col-span-5 flex h-full min-h-0 flex-col justify-between gap-3 overflow-hidden p-4">
+        <div className="ios-card-lg lg:col-span-5 flex flex-col justify-between gap-3 p-4">
           <div className="shrink-0">
             <IosSegmentedTabs
               value={leftTab}
@@ -325,7 +325,7 @@ export function Admin3DModelsPage() {
           {leftTab === 'upload' && (
             <form
               onSubmit={handleRegisterModel3D}
-              className="flex flex-1 min-h-0 flex-col justify-between gap-2.5 overflow-hidden"
+              className="flex flex-1 flex-col justify-between gap-3"
             >
               <div className="space-y-2.5">
                 <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[#6D28D9]/40 bg-[#F3E8FF]/25 p-4 text-center hover:bg-[#F3E8FF]/45 transition">
@@ -430,7 +430,7 @@ export function Admin3DModelsPage() {
           {leftTab === 'link' && (
             <form
               onSubmit={handleLinkNewOemPart}
-              className="flex flex-1 min-h-0 flex-col justify-between gap-2.5 overflow-hidden"
+              className="flex flex-1 flex-col justify-between gap-3"
             >
               <div className="space-y-3">
                 <p className="rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] p-2.5 text-[11px] text-[#52525B]">
@@ -506,8 +506,8 @@ export function Admin3DModelsPage() {
           )}
 
           {leftTab === 'assets' && (
-            <div className="flex flex-1 min-h-0 flex-col justify-between gap-2 overflow-hidden">
-              <div className="flex-1 min-h-0 space-y-2 overflow-hidden">
+            <div className="flex flex-1 flex-col justify-between gap-2">
+              <div className="space-y-2">
                 {pagedAssets.map((asset) => (
                   <button
                     key={asset.id}
@@ -541,15 +541,15 @@ export function Admin3DModelsPage() {
           )}
         </div>
 
-        {/* Columna Derecha: Previsualización en Vivo Sin Scroll */}
-        <div className="lg:col-span-7 flex h-full min-h-0 flex-col">
+        {/* Columna Derecha: Previsualización en Vivo */}
+        <div className="lg:col-span-7 flex flex-col">
           <OemAssemblyViewer3D
             title="Previsualización en Vivo del Modelo 3D"
             model3DAsset={glbUrl ? { glb_url: glbUrl } : createdModelAsset}
             candidateGlbUrls={DEFAULT_STAR_GLB_CANDIDATES}
             hideSideInspector={true}
-            viewportHeightClass="flex-1 min-h-0"
-            className="flex-1 min-h-0 h-full"
+            viewportHeightClass="h-[460px] lg:h-[560px]"
+            className="w-full"
             onSelectNode={(nodeMeta) => {
               if (nodeMeta?.id) {
                 setLinkMeshNodeId(nodeMeta.id);
