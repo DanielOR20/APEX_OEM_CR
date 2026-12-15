@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   STORAGE_USER_KEY,
   CANONICAL_USER_KEY,
@@ -31,8 +31,10 @@ export function AuthProvider({ children }) {
   const [token, setToken] = useState(() => getInMemoryAuthToken());
   const [user, setUser] = useState(() => readStoredUser());
   const [loading, setLoading] = useState(true);
+  const sessionEpochRef = useRef(0);
 
   const persistSession = useCallback((nextToken, nextUser) => {
+    sessionEpochRef.current += 1;
     const cleanUser = nextUser ? normalizeUser(nextUser) : null;
     syncSessionStorageAliases(undefined, cleanUser || undefined);
     if (nextToken) {
@@ -45,15 +47,30 @@ export function AuthProvider({ children }) {
   }, []);
 
   const clearSession = useCallback(() => {
+    sessionEpochRef.current += 1;
     clearInMemoryAuthToken();
     syncSessionStorageAliases(null, null);
+    for (const store of [globalThis?.localStorage, globalThis?.sessionStorage]) {
+      if (!store) continue;
+      for (const key of [STORAGE_USER_KEY, CANONICAL_USER_KEY, 'apex_token', 'apex_oem_cr_token']) {
+        try {
+          store.removeItem(key);
+        } catch {
+          // Ignora bloqueos de almacenamiento del navegador
+        }
+      }
+    }
     setToken(null);
     setUser(null);
   }, []);
 
   const refreshProfile = useCallback(async () => {
+    const epochAtStart = sessionEpochRef.current;
     try {
       const profile = await authService.getCurrentProfile({ silent: true });
+      if (epochAtStart !== sessionEpochRef.current) {
+        return null;
+      }
       if (profile) {
         syncSessionStorageAliases(undefined, profile);
         setUser(profile);
@@ -62,7 +79,9 @@ export function AuthProvider({ children }) {
       clearSession();
       return null;
     } catch {
-      clearSession();
+      if (epochAtStart === sessionEpochRef.current) {
+        clearSession();
+      }
       return null;
     } finally {
       setLoading(false);
@@ -136,15 +155,17 @@ export function AuthProvider({ children }) {
     [persistSession]
   );
 
-  const logout = useCallback(async () => {
-    try {
-      if (user || getInMemoryAuthToken()) {
-        await authService.logout();
-      }
-    } catch {
-      // Limpia sesión local incluso si el token expiró
-    } finally {
-      clearSession();
+  const logout = useCallback(() => {
+    const tokenSnapshot = getInMemoryAuthToken();
+    const hadSession = Boolean(user || tokenSnapshot);
+
+    // 1. Limpieza síncrona instantánea (0 ms) sin esperar la respuesta del backend
+    clearSession();
+
+    // 2. Invalidación silenciosa en segundo plano (timeout 3000 ms, fire-and-forget)
+    if (hadSession) {
+      const headers = tokenSnapshot ? { Authorization: `Bearer ${tokenSnapshot}` } : undefined;
+      Promise.resolve(authService.logout({ timeout: 3000, headers })).catch(() => {});
     }
   }, [user, clearSession]);
 

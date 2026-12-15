@@ -27,6 +27,15 @@ export const catalogRepository = {
 
     const { rows, count } = await MotorcycleCatalog.findAndCountAll({
       where,
+      include: [
+        {
+          model: Model3DAsset,
+          as: 'models3D',
+          where: { is_active: true },
+          required: false,
+        },
+      ],
+      distinct: true,
       order: [
         ['brand', 'ASC'],
         ['model', 'ASC'],
@@ -134,6 +143,7 @@ export const catalogRepository = {
     q,
     search,
     verification_level,
+    image_filter,
     page = 1,
     limit = 25,
   } = {}) {
@@ -153,6 +163,19 @@ export const catalogRepository = {
     const hasMotoFilter = Object.keys(motoWhere).length > 0;
 
     const andConditions = [];
+    if (image_filter === 'external') {
+      andConditions.push({
+        [Op.or]: [
+          { image_url: { [Op.is]: null } },
+          { image_url: '' },
+          { image_url: { [Op.like]: 'http%' } },
+        ],
+      });
+    } else if (image_filter === 'missing') {
+      andConditions.push({
+        [Op.or]: [{ image_url: { [Op.is]: null } }, { image_url: '' }],
+      });
+    }
     if (oem_code) {
       const codeTerm = `%${String(oem_code).trim()}%`;
       andConditions.push({

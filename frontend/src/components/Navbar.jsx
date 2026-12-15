@@ -246,10 +246,10 @@ export function Navbar({ assistantOpen = false, onToggleAssistant } = {}) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [mobileOpen]);
 
-  const handleLogout = async () => {
+  const handleLogout = () => {
     setMobileOpen(false);
-    await logout();
-    navigate('/login');
+    logout();
+    navigate('/login', { replace: true });
   };
 
   const renderSidebarContent = (isDrawer = false) => (

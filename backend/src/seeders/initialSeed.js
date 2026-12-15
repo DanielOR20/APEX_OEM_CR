@@ -366,6 +366,7 @@ async function seedCatalogGarageAnd3D(buyerUser) {
 
   const ktmMoto = vehicles['KTM_300 EXC TPI'];
   const yamahaMoto = vehicles['Yamaha_YZ250F'];
+  const yamaha450Moto = vehicles['Yamaha_YZ450F'];
   const husqMoto = vehicles['Husqvarna_FE 350'];
   const hondaMoto = vehicles['Honda_CRF450R'];
   const kawasakiMoto = vehicles['Kawasaki_KX250'];
@@ -392,8 +393,19 @@ async function seedCatalogGarageAnd3D(buyerUser) {
     },
   });
 
-  // Modelos 3D (.glb) por sistema mecánico
+  // Modelos 3D (.glb) por sistema mecánico y vehículo principal
   const assetsSpec = [
+    ...(yamaha450Moto
+      ? [
+          {
+            key: 'yamaha_yz450f_full',
+            motorcycle_id: yamaha450Moto.id,
+            system_name: 'Motocicleta Completa OEM',
+            glb_url: '/models/yamaha-yz450f.glb',
+            version: '2.0.0',
+          },
+        ]
+      : []),
     {
       key: 'motor',
       motorcycle_id: ktmMoto.id,

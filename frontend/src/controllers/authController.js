@@ -277,6 +277,10 @@ export function useAuthController() {
     [auth.user]
   );
 
+  const logout = useCallback(() => {
+    auth.logout();
+  }, [auth.logout]);
+
   return {
     user: auth.user,
     token: auth.token,
@@ -284,7 +288,7 @@ export function useAuthController() {
     isAuthenticated: auth.isAuthenticated,
     isDeliveryProfileReady,
     refreshProfile: auth.refreshProfile,
-    logout: auth.logout,
+    logout,
     resolveRoleDashboardPath,
     extractControllerError,
     executeLogin,

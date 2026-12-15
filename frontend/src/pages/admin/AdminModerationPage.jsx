@@ -24,12 +24,12 @@ import {
   getFriendlyModerationStatus,
 } from '../../controllers/workshopAndAdminController';
 import {
-  IosModal,
   IosPagination,
   IosSegmentedTabs,
   paginateItems,
   scrollWindowToTop,
 } from '../../components/ui/IosUiControls';
+import { AdminPartPhotoModal } from '../../components/AdminPartPhotoModal.jsx';
 import { PartImage } from '../../components/PartImage';
 
 function resolveEvidenceUrl(rawUrl) {
@@ -55,19 +55,16 @@ export function AdminModerationPage() {
   const [wsPage, setWsPage] = useState(1);
   const [invPage, setInvPage] = useState(1);
 
-  // Gestión manual de Fotos Curadas del Catálogo OEM
+  // Gestión manual de Fotos del Catálogo OEM
   const [catalogParts, setCatalogParts] = useState([]);
   const [catalogTotal, setCatalogTotal] = useState(0);
   const [catalogPage, setCatalogPage] = useState(1);
   const [partSearchInput, setPartSearchInput] = useState('');
   const [appliedPartSearch, setAppliedPartSearch] = useState('');
+  const [partImageFilter, setPartImageFilter] = useState('all');
   const [loadingCatalogParts, setLoadingCatalogParts] = useState(false);
 
-  const [curatedGallery, setCuratedGallery] = useState({ categories: {}, allImages: [] });
-  const [galleryLoaded, setGalleryLoaded] = useState(false);
   const [editingPhotoPart, setEditingPhotoPart] = useState(null);
-  const [selectedFolder, setSelectedFolder] = useState('all');
-  const [savingPartImage, setSavingPartImage] = useState(false);
 
   const loadQueues = async () => {
     setLoading(true);
@@ -91,42 +88,37 @@ export function AdminModerationPage() {
     loadQueues();
   }, []);
 
-  const loadCatalogParts = useCallback(async (pageNum = 1, queryText = appliedPartSearch) => {
-    setLoadingCatalogParts(true);
-    setErrorMsg('');
-    try {
-      const res = await workshopAndAdminController.service.searchOemCatalogParts({
-        q: String(queryText || '').trim() || undefined,
-        limit: 9,
-        page: pageNum,
-      });
-      setCatalogParts(Array.isArray(res?.items) ? res.items : []);
-      setCatalogTotal(Number(res?.total || 0));
-      setCatalogPage(Number(res?.page || pageNum));
-    } catch (err) {
-      const apiErr = workshopAndAdminController.extractError(err);
-      setErrorMsg(apiErr.message || 'No se pudieron cargar los repuestos del catálogo OEM.');
-    } finally {
-      setLoadingCatalogParts(false);
-    }
-  }, [appliedPartSearch]);
-
-  const ensureCuratedGalleryLoaded = useCallback(async () => {
-    if (galleryLoaded) return;
-    try {
-      const gallery = await workshopAndAdminController.service.getCuratedCatalogImages();
-      setCuratedGallery(gallery || { categories: {}, allImages: [] });
-      setGalleryLoaded(true);
-    } catch (err) {
-      const apiErr = workshopAndAdminController.extractError(err);
-      setErrorMsg(apiErr.message || 'No fue posible cargar las fotografías curadas.');
-    }
-  }, [galleryLoaded]);
+  const loadCatalogParts = useCallback(
+    async (
+      pageNum = 1,
+      queryText = appliedPartSearch,
+      imageFilter = partImageFilter
+    ) => {
+      setLoadingCatalogParts(true);
+      setErrorMsg('');
+      try {
+        const res = await workshopAndAdminController.service.searchOemCatalogParts({
+          q: String(queryText || '').trim() || undefined,
+          image_filter: imageFilter && imageFilter !== 'all' ? imageFilter : undefined,
+          limit: 9,
+          page: pageNum,
+        });
+        setCatalogParts(Array.isArray(res?.items) ? res.items : []);
+        setCatalogTotal(Number(res?.total || 0));
+        setCatalogPage(Number(res?.page || pageNum));
+      } catch (err) {
+        const apiErr = workshopAndAdminController.extractError(err);
+        setErrorMsg(apiErr.message || 'No se pudieron cargar los repuestos del catálogo OEM.');
+      } finally {
+        setLoadingCatalogParts(false);
+      }
+    },
+    [appliedPartSearch, partImageFilter]
+  );
 
   useEffect(() => {
     if (activeTab === 'photos') {
-      loadCatalogParts(catalogPage, appliedPartSearch);
-      ensureCuratedGalleryLoaded();
+      loadCatalogParts(catalogPage, appliedPartSearch, partImageFilter);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab]);
@@ -135,61 +127,30 @@ export function AdminModerationPage() {
     e.preventDefault();
     const clean = partSearchInput.trim();
     setAppliedPartSearch(clean);
-    loadCatalogParts(1, clean);
+    loadCatalogParts(1, clean, partImageFilter);
     scrollWindowToTop('smooth');
   };
 
-  const handleOpenPhotoPicker = async (part) => {
+  const handleOpenPhotoPicker = (part) => {
     setEditingPhotoPart(part);
     setErrorMsg('');
     setSuccessMsg('');
-    const currentPath = String(part?.image_url || '');
-    const match = currentPath.match(/^\/images\/parts\/([a-z0-9-]+)\//i);
-    setSelectedFolder(match ? match[1] : 'all');
-    await ensureCuratedGalleryLoaded();
   };
 
-  const handleSelectCuratedPhoto = async (photoPath) => {
-    if (!editingPhotoPart?.id || savingPartImage) return;
-    setSavingPartImage(true);
-    setErrorMsg('');
-    setSuccessMsg('');
-    try {
-      const updated = await workshopAndAdminController.service.updateCatalogPartImage(
-        editingPhotoPart.id,
-        photoPath
-      );
-      setCatalogParts((prev) =>
-        prev.map((item) =>
-          Number(item.id) === Number(editingPhotoPart.id)
-            ? { ...item, image_url: updated?.image_url || photoPath }
-            : item
-        )
-      );
-      setSuccessMsg(
-        `Fotografía de "${editingPhotoPart.oem_code} · ${editingPhotoPart.name}" actualizada en MySQL a ${photoPath}.`
-      );
-      setEditingPhotoPart(null);
-    } catch (err) {
-      const apiErr = workshopAndAdminController.extractError(err);
-      setErrorMsg(apiErr.message || 'No fue posible actualizar la foto del repuesto OEM.');
-    } finally {
-      setSavingPartImage(false);
-    }
+  const handlePhotoSaved = (updatedPart, nextUrl) => {
+    const resolvedUrl = updatedPart?.image_url || nextUrl;
+    setCatalogParts((prev) =>
+      prev.map((item) =>
+        Number(item.id) === Number(editingPhotoPart?.id)
+          ? { ...item, image_url: resolvedUrl }
+          : item
+      )
+    );
+    setSuccessMsg(
+      `Fotografía de "${editingPhotoPart?.oem_code || ''} · ${editingPhotoPart?.name || ''}" actualizada en MySQL (${resolvedUrl}).`
+    );
+    setEditingPhotoPart(null);
   };
-
-  const folderKeys = useMemo(
-    () => Object.keys(curatedGallery?.categories || {}),
-    [curatedGallery]
-  );
-
-  const visibleGalleryImages = useMemo(() => {
-    if (selectedFolder === 'all') {
-      return Array.isArray(curatedGallery?.allImages) ? curatedGallery.allImages : [];
-    }
-    const cat = curatedGallery?.categories?.[selectedFolder];
-    return Array.isArray(cat?.photos) ? cat.photos : [];
-  }, [curatedGallery, selectedFolder]);
 
   const catalogTotalPages = Math.max(1, Math.ceil(catalogTotal / 9));
 
@@ -348,8 +309,7 @@ export function AdminModerationPage() {
               type="button"
               onClick={() => {
                 if (activeTab === 'photos') {
-                  loadCatalogParts(catalogPage, appliedPartSearch);
-                  ensureCuratedGalleryLoaded();
+                  loadCatalogParts(catalogPage, appliedPartSearch, partImageFilter);
                 } else {
                   loadQueues();
                 }
@@ -786,7 +746,22 @@ export function AdminModerationPage() {
               />
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={partImageFilter}
+                aria-label="Filtrar estado de fotografía"
+                onChange={(e) => {
+                  const nextFilter = e.target.value;
+                  setPartImageFilter(nextFilter);
+                  loadCatalogParts(1, appliedPartSearch, nextFilter);
+                }}
+                className="ios-input w-full sm:w-56 py-1.5 text-xs"
+              >
+                <option value="all">Todas las piezas</option>
+                <option value="external">Externas (https) o sin foto</option>
+                <option value="missing">Solo sin foto asignada</option>
+              </select>
+
               <button
                 type="submit"
                 disabled={loadingCatalogParts}
@@ -794,13 +769,14 @@ export function AdminModerationPage() {
               >
                 Buscar
               </button>
-              {appliedPartSearch && (
+              {(appliedPartSearch || partImageFilter !== 'all') && (
                 <button
                   type="button"
                   onClick={() => {
                     setPartSearchInput('');
                     setAppliedPartSearch('');
-                    loadCatalogParts(1, '');
+                    setPartImageFilter('all');
+                    loadCatalogParts(1, '', 'all');
                     scrollWindowToTop('smooth');
                   }}
                   className="ios-btn-secondary px-3 py-1.5 text-xs"
@@ -877,118 +853,18 @@ export function AdminModerationPage() {
             totalPages={catalogTotalPages}
             totalItems={catalogTotal}
             itemLabel="piezas del catálogo"
-            onPageChange={(nextP) => loadCatalogParts(nextP, appliedPartSearch)}
+            onPageChange={(nextP) => loadCatalogParts(nextP, appliedPartSearch, partImageFilter)}
           />
         </section>
       )}
 
-      {/* Selector Visual de Fotos Curadas */}
-      <IosModal
+      {/* Modal unificado URL / Archivo / Galería Curada (createPortal z-[9999]) */}
+      <AdminPartPhotoModal
         open={Boolean(editingPhotoPart)}
-        onClose={() => !savingPartImage && setEditingPhotoPart(null)}
-        title={
-          editingPhotoPart
-            ? `Cambiar Foto · ${editingPhotoPart.oem_code}`
-            : 'Selector Visual de Fotos Curadas'
-        }
-        subtitle={editingPhotoPart ? editingPhotoPart.name : 'Galería Curada APEX OEM CR'}
-        maxWidth="max-w-4xl"
-      >
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <select
-              value={selectedFolder}
-              onChange={(e) => setSelectedFolder(e.target.value)}
-              aria-label="Filtrar carpeta de fotografías curadas"
-              className="ios-input w-full sm:w-72 py-1.5 text-xs"
-            >
-              <option value="all">
-                Todas las carpetas ({curatedGallery?.allImages?.length || 0} fotos)
-              </option>
-              {folderKeys.map((key) => (
-                <option key={key} value={key}>
-                  {curatedGallery.categories[key]?.label || key} (
-                  {curatedGallery.categories[key]?.photos?.length || 0})
-                </option>
-              ))}
-            </select>
-
-            <div className="flex flex-wrap gap-1.5">
-              {['all', 'expo', 'cylinders', 'pistons', 'cooling', 'fork', 'drivetrain', 'clutch', 'efi', 'filters', 'brakes-disc'].map(
-                (quickKey) =>
-                  (quickKey === 'all' || curatedGallery?.categories?.[quickKey]) && (
-                    <button
-                      key={quickKey}
-                      type="button"
-                      onClick={() => setSelectedFolder(quickKey)}
-                      className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
-                        selectedFolder === quickKey
-                          ? 'bg-[#6D28D9] text-white'
-                          : 'bg-[#F5F5F7] text-[#52525B] hover:text-[#09090B]'
-                      }`}
-                    >
-                      {quickKey === 'all' ? 'Todas' : quickKey}
-                    </button>
-                  )
-              )}
-            </div>
-          </div>
-
-          {savingPartImage && (
-            <div className="flex items-center gap-2 rounded-xl border border-[#DDD6FE] bg-[#F5F3FF] px-3 py-2 text-xs font-semibold text-[#6D28D9]">
-              <Loader2 className="h-4 w-4 animate-spin" />
-              Guardando nueva fotografía oficial en MySQL...
-            </div>
-          )}
-
-          {visibleGalleryImages.length === 0 ? (
-            <div className="rounded-xl border border-[#E5E7EB] bg-[#F5F5F7] p-8 text-center text-xs text-[#52525B]">
-              No hay imágenes curadas en esta categoría.
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
-              {visibleGalleryImages.map((photo) => {
-                const isCurrent = editingPhotoPart?.image_url === photo.path;
-                return (
-                  <button
-                    key={photo.path}
-                    type="button"
-                    disabled={savingPartImage}
-                    onClick={() => handleSelectCuratedPhoto(photo.path)}
-                    className={`group flex flex-col overflow-hidden rounded-2xl border p-2 text-left transition hover:-translate-y-0.5 ${
-                      isCurrent
-                        ? 'border-[#6D28D9] bg-[#F5F3FF] ring-2 ring-[#6D28D9]/25'
-                        : 'border-[#E5E7EB] bg-white hover:border-[#6D28D9]/50'
-                    }`}
-                  >
-                    <div className="aspect-[4/3] w-full overflow-hidden rounded-xl bg-[#F5F5F7]">
-                      <img
-                        src={photo.path}
-                        alt={photo.title || photo.path}
-                        loading="lazy"
-                        className="h-full w-full object-cover transition group-hover:scale-105"
-                      />
-                    </div>
-                    <div className="mt-1.5 space-y-0.5 px-0.5">
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="rounded bg-[#F3E8FF] px-1.5 py-0.5 font-mono-tech text-[9px] font-bold text-[#6D28D9]">
-                          {photo.category}
-                        </span>
-                        {isCurrent && (
-                          <span className="text-[9px] font-bold text-emerald-700">Actual</span>
-                        )}
-                      </div>
-                      <p className="truncate font-mono-tech text-[10px] text-[#52525B]" title={photo.path}>
-                        {photo.path.replace('/images/parts/', '')}
-                      </p>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </IosModal>
+        part={editingPhotoPart}
+        onClose={() => setEditingPhotoPart(null)}
+        onSaved={handlePhotoSaved}
+      />
     </div>
   );
 }

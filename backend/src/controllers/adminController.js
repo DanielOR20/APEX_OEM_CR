@@ -203,3 +203,19 @@ export async function updateCatalogPartImage(req, res, next) {
     return next(error);
   }
 }
+
+export async function updatePartCustomImage(req, res, next) {
+  try {
+    const updated = await adminModerationService.updateOemPartImageFlexible(
+      req.user.id,
+      req.params.id,
+      {
+        imageUrl: req.body?.image_url,
+        uploadedFile: req.file || null,
+      }
+    );
+    return res.status(200).json({ success: true, data: updated });
+  } catch (error) {
+    return next(error);
+  }
+}

@@ -19,6 +19,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { catalogController, ITEMS_PER_PAGE } from '../../controllers/catalogController.js';
+import { useAuth } from '../../context/AuthContext.jsx';
 import {
   IosPagination,
   IosSegmentedTabs,
@@ -26,6 +27,7 @@ import {
   paginateItems,
   scrollWindowToTop,
 } from '../../components/ui/IosUiControls';
+import { AdminPartPhotoModal } from '../../components/AdminPartPhotoModal.jsx';
 import { PartImage } from '../../components/PartImage';
 import { PartVisualIdentifierModal } from '../../components/PartVisualIdentifierModal';
 
@@ -73,6 +75,8 @@ function formatCrc(amount) {
 }
 
 export function OemCatalogExplorerPage() {
+  const { user } = useAuth();
+  const isAdminUser = user?.role === 'admin';
   const [searchParams, setSearchParams] = useSearchParams();
 
   const tabParam = searchParams.get('tab');
@@ -139,6 +143,7 @@ export function OemCatalogExplorerPage() {
     }
   });
   const [visualIdentifierOpen, setVisualIdentifierOpen] = useState(false);
+  const [editingAdminPart, setEditingAdminPart] = useState(null);
 
   const resolveBikeLabel = (motoId) => {
     if (!motoId) return '';
@@ -1292,7 +1297,18 @@ export function OemCatalogExplorerPage() {
                             </span>
                           </div>
 
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            {isAdminUser && (
+                              <button
+                                type="button"
+                                onClick={() => setEditingAdminPart(part)}
+                                className="inline-flex shrink-0 items-center justify-center gap-1 rounded-xl border border-[#DDD6FE] bg-[#FAF5FF] px-2.5 py-1.5 text-[11px] font-semibold text-[#6D28D9] transition hover:border-[#6D28D9]"
+                              >
+                                <Camera className="h-3 w-3" />
+                                Cambiar foto
+                              </button>
+                            )}
+
                             <button
                               type="button"
                               onClick={() => handleAddWishlist(part)}
@@ -1342,6 +1358,26 @@ export function OemCatalogExplorerPage() {
         vehicles={catalogVehicles}
         defaultMotorcycleId={selectedMotoId}
       />
+
+      {isAdminUser && (
+        <AdminPartPhotoModal
+          open={Boolean(editingAdminPart)}
+          part={editingAdminPart}
+          onClose={() => setEditingAdminPart(null)}
+          onSaved={(updated, nextUrl) => {
+            const resolvedUrl = updated?.image_url || nextUrl;
+            setParts((prev) =>
+              prev.map((item) =>
+                Number(item.id) === Number(editingAdminPart?.id)
+                  ? { ...item, image_url: resolvedUrl }
+                  : item
+              )
+            );
+            setToastMsg(`Fotografía OEM actualizada (${resolvedUrl}).`);
+            setEditingAdminPart(null);
+          }}
+        />
+      )}
     </div>
   );
 }

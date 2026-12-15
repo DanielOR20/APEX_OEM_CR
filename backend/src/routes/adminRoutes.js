@@ -18,9 +18,11 @@ import {
   settleLoyaltyVoucher,
   listCuratedCatalogImages,
   updateCatalogPartImage,
+  updatePartCustomImage,
 } from '../controllers/adminController.js';
 import { verifyAdminAccess } from '../controllers/rbacController.js';
 import { authenticateJWT, authorizeRoles } from '../middlewares/authMiddleware.js';
+import { uploadPartImageMiddleware } from '../middlewares/uploadMiddleware.js';
 import { USER_ROLES } from '../config/constants.js';
 
 const router = Router();
@@ -51,6 +53,7 @@ router.patch('/offers/:id/moderate', moderateInventory);
 router.post('/catalog/master', createMasterCatalogEntry);
 router.get('/catalog/curated-images', listCuratedCatalogImages);
 router.patch('/catalog/parts/:id/image', updateCatalogPartImage);
+router.patch('/parts/:id/image', uploadPartImageMiddleware, updatePartCustomImage);
 router.patch('/claims/:id/resolve', resolveClaim);
 router.get('/agreements', listAgreementsAndSettlements);
 router.patch('/workshops/:id/agreement', updateWorkshopAgreement);

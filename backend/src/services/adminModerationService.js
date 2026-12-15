@@ -78,6 +78,38 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PART_PHOTOS_MANIFEST_PATH = path.resolve(__dirname, '../config/partPhotosManifest.json');
 const CURATED_IMAGE_URL_REGEX =
   /^\/images\/parts\/[a-z0-9-]+\/[a-z0-9._/-]+\.(jpg|jpeg|png|webp)$/i;
+const UPLOADED_PART_IMAGE_REGEX =
+  /^\/uploads\/parts\/[a-z0-9._-]+\.(jpg|jpeg|png|webp)$/i;
+
+function isSafeExternalPartImageUrl(rawUrl) {
+  const clean = String(rawUrl || '').trim();
+  if (!clean || clean.length > 500 || clean.includes('..') || /[<>"'\s]/.test(clean)) {
+    return false;
+  }
+  try {
+    const parsed = new URL(clean);
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      !host ||
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '0.0.0.0' ||
+      host === '::1' ||
+      host.startsWith('10.') ||
+      host.startsWith('192.168.') ||
+      host.startsWith('169.254.') ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
+      host.endsWith('.local') ||
+      host.endsWith('.internal')
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 const CURATED_CATEGORY_LABELS = Object.freeze({
   expo: 'Expo Destacadas (18)',
@@ -631,6 +663,65 @@ export function createAdminModerationService({
         return updated;
       });
     },
+
+    async updateOemPartImageFlexible(
+      adminUserId,
+      rawPartId,
+      { imageUrl, uploadedFile = null } = {}
+    ) {
+      const partId = parsePositiveId(rawPartId, 'repuesto OEM');
+
+      let resolvedImageUrl = '';
+      if (uploadedFile?.filename) {
+        resolvedImageUrl = `/uploads/parts/${uploadedFile.filename}`;
+      } else {
+        const cleanUrl = String(imageUrl || '').trim();
+        if (
+          !cleanUrl ||
+          cleanUrl.includes('..') ||
+          (!CURATED_IMAGE_URL_REGEX.test(cleanUrl) &&
+            !UPLOADED_PART_IMAGE_REGEX.test(cleanUrl) &&
+            !isSafeExternalPartImageUrl(cleanUrl))
+        ) {
+          throw new AppError(
+            'La imagen debe ser una URL HTTPS segura, un archivo subido (/uploads/parts/...) o una ruta curada (/images/parts/...).',
+            400,
+            'INVALID_PART_IMAGE_URL'
+          );
+        }
+        resolvedImageUrl = cleanUrl;
+      }
+
+      const existing = await operationsRepo.findOemPartById(partId);
+      if (!existing) {
+        throw new AppError('Repuesto OEM no encontrado en el catálogo.', 404, 'PART_NOT_FOUND');
+      }
+
+      return runInTransaction(async (transaction) => {
+        const updated = await operationsRepo.updateOemPartImage(partId, resolvedImageUrl, {
+          transaction,
+        });
+
+        await auditRepo.logAction(
+          {
+            actor_id: adminUserId,
+            actor_role: USER_ROLES.ADMIN,
+            action: 'ADMIN_CATALOG_PART_IMAGE_UPDATED',
+            entity_type: 'OemPart',
+            entity_id: partId,
+            details: {
+              oem_code: existing.oem_code,
+              previous_image_url: existing.image_url || null,
+              new_image_url: resolvedImageUrl,
+              source: uploadedFile?.filename ? 'upload' : 'url',
+            },
+          },
+          { transaction }
+        );
+
+        return updated;
+      });
+    },
   };
 }
 
@@ -651,3 +742,5 @@ export const listCuratedCatalogImages = (...args) =>
   adminModerationService.listCuratedCatalogImages(...args);
 export const updateOemPartImage = (...args) =>
   adminModerationService.updateOemPartImage(...args);
+export const updateOemPartImageFlexible = (...args) =>
+  adminModerationService.updateOemPartImageFlexible(...args);
