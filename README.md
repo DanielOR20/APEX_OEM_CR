@@ -199,7 +199,7 @@ npm --prefix frontend run build
 | `WHATSAPP_VERIFY_TOKEN` | **Sí** (si usa webhook WhatsApp) | *(sin secreto fijo; efímero en `test`)* | Token de verificación de suscripción del webhook WhatsApp Cloud API. |
 | `WHATSAPP_ACCESS_TOKEN` | Opcional | `""` | Bearer token de WhatsApp Cloud API. |
 | `WHATSAPP_PHONE_NUMBER_ID` | Opcional | `""` | ID del número emisor en WhatsApp Business Cloud API. |
-| `WHATSAPP_BUSINESS_NUMBER` | No | `50680002739` | Número comercial de soporte para enlaces directos `wa.me`. |
+| `WHATSAPP_BUSINESS_NUMBER` | No | `50664846457` | Número comercial de soporte para enlaces directos `wa.me` (también lee `WHATSAPP_SUPPORT_PHONE`). |
 | `WHATSAPP_API_VERSION` | No | `v20.0` | Versión de Graph API de Meta. |
 | `WHATSAPP_TIMEOUT_MS` | No | `6000` | Timeout de envíos salientes de WhatsApp (ms). |
 | `GMAIL_USER` | Opcional (para OTP/ARCO email) | `""` | Cuenta emisora Gmail/SMTP. |

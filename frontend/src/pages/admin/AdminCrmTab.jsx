@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { extractApiError, httpClient } from '../../services/apiClient';
+import { DEFAULT_WHATSAPP_NUMBER, integrationService } from '../../services/integrationService.js';
 import { IosPagination, paginateItems } from '../../components/ui/IosUiControls';
 import { ApexBarChartCard } from '../../components/ui/ApexCharts';
 
@@ -80,7 +81,7 @@ function formatUsdCurrency(amount) {
 
 function buildWhatsAppUrl(lead) {
   const digitsOnly = String(lead?.contact_phone || '').replace(/\D/g, '');
-  let waNumber = '50680002739';
+  let waNumber = DEFAULT_WHATSAPP_NUMBER;
   if (digitsOnly.length === 8) {
     waNumber = `506${digitsOnly}`;
   } else if (digitsOnly.length >= 10) {
@@ -94,7 +95,7 @@ function buildWhatsAppUrl(lead) {
     '¿Deseas que confirmemos disponibilidad y despacho en Costa Rica?',
   ].join(' ');
 
-  return `https://wa.me/${waNumber}?text=${encodeURIComponent(text)}`;
+  return integrationService.buildWhatsAppDirectUrl({ phone: waNumber, message: text });
 }
 
 const DEFAULT_KPI = {

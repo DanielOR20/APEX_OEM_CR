@@ -21,7 +21,7 @@
             {
               "id": "wa-phone",
               "name": "phone",
-              "value": "={{ $json.body.entry?.[0]?.changes?.[0]?.value?.messages?.[0]?.from || $json.body.phone || '50680002739' }}",
+              "value": "={{ $json.body.entry?.[0]?.changes?.[0]?.value?.messages?.[0]?.from || $json.body.phone || '50664846457' }}",
               "type": "string"
             },
             {

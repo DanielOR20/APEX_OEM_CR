@@ -2,10 +2,10 @@ import { env } from '../config/env.js';
 import { timingSafeEqualStr } from '../middlewares/webhookAuthMiddleware.js';
 
 export function buildWhatsAppDirectLink({
-  phone = env.integrations.whatsapp.businessNumber || '50680002739',
+  phone = env.integrations.whatsapp.businessNumber || '50664846457',
   message = 'Hola APEX OEM CR, necesito consultar disponibilidad de un repuesto OEM.',
 } = {}) {
-  const digits = String(phone || '50680002739').replace(/\D/g, '') || '50680002739';
+  const digits = String(phone || '50664846457').replace(/\D/g, '') || '50664846457';
   return `https://wa.me/${digits}?text=${encodeURIComponent(String(message || '').trim())}`;
 }
 
