@@ -81,8 +81,14 @@ export const authService = {
     return data?.data || { changed: true };
   },
 
-  async logout() {
-    const { data } = await apiClient.post('/auth/logout');
+  async logout(requestConfig = {}) {
+    const { headers = {}, timeout = 3000, ...restConfig } = requestConfig || {};
+    const { data } = await apiClient.post('/auth/logout', null, {
+      timeout,
+      _silentAuthCheck: true,
+      headers,
+      ...restConfig,
+    });
     return data?.data || { logged_out: true };
   },
 
