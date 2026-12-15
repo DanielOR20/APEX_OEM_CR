@@ -206,14 +206,16 @@ export function Navbar({ assistantOpen = false, onToggleAssistant } = {}) {
   const [avatarImgError, setAvatarImgError] = useState(false);
 
   const resolvedAvatarUrl = resolveBackendAssetUrl(user?.avatar_url);
-  const userInitials = getUserInitials(user?.full_name);
-  const profilePath = user?.role === 'comprador' ? '/comprador/perfil' : '/perfil-privacidad';
-  const roleLabel = ROLE_DISPLAY_LABELS[user?.role] || user?.role || 'Usuario';
-  const assistantMeta = getRoleAssistantMeta(user?.role);
-  const navGroups = buildRoleNavGroups({ isAuthenticated, user });
+  const hasActiveSession = Boolean(isAuthenticated && user);
+  const activeUser = hasActiveSession ? user : null;
+  const userInitials = getUserInitials(activeUser?.full_name);
+  const profilePath = activeUser?.role === 'comprador' ? '/comprador/perfil' : '/perfil-privacidad';
+  const roleLabel = ROLE_DISPLAY_LABELS[activeUser?.role] || activeUser?.role || 'Visitante';
+  const assistantMeta = getRoleAssistantMeta(activeUser?.role);
+  const navGroups = buildRoleNavGroups({ isAuthenticated: hasActiveSession, user: activeUser });
   const whatsappUrl = integrationService.buildWhatsAppDirectUrl({
     phone: DEFAULT_WHATSAPP_NUMBER,
-    message: isAuthenticated
+    message: hasActiveSession
       ? `Hola Soporte APEX OEM CR (${roleLabel}), necesito asistencia desde la plataforma.`
       : 'Hola Soporte APEX OEM CR, deseo consultar sobre repuestos OEM.',
   });
@@ -248,6 +250,9 @@ export function Navbar({ assistantOpen = false, onToggleAssistant } = {}) {
 
   const handleLogout = () => {
     setMobileOpen(false);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('apex:assistant-close'));
+    }
     logout();
     navigate('/login', { replace: true });
   };
@@ -335,7 +340,7 @@ export function Navbar({ assistantOpen = false, onToggleAssistant } = {}) {
 
       {/* Bloque compacto de Asistente IA por Rol y WhatsApp Soporte */}
       <div className="shrink-0 border-t border-zinc-200/80 bg-[#FAFAFC] px-3 py-2.5 space-y-1.5">
-        {isAuthenticated && user && (
+        {hasActiveSession && activeUser && (
           <button
             type="button"
             onClick={() => handleAssistantClick(isDrawer)}
@@ -358,14 +363,14 @@ export function Navbar({ assistantOpen = false, onToggleAssistant } = {}) {
               className={`shrink-0 rounded-full px-1.5 py-0.5 font-mono-tech text-[9.5px] font-semibold ${
                 assistantOpen
                   ? 'bg-white/20 text-white'
-                  : user.role === 'admin'
+                  : activeUser.role === 'admin'
                     ? 'bg-[#EDE9FE] text-[#5B21B6]'
                     : 'bg-[#EFF6FF] text-[#2563EB]'
               }`}
             >
-              {user.role === 'auditor'
+              {activeUser.role === 'auditor'
                 ? 'Lectura'
-                : user.role === 'admin'
+                : activeUser.role === 'admin'
                   ? 'Admin'
                   : 'APEX'}
             </span>
@@ -389,7 +394,7 @@ export function Navbar({ assistantOpen = false, onToggleAssistant } = {}) {
 
       {/* Pie fijo de sesión */}
       <div className="shrink-0 border-t border-zinc-200 bg-white p-3">
-        {isAuthenticated && user ? (
+        {hasActiveSession && activeUser ? (
           <div className="space-y-2.5">
             <Link
               to={profilePath}
@@ -401,12 +406,12 @@ export function Navbar({ assistantOpen = false, onToggleAssistant } = {}) {
                 avatarUrl={resolvedAvatarUrl}
                 avatarImgError={avatarImgError}
                 onImgError={() => setAvatarImgError(true)}
-                fullName={user.full_name}
+                fullName={activeUser.full_name}
                 initials={userInitials}
               />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-xs font-bold text-[#09090B]">
-                  {user.full_name || 'Usuario APEX'}
+                  {activeUser.full_name || 'Usuario APEX'}
                 </p>
                 <span className="inline-block rounded-full bg-[#F3E8FF] px-2 py-0.5 font-mono-tech text-[10px] font-semibold text-[#6D28D9]">
                   {roleLabel}
@@ -484,7 +489,7 @@ export function Navbar({ assistantOpen = false, onToggleAssistant } = {}) {
         </Link>
 
         <div className="flex items-center gap-2">
-          {isAuthenticated && user && (
+          {hasActiveSession && activeUser && (
             <Link
               to={profilePath}
               aria-label="Mi Perfil y Panel"
@@ -494,7 +499,7 @@ export function Navbar({ assistantOpen = false, onToggleAssistant } = {}) {
                 avatarUrl={resolvedAvatarUrl}
                 avatarImgError={avatarImgError}
                 onImgError={() => setAvatarImgError(true)}
-                fullName={user.full_name}
+                fullName={activeUser.full_name}
                 initials={userInitials}
               />
             </Link>

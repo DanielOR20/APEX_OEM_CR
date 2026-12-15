@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   LogIn,
   Eye,
   EyeOff,
   AlertTriangle,
   AlertCircle,
+  Loader2,
   UserCheck,
   Wrench,
   Shield,
@@ -56,7 +57,14 @@ const DEMO_ACCOUNTS = import.meta.env.DEV
   : [];
 
 export function LoginPage() {
-  const { executeLogin, resolveRoleDashboardPath, extractControllerError } = useAuthController();
+  const {
+    user,
+    isAuthenticated,
+    loading,
+    executeLogin,
+    resolveRoleDashboardPath,
+    extractControllerError,
+  } = useAuthController();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -69,6 +77,27 @@ export function LoginPage() {
   const [selectedDemoEmail, setSelectedDemoEmail] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  if (loading && isAuthenticated && user) {
+    return (
+      <div className="flex h-full min-h-[50vh] items-center justify-center">
+        <div className="ios-card flex items-center gap-3 px-6 py-4">
+          <Loader2 className="h-5 w-5 animate-spin text-[#6D28D9]" />
+          <span className="text-sm font-medium text-[#52525B]">
+            Verificando tu sesión...
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!loading && isAuthenticated && user) {
+    const fromPath = location.state?.from?.pathname;
+    const roleHome = resolveRoleDashboardPath(user?.role);
+    const redirectTarget =
+      fromPath && fromPath !== '/login' && fromPath !== '/comprador' ? fromPath : roleHome;
+    return <Navigate to={redirectTarget} replace />;
+  }
 
   const handleSubmit = async (e) => {
     e.preventDefault();
