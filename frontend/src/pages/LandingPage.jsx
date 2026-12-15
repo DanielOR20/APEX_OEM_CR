@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { catalogController, ITEMS_PER_PAGE } from '../controllers/catalogController.js';
 import { useAuth, getDashboardPathForRole } from '../context/AuthContext';
-import { IosPagination, IosSegmentedTabs } from '../components/ui/IosUiControls';
+import { IosPagination, IosSegmentedTabs, scrollWindowToTop } from '../components/ui/IosUiControls';
 import { PartImage } from '../components/PartImage';
 
 const SUPPORTED_BRANDS = [
@@ -71,7 +71,6 @@ export function LandingPage() {
   const [partnerAgreements, setPartnerAgreements] = useState([]);
   const [agreementsLoading, setAgreementsLoading] = useState(true);
   const [agreementsError, setAgreementsError] = useState('');
-  const partsScrollRef = useRef(null);
   const bccrButtonRef = useRef(null);
   const bccrPopoverRef = useRef(null);
 
@@ -127,7 +126,7 @@ export function LandingPage() {
     };
   }, [bccrOpen, updateBccrPosition]);
 
-  const fetchParts = async (query = '', page = 1) => {
+  const fetchParts = async (query = '', page = 1, { scrollToTop = false } = {}) => {
     setLoading(true);
     setErrorMsg('');
     setWakingBackend(false);
@@ -155,9 +154,6 @@ export function LandingPage() {
           setCrcInput(String(Math.round(Number(usdInput || 0) * rateNum)));
         }
       }
-      if (partsScrollRef.current && typeof partsScrollRef.current.scrollTo === 'function') {
-        partsScrollRef.current.scrollTo({ top: 0, behavior: 'smooth' });
-      }
     } catch (err) {
       const apiErr = catalogController.extractError(err);
       setErrorMsg(apiErr.message || 'No fue posible consultar el catálogo OEM en este momento.');
@@ -165,6 +161,13 @@ export function LandingPage() {
       clearTimeout(slowTimer);
       setWakingBackend(false);
       setLoading(false);
+      if (scrollToTop) {
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(() => scrollWindowToTop('smooth'));
+        } else {
+          scrollWindowToTop('smooth');
+        }
+      }
     }
   };
 
@@ -242,19 +245,27 @@ export function LandingPage() {
     e.preventDefault();
     setActiveQuery(searchInput.trim());
     setActiveTab('explorar');
-    fetchParts(searchInput, 1);
+    scrollWindowToTop('smooth');
+    fetchParts(searchInput, 1, { scrollToTop: true });
   };
 
   const handleQuickFilter = (term) => {
     setSearchInput(term);
     setActiveQuery(term);
     setActiveTab('explorar');
-    fetchParts(term, 1);
+    scrollWindowToTop('smooth');
+    fetchParts(term, 1, { scrollToTop: true });
+  };
+
+  const handleTabChange = (nextTab) => {
+    setActiveTab(nextTab);
+    scrollWindowToTop('smooth');
   };
 
   const handlePageChange = (nextPage) => {
     const safeNext = Math.max(1, Number(nextPage) || 1);
-    fetchParts(activeQuery, safeNext);
+    scrollWindowToTop('smooth');
+    fetchParts(activeQuery, safeNext, { scrollToTop: true });
   };
 
   const dashboardPath = user ? getDashboardPathForRole(user.role) : '/login';
@@ -485,7 +496,7 @@ export function LandingPage() {
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
         <IosSegmentedTabs
           value={activeTab}
-          onChange={setActiveTab}
+          onChange={handleTabChange}
           tabs={[
             { id: 'explorar', label: `Explorar OEM (${totalParts || parts.length})` },
             { id: 'marcas', label: `Marcas (${SUPPORTED_BRANDS.length})` },
@@ -600,7 +611,7 @@ export function LandingPage() {
               </div>
             ) : (
               <>
-                <div ref={partsScrollRef}>
+                <div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 items-stretch gap-4">
                     {pageItems.map((part) => (
                       <article

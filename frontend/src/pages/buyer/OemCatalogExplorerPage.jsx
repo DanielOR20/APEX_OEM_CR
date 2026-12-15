@@ -24,6 +24,7 @@ import {
   IosSegmentedTabs,
   SmartMotorcycleSelect,
   paginateItems,
+  scrollWindowToTop,
 } from '../../components/ui/IosUiControls';
 import { PartImage } from '../../components/PartImage';
 import { PartVisualIdentifierModal } from '../../components/PartVisualIdentifierModal';
@@ -187,6 +188,7 @@ export function OemCatalogExplorerPage() {
     year = quickYearFilter,
     sys = selectedSystem,
     page = partsPage,
+    scrollToTop = false,
   } = {}) => {
     setLoading(true);
     setErrorMsg('');
@@ -231,6 +233,13 @@ export function OemCatalogExplorerPage() {
       setErrorMsg(apiErr.message || 'No fue posible consultar el catálogo OEM.');
     } finally {
       setLoading(false);
+      if (scrollToTop) {
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(() => scrollWindowToTop('smooth'));
+        } else {
+          scrollWindowToTop('smooth');
+        }
+      }
     }
   };
 
@@ -250,7 +259,8 @@ export function OemCatalogExplorerPage() {
     e.preventDefault();
     setPartsPage(1);
     setFederatedPage(1);
-    fetchCatalog({ page: 1 });
+    scrollWindowToTop('smooth');
+    fetchCatalog({ page: 1, scrollToTop: true });
   };
 
   const handleTabSwitch = (nextTab) => {
@@ -268,7 +278,8 @@ export function OemCatalogExplorerPage() {
       }
       return next;
     });
-    fetchCatalog({ tab: nextTab, page: 1 });
+    scrollWindowToTop('smooth');
+    fetchCatalog({ tab: nextTab, page: 1, scrollToTop: true });
   };
 
   const handleAddHardwareCart = (item) => {
@@ -296,7 +307,8 @@ export function OemCatalogExplorerPage() {
   const handleSystemSelect = (nextSys) => {
     setSelectedSystem(nextSys);
     setPartsPage(1);
-    fetchCatalog({ tab: 'parts', sys: nextSys, page: 1 });
+    scrollWindowToTop('smooth');
+    fetchCatalog({ tab: 'parts', sys: nextSys, page: 1, scrollToTop: true });
   };
 
   const handleMotoSelect = (motoId) => {
@@ -304,7 +316,8 @@ export function OemCatalogExplorerPage() {
     setPartsPage(1);
     setKitsPage(1);
     setFederatedPage(1);
-    fetchCatalog({ motoId, page: 1 });
+    scrollWindowToTop('smooth');
+    fetchCatalog({ motoId, page: 1, scrollToTop: true });
   };
 
   const handleQuickBrandChange = (nextBrand) => {
@@ -313,7 +326,8 @@ export function OemCatalogExplorerPage() {
     setPartsPage(1);
     setKitsPage(1);
     setFederatedPage(1);
-    fetchCatalog({ motoId: '', brand: nextBrand, year: quickYearFilter, page: 1 });
+    scrollWindowToTop('smooth');
+    fetchCatalog({ motoId: '', brand: nextBrand, year: quickYearFilter, page: 1, scrollToTop: true });
   };
 
   const handleQuickYearChange = (nextYear) => {
@@ -322,7 +336,8 @@ export function OemCatalogExplorerPage() {
     setPartsPage(1);
     setKitsPage(1);
     setFederatedPage(1);
-    fetchCatalog({ motoId: '', brand: quickBrandFilter, year: nextYear, page: 1 });
+    scrollWindowToTop('smooth');
+    fetchCatalog({ motoId: '', brand: quickBrandFilter, year: nextYear, page: 1, scrollToTop: true });
   };
 
   const handleAddKitToCart = (kit) => {
@@ -426,7 +441,8 @@ export function OemCatalogExplorerPage() {
 
   const handlePartsPageChange = (nextPage) => {
     setPartsPage(nextPage);
-    fetchCatalog({ tab: 'parts', page: nextPage });
+    scrollWindowToTop('smooth');
+    fetchCatalog({ tab: 'parts', page: nextPage, scrollToTop: true });
   };
 
   const handleAddWishlist = async (part) => {

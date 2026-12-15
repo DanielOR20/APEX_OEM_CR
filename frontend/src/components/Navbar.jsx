@@ -357,7 +357,7 @@ export function Navbar() {
   return (
     <>
       {/* Sidebar fijo en escritorio */}
-      <aside className="hidden md:flex md:sticky md:top-0 md:h-screen md:w-64 md:shrink-0 md:flex-col z-40 border-r border-[#E5E7EB]/90 bg-white/90 shadow-ios-card">
+      <aside className="hidden md:flex md:fixed md:inset-y-0 md:left-0 md:w-64 md:z-40 flex-col border-r border-[#E5E7EB]/90 bg-white/95 shadow-ios-card">
         {renderSidebarContent(false)}
       </aside>
 

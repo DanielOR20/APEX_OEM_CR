@@ -1,15 +1,21 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { AlertCircle, Compass, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { Navbar } from './Navbar.jsx';
 import { Footer } from './Footer.jsx';
 import { MotoKineticBackground } from './MotoKineticBackground.jsx';
 import { BuyerAssistantWidget } from './BuyerAssistantWidget.jsx';
+import { scrollWindowToTop } from './ui/IosUiControls.jsx';
 
 export function Layout({ children }) {
   const { user } = useAuth();
+  const location = useLocation();
   const [httpBanner, setHttpBanner] = useState(null);
+
+  useEffect(() => {
+    scrollWindowToTop('instant');
+  }, [location.pathname]);
 
   useEffect(() => {
     const handleHttpStatus = (event) => {
@@ -41,11 +47,11 @@ export function Layout({ children }) {
   }, [httpBanner]);
 
   return (
-    <div className="relative flex min-h-screen w-full flex-col md:flex-row text-[#18181B]">
+    <div className="relative flex min-h-screen w-full flex-col text-[#18181B]">
       <MotoKineticBackground />
       <Navbar />
 
-      <div className="relative z-10 flex min-w-0 flex-1 flex-col min-h-screen">
+      <div className="relative z-10 flex min-w-0 flex-1 flex-col min-h-screen md:pl-64">
         {httpBanner && (
           <div className="mx-auto w-full max-w-[1440px] px-4 pt-3 sm:px-6 lg:px-8 shrink-0">
             <div
