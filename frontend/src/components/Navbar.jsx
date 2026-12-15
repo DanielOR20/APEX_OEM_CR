@@ -25,11 +25,15 @@ import {
   LogIn,
   UserPlus,
   Activity,
+  Bot,
+  MessageCircle,
 } from 'lucide-react';
 import { getDashboardPathForRole, useAuth } from '../context/AuthContext.jsx';
 import { getUserInitials } from '../models/userModel.js';
 import { resolveBackendAssetUrl } from '../services/apiClient.js';
+import { DEFAULT_WHATSAPP_NUMBER, integrationService } from '../services/integrationService.js';
 import { ApexLogo } from './ApexLogo.jsx';
+import { getRoleAssistantMeta } from './RoleAssistantWidget.jsx';
 
 const EXACT_END_PATHS = new Set(['/', '/comprador', '/taller', '/admin', '/auditor']);
 
@@ -194,7 +198,7 @@ function SidebarAvatar({ avatarUrl, avatarImgError, onImgError, fullName, initia
   );
 }
 
-export function Navbar() {
+export function Navbar({ assistantOpen = false, onToggleAssistant } = {}) {
   const { user, isAuthenticated, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -205,7 +209,23 @@ export function Navbar() {
   const userInitials = getUserInitials(user?.full_name);
   const profilePath = user?.role === 'comprador' ? '/comprador/perfil' : '/perfil-privacidad';
   const roleLabel = ROLE_DISPLAY_LABELS[user?.role] || user?.role || 'Usuario';
+  const assistantMeta = getRoleAssistantMeta(user?.role);
   const navGroups = buildRoleNavGroups({ isAuthenticated, user });
+  const whatsappUrl = integrationService.buildWhatsAppDirectUrl({
+    phone: DEFAULT_WHATSAPP_NUMBER,
+    message: isAuthenticated
+      ? `Hola Soporte APEX OEM CR (${roleLabel}), necesito asistencia desde la plataforma.`
+      : 'Hola Soporte APEX OEM CR, deseo consultar sobre repuestos OEM.',
+  });
+
+  const handleAssistantClick = (isDrawer) => {
+    if (isDrawer) setMobileOpen(false);
+    if (typeof onToggleAssistant === 'function') {
+      onToggleAssistant();
+    } else {
+      window.dispatchEvent(new CustomEvent('apex:assistant-toggle'));
+    }
+  };
 
   useEffect(() => {
     setAvatarImgError(false);
@@ -312,6 +332,54 @@ export function Navbar() {
           </div>
         ))}
       </nav>
+
+      {/* Bloque compacto de Asistente IA por Rol y WhatsApp Soporte */}
+      <div className="shrink-0 border-t border-zinc-200/80 bg-[#FAFAFC] px-3 py-2.5 space-y-1.5">
+        {isAuthenticated && user && (
+          <button
+            type="button"
+            onClick={() => handleAssistantClick(isDrawer)}
+            aria-expanded={assistantOpen}
+            className={`flex w-full items-center justify-between gap-2 rounded-2xl border px-3 py-2 text-xs font-semibold transition ${
+              assistantOpen
+                ? 'border-[#6D28D9] bg-[#6D28D9] text-white shadow-sm'
+                : 'border-[#DDD6FE] bg-white text-[#09090B] hover:border-[#6D28D9] hover:bg-[#FAF5FF]'
+            }`}
+          >
+            <span className="flex min-w-0 items-center gap-2">
+              <Bot
+                className={`h-4 w-4 shrink-0 ${
+                  assistantOpen ? 'text-white' : 'text-[#6D28D9]'
+                }`}
+              />
+              <span className="truncate">{assistantMeta.sidebarLabel}</span>
+            </span>
+            <span
+              className={`shrink-0 rounded-full px-1.5 py-0.5 font-mono-tech text-[9.5px] font-semibold ${
+                assistantOpen
+                  ? 'bg-white/20 text-white'
+                  : 'bg-[#F3E8FF] text-[#6D28D9]'
+              }`}
+            >
+              {user.role === 'auditor' ? 'Lectura' : 'IA'}
+            </span>
+          </button>
+        )}
+
+        <a
+          href={whatsappUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={() => isDrawer && setMobileOpen(false)}
+          className="flex w-full items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/90 px-3 py-1.5 text-[11px] font-semibold text-emerald-700 transition hover:bg-emerald-100"
+        >
+          <span className="flex items-center gap-2">
+            <MessageCircle className="h-3.5 w-3.5 shrink-0" />
+            <span>WhatsApp Soporte</span>
+          </span>
+          <span className="font-mono-tech text-[9.5px] uppercase text-emerald-600">En vivo</span>
+        </a>
+      </div>
 
       {/* Pie fijo de sesión */}
       <div className="shrink-0 border-t border-zinc-200 bg-white p-3">

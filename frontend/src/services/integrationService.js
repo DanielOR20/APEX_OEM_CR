@@ -69,6 +69,11 @@ export const integrationService = {
     const { data } = await apiClient.post('/ai/assistant/chat', payload);
     return data?.data || null;
   },
+
+  async getAdminDailyReport() {
+    const { data } = await apiClient.get('/ai/assistant/daily-report');
+    return data?.data || null;
+  },
 };
 
 export default integrationService;

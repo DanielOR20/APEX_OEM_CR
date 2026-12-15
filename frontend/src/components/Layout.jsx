@@ -5,13 +5,18 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { Navbar } from './Navbar.jsx';
 import { Footer } from './Footer.jsx';
 import { MotoKineticBackground } from './MotoKineticBackground.jsx';
-import { BuyerAssistantWidget } from './BuyerAssistantWidget.jsx';
+import { RoleAssistantWidget } from './RoleAssistantWidget.jsx';
 import { scrollWindowToTop } from './ui/IosUiControls.jsx';
 
 export function Layout({ children }) {
   const { user } = useAuth();
   const location = useLocation();
   const [httpBanner, setHttpBanner] = useState(null);
+  const [assistantOpen, setAssistantOpen] = useState(false);
+
+  useEffect(() => {
+    setAssistantOpen(false);
+  }, [user?.id, user?.role]);
 
   useEffect(() => {
     scrollWindowToTop('instant');
@@ -49,9 +54,12 @@ export function Layout({ children }) {
   return (
     <>
       <MotoKineticBackground />
-      <Navbar />
+      <Navbar
+        assistantOpen={assistantOpen}
+        onToggleAssistant={() => setAssistantOpen((prev) => !prev)}
+      />
 
-      <div className="flex min-w-0 flex-1 flex-col min-h-screen md:pl-64">
+      <div className="flex min-w-0 flex-1 flex-col min-h-screen pb-16 md:pl-64">
         {httpBanner && (
           <div className="mx-auto w-full max-w-[1440px] px-4 pt-3 sm:px-6 lg:px-8 shrink-0">
             <div
@@ -117,7 +125,7 @@ export function Layout({ children }) {
         <Footer />
       </div>
 
-      {user?.role === 'comprador' && <BuyerAssistantWidget />}
+      {user && <RoleAssistantWidget open={assistantOpen} onOpenChange={setAssistantOpen} />}
     </>
   );
 }

@@ -3,21 +3,28 @@ import {
   AI_EXECUTION_STATUSES,
   MODERATION_STATUSES,
   ORDER_STATUSES,
+  PART_REQUEST_STATUSES,
+  QUOTE_STATUSES,
   USER_ROLES,
+  WORKSHOP_APPROVAL_STATUSES,
 } from '../config/constants.js';
 import { env } from '../config/env.js';
 import { AppError } from '../middlewares/errorHandler.js';
 import {
   AiExecutionLog,
+  AuditLog,
+  LoyaltyServiceLog,
   MotorcycleCatalog,
   MotorcycleMaintenancePlan,
   MotorHourReading,
   OemPart,
   Order,
+  PartRequest,
   User,
   UserGarage,
   Workshop,
   WorkshopInventory,
+  WorkshopQuote,
 } from '../models/index.js';
 import { exchangeRateService, roundCurrency } from './exchangeRateService.js';
 import { wishlistService } from './wishlistService.js';
@@ -104,6 +111,42 @@ const VALID_USER_ROLES = Object.freeze([
   USER_ROLES.ADMIN,
   USER_ROLES.AUDITOR,
 ]);
+
+const ROLE_ACTION_LINKS = Object.freeze({
+  [USER_ROLES.COMPRADOR]: [
+    { label: 'Catálogo OEM', path: '/comprador/catalogo' },
+    { label: 'Mi Garaje', path: '/comprador/garaje' },
+    { label: 'Visor 3D', path: '/comprador/visor-3d' },
+    { label: 'Mis Solicitudes', path: '/comprador/solicitudes' },
+    { label: 'Mis Órdenes', path: '/comprador/ordenes' },
+  ],
+  [USER_ROLES.COLABORADOR]: [
+    { label: 'Panel Taller', path: '/taller' },
+    { label: 'Solicitudes Abiertas', path: '/taller/cotizaciones' },
+    { label: 'Inventario OEM', path: '/taller/inventario' },
+    { label: 'Pedidos del Taller', path: '/taller/pedidos' },
+    { label: 'Lealtad 4=1', path: '/taller/lealtad' },
+  ],
+  [USER_ROLES.ADMIN]: [
+    { label: 'Dashboard Admin', path: '/admin' },
+    { label: 'Moderación / Talleres', path: '/admin/moderacion' },
+    { label: 'Operaciones y CRM', path: '/admin/operaciones' },
+    { label: 'Métricas IA', path: '/admin/ai-metrics' },
+    { label: 'Centro de Agentes IA', path: '/ia' },
+  ],
+  [USER_ROLES.AUDITOR]: [
+    { label: 'Panel Auditoría', path: '/auditor' },
+    { label: 'Métricas IA', path: '/admin/ai-metrics' },
+    { label: 'Centro de Agentes IA', path: '/ia' },
+  ],
+});
+
+function getCostaRicaTodayStart() {
+  const offsetMs = 6 * 60 * 60 * 1000;
+  const crNow = new Date(Date.now() - offsetMs);
+  crNow.setUTCHours(0, 0, 0, 0);
+  return new Date(crNow.getTime() + offsetMs);
+}
 
 export const SPECIALIZED_AI_AGENTS = Object.freeze([
   {
@@ -245,6 +288,10 @@ export function createAiAgentService({
     MotorcycleMaintenancePlan,
     AiExecutionLog,
     User,
+    PartRequest,
+    WorkshopQuote,
+    LoyaltyServiceLog,
+    AuditLog,
   },
   rateService = exchangeRateService,
   pricingSvc = pricingService,
@@ -896,6 +943,194 @@ export function createAiAgentService({
     runMotorHoursMaintenanceAgent,
     runComplementaryRecommendationsAgent,
 
+    async getAdminDailyReport(actorUser) {
+      if (![USER_ROLES.ADMIN, USER_ROLES.AUDITOR].includes(actorUser?.role)) {
+        throw new AppError(
+          'Acceso denegado: solo administración o auditoría puede consultar el reporte diario ejecutivo.',
+          403,
+          'FORBIDDEN'
+        );
+      }
+
+      const startedAt = performance.now();
+      const startOfToday = getCostaRicaTodayStart();
+
+      const safeCount = async (model, opts) => {
+        if (!model || typeof model.count !== 'function') return 0;
+        try {
+          return Number(await model.count(opts)) || 0;
+        } catch {
+          return 0;
+        }
+      };
+
+      const safeSum = async (model, field, opts) => {
+        if (!model || typeof model.sum !== 'function') return 0;
+        try {
+          const val = await model.sum(field, opts);
+          return roundCurrency(Number(val || 0));
+        } catch {
+          return 0;
+        }
+      };
+
+      const safeFindAll = async (model, opts) => {
+        if (!model || typeof model.findAll !== 'function') return [];
+        try {
+          const rows = await model.findAll(opts);
+          return Array.isArray(rows) ? rows.map(toPlain) : [];
+        } catch {
+          return [];
+        }
+      };
+
+      const rateInfo = await Promise.resolve()
+        .then(() => rateService.getCurrentRate())
+        .catch(() => ({ sell_rate: 515, buy_rate: 505, source: 'fallback', is_fallback: true }));
+
+      const sellRate = Number(rateInfo?.sell_rate || 515);
+      const buyRate = Number(rateInfo?.buy_rate || 505);
+
+      const [
+        ordersToday,
+        ordersTotal,
+        activeOrders,
+        ordersTodayUsd,
+        pendingWorkshops,
+        pendingInventory,
+        pendingWorkshopsList,
+        openPartRequests,
+        partRequestsToday,
+        aiExecutionsToday,
+        aiErrorsOrBlockedToday,
+        aiExecutionsTotal,
+        recentAuditRows,
+      ] = await Promise.all([
+        safeCount(models.Order, { where: { created_at: { [Op.gte]: startOfToday } } }),
+        safeCount(models.Order),
+        safeCount(models.Order, {
+          where: { status: { [Op.notIn]: [ORDER_STATUSES.ENTREGADA, 'cancelada'] } },
+        }),
+        safeSum(models.Order, 'total_usd', { where: { created_at: { [Op.gte]: startOfToday } } }),
+        safeCount(models.Workshop, {
+          where: { approval_status: WORKSHOP_APPROVAL_STATUSES.PENDIENTE },
+        }),
+        safeCount(models.WorkshopInventory, {
+          where: { moderation_status: MODERATION_STATUSES.PENDIENTE_APROBACION },
+        }),
+        safeFindAll(models.Workshop, {
+          where: { approval_status: WORKSHOP_APPROVAL_STATUSES.PENDIENTE },
+          order: [['id', 'DESC']],
+          limit: 5,
+          attributes: ['id', 'business_name', 'province', 'canton'],
+        }),
+        safeCount(models.PartRequest, {
+          where: { status: PART_REQUEST_STATUSES.ABIERTA },
+        }),
+        safeCount(models.PartRequest, {
+          where: { created_at: { [Op.gte]: startOfToday } },
+        }),
+        safeCount(models.AiExecutionLog, { where: { created_at: { [Op.gte]: startOfToday } } }),
+        safeCount(models.AiExecutionLog, {
+          where: {
+            created_at: { [Op.gte]: startOfToday },
+            status: {
+              [Op.in]: [
+                AI_EXECUTION_STATUSES.ERROR,
+                AI_EXECUTION_STATUSES.FALLBACK,
+                AI_EXECUTION_STATUSES.BLOQUEADO_POLITICA,
+              ],
+            },
+          },
+        }),
+        safeCount(models.AiExecutionLog),
+        safeFindAll(models.AuditLog, {
+          order: [['id', 'DESC']],
+          limit: 5,
+          attributes: ['id', 'actor_role', 'action', 'entity_type', 'entity_id', 'created_at'],
+        }),
+      ]);
+
+      const ordersTodayCrc = roundCurrency(ordersTodayUsd * sellRate);
+      const pendingWorkshopsSummary =
+        pendingWorkshopsList.length > 0
+          ? pendingWorkshopsList
+              .map((w) => `${w.business_name} (${w.canton || w.province || 'CR'})`)
+              .join(', ')
+          : 'Sin talleres pendientes';
+
+      const auditHighlights =
+        recentAuditRows.length > 0
+          ? recentAuditRows
+              .map((a) => `• [${a.actor_role || 'sistema'}] ${a.action} en ${a.entity_type}#${a.entity_id || '-'}`)
+              .join('\n')
+          : '• Sin eventos recientes registrados en bitácora.';
+
+      const todayLabel = new Intl.DateTimeFormat('es-CR', {
+        timeZone: 'America/Costa_Rica',
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      }).format(new Date());
+
+      const reportText = [
+        `📊 REPORTE DIARIO EJECUTIVO — APEX OEM CR (${todayLabel})`,
+        `Rol solicitante: ${actorUser.role === USER_ROLES.AUDITOR ? 'Auditoría (Solo Lectura)' : 'Administración'}`,
+        '',
+        `• Órdenes y Facturación: ${ordersToday} orden(es) generada(s) hoy ($${ordersTodayUsd.toFixed(2)} USD / ₡${Math.round(ordersTodayCrc).toLocaleString('es-CR')} CRC). Activas en logística: ${activeOrders} de ${ordersTotal} acumuladas.`,
+        `• Tipo de Cambio BCCR: Compra ₡${buyRate.toFixed(2)} · Venta ₡${sellRate.toFixed(2)} (fuente: ${rateInfo?.source || 'BCCR'}).`,
+        `• Moderación y Afiliaciones: ${pendingWorkshops} taller(es) por aprobar (${pendingWorkshopsSummary}) y ${pendingInventory} publicación(es) de inventario en revisión.`,
+        `• Solicitudes de Repuestos: ${openPartRequests} solicitud(es) abierta(s) esperando cotización (${partRequestsToday} creada(s) hoy).`,
+        `• Salud Agentes IA: ${aiExecutionsToday} ejecuciones hoy (${aiErrorsOrBlockedToday} fallos/bloqueos/fallback) · ${aiExecutionsTotal} totales históricas.`,
+        '',
+        '🛡️ Últimos eventos AuditLog:',
+        auditHighlights,
+      ].join('\n');
+
+      const actionLinks =
+        actorUser.role === USER_ROLES.AUDITOR
+          ? ROLE_ACTION_LINKS[USER_ROLES.AUDITOR]
+          : ROLE_ACTION_LINKS[USER_ROLES.ADMIN];
+
+      const latencyMs = Math.max(1, Math.round(performance.now() - startedAt));
+      await logSafeExecution({
+        agentNumber: 8,
+        agentName: 'Copiloto Administrativo APEX (Reporte Diario)',
+        actorUser,
+        rawInput: { intent: 'daily_report' },
+        summary: `Reporte diario ejecutivo generado: ${ordersToday} órdenes hoy, ${pendingWorkshops} talleres pendientes, ${aiExecutionsToday} ejecuciones IA.`,
+        sourcesCited: ['Order', 'Workshop', 'WorkshopInventory', 'PartRequest', 'AiExecutionLog', 'AuditLog'],
+        latencyMs,
+      });
+
+      return {
+        generated_at: new Date().toISOString(),
+        timezone: 'America/Costa_Rica',
+        generated_by_role: actorUser.role,
+        read_only: actorUser.role === USER_ROLES.AUDITOR,
+        kpis: {
+          orders_today: ordersToday,
+          orders_total: ordersTotal,
+          orders_active: activeOrders,
+          orders_today_usd: ordersTodayUsd,
+          orders_today_crc: ordersTodayCrc,
+          pending_workshops: pendingWorkshops,
+          pending_inventory: pendingInventory,
+          open_part_requests: openPartRequests,
+          part_requests_today: partRequestsToday,
+          ai_executions_today: aiExecutionsToday,
+          ai_errors_or_blocked_today: aiErrorsOrBlockedToday,
+          ai_executions_total: aiExecutionsTotal,
+          bccr_buy_rate: buyRate,
+          bccr_sell_rate: sellRate,
+          bccr_source: rateInfo?.source || 'BCCR',
+        },
+        pending_workshops_list: pendingWorkshopsList,
+        recent_audit_events: recentAuditRows,
+        action_links: actionLinks,
+        report_text: reportText,
+      };
+    },
+
     async executeSpecializedAgent(actorUser, payload = {}) {
       const startedAt = performance.now();
       const agentKey = String(payload.agent_key || '').trim();
@@ -1014,6 +1249,383 @@ export function createAiAgentService({
       }
 
       const userId = Number(actorUser?.id || 0);
+      const role = actorUser?.role;
+      const roleActionLinks = ROLE_ACTION_LINKS[role] || [];
+
+      if (role === USER_ROLES.ADMIN || role === USER_ROLES.AUDITOR) {
+        const lower = message.toLowerCase();
+        const explicitIntent = String(payload.intent || '').trim().toLowerCase();
+        let coreResult = null;
+        let dailyReportPayload = null;
+
+        if (
+          explicitIntent === 'daily_report' ||
+          /\b(reporte\s+diario|resumen\s+del\s+d[ií]a|resumen\s+ejecutivo|corte\s+diario|informe\s+diario|hoy)\b/.test(
+            lower
+          )
+        ) {
+          dailyReportPayload = await this.getAdminDailyReport(actorUser);
+          coreResult = {
+            agent_key: 'admin_daily_report',
+            agent_number: 8,
+            agent_name:
+              role === USER_ROLES.AUDITOR
+                ? 'Copiloto Auditoría APEX (Reporte Diario)'
+                : 'Copiloto Administrativo APEX (Reporte Diario)',
+            engine: 'sequelize_admin_daily_report',
+            summary: dailyReportPayload.report_text,
+            sources_cited: [
+              'Order (Sequelize)',
+              'Workshop (Sequelize)',
+              'WorkshopInventory (Sequelize)',
+              'PartRequest (Sequelize)',
+              'AiExecutionLog (Sequelize)',
+              'AuditLog (Sequelize)',
+            ],
+            data: dailyReportPayload,
+          };
+        } else if (
+          explicitIntent === 'pending_moderation' ||
+          /\b(taller|talleres|pendient|moderaci[oó]n|aprobar|inventario\s+pendiente|afiliaci)\b/.test(
+            lower
+          )
+        ) {
+          const [pendingWorkshops, subsanarWorkshops, pendingInventory, observedInventory] =
+            await Promise.all([
+              typeof models.Workshop?.findAll === 'function'
+                ? models.Workshop.findAll({
+                    where: { approval_status: WORKSHOP_APPROVAL_STATUSES.PENDIENTE },
+                    order: [['id', 'DESC']],
+                    limit: 8,
+                    attributes: ['id', 'business_name', 'province', 'canton', 'created_at'],
+                  })
+                : Promise.resolve([]),
+              typeof models.Workshop?.count === 'function'
+                ? models.Workshop.count({
+                    where: { approval_status: WORKSHOP_APPROVAL_STATUSES.SUBSANAR },
+                  })
+                : Promise.resolve(0),
+              typeof models.WorkshopInventory?.count === 'function'
+                ? models.WorkshopInventory.count({
+                    where: { moderation_status: MODERATION_STATUSES.PENDIENTE_APROBACION },
+                  })
+                : Promise.resolve(0),
+              typeof models.WorkshopInventory?.count === 'function'
+                ? models.WorkshopInventory.count({
+                    where: { moderation_status: MODERATION_STATUSES.OBSERVADO },
+                  })
+                : Promise.resolve(0),
+            ]);
+          const plainWorkshops = pendingWorkshops.map(toPlain);
+          const names = plainWorkshops.map((w) => `${w.business_name} (${w.canton || w.province})`).join(', ');
+          coreResult = {
+            agent_key: 'admin_moderation_queue',
+            agent_number: 13,
+            agent_name: 'Copiloto Admin — Moderación y Afiliaciones',
+            engine: 'sequelize_moderation_queue',
+            summary: `Cola de moderación actual: ${plainWorkshops.length} taller(es) pendientes de aprobación${names ? ` (${names})` : ''}, ${subsanarWorkshops} en subsanación, ${pendingInventory} publicación(es) de inventario pendientes y ${observedInventory} observadas. Puedes revisar y resolver todo desde Moderación / Talleres.`,
+            sources_cited: ['Workshop (Sequelize)', 'WorkshopInventory (Sequelize)'],
+            data: {
+              pending_workshops: plainWorkshops,
+              subsanar_workshops_count: Number(subsanarWorkshops || 0),
+              pending_inventory_count: Number(pendingInventory || 0),
+              observed_inventory_count: Number(observedInventory || 0),
+            },
+          };
+        } else if (
+          explicitIntent === 'ai_metrics' ||
+          /\b(ia|agentes|m[eé]tricas|errores|latencia|tokens|ejecuciones|fallback)\b/.test(lower)
+        ) {
+          const startOfToday = getCostaRicaTodayStart();
+          const [totalLogs, todayLogs, errorsCount, blockedCount] = await Promise.all([
+            typeof models.AiExecutionLog?.count === 'function' ? models.AiExecutionLog.count() : 0,
+            typeof models.AiExecutionLog?.count === 'function'
+              ? models.AiExecutionLog.count({ where: { created_at: { [Op.gte]: startOfToday } } })
+              : 0,
+            typeof models.AiExecutionLog?.count === 'function'
+              ? models.AiExecutionLog.count({
+                  where: { status: { [Op.in]: [AI_EXECUTION_STATUSES.ERROR, AI_EXECUTION_STATUSES.FALLBACK] } },
+                })
+              : 0,
+            typeof models.AiExecutionLog?.count === 'function'
+              ? models.AiExecutionLog.count({ where: { status: AI_EXECUTION_STATUSES.BLOQUEADO_POLITICA } })
+              : 0,
+          ]);
+          const successRate =
+            totalLogs > 0 ? Math.round(((totalLogs - errorsCount - blockedCount) / totalLogs) * 1000) / 10 : 100;
+          coreResult = {
+            agent_key: 'admin_ai_metrics',
+            agent_number: 8,
+            agent_name: 'Copiloto Admin — Telemetría de Agentes IA',
+            engine: 'sequelize_ai_telemetry',
+            summary: `Estado del ecosistema IA: ${todayLogs} ejecuciones hoy y ${totalLogs} acumuladas (tasa operativa limpia ~${successRate}%). Registrados ${errorsCount} errores/fallbacks y ${blockedCount} bloqueos por política anti-inyección.`,
+            sources_cited: ['AiExecutionLog (Sequelize)'],
+            data: {
+              total_executions: totalLogs,
+              executions_today: todayLogs,
+              errors_or_fallback: errorsCount,
+              policy_blocked: blockedCount,
+              operational_rate_pct: successRate,
+            },
+          };
+        } else if (
+          explicitIntent === 'audit_trail' ||
+          /\b(auditor|bit[aá]cora|auditlog|seguridad|alerta|ley\s*8968)\b/.test(lower)
+        ) {
+          const auditRows =
+            typeof models.AuditLog?.findAll === 'function'
+              ? (
+                  await models.AuditLog.findAll({
+                    order: [['id', 'DESC']],
+                    limit: 6,
+                    attributes: ['id', 'actor_role', 'action', 'entity_type', 'entity_id', 'created_at'],
+                  })
+                ).map(toPlain)
+              : [];
+          const listStr =
+            auditRows.length > 0
+              ? auditRows
+                  .map((r) => `• [${r.actor_role || 'sistema'}] ${r.action} (${r.entity_type}#${r.entity_id || '-'})`)
+                  .join('\n')
+              : 'Sin eventos recientes en bitácora.';
+          coreResult = {
+            agent_key: 'admin_audit_summary',
+            agent_number: 11,
+            agent_name: 'Copiloto Admin/Auditor — Bitácora Inmutable',
+            engine: 'sequelize_audit_log',
+            summary: `Últimos ${auditRows.length} eventos registrados en AuditLog (cumplimiento Ley N.° 8968):\n${listStr}`,
+            sources_cited: ['AuditLog (Sequelize)'],
+            data: { recent_audit_events: auditRows },
+          };
+        } else {
+          dailyReportPayload = await this.getAdminDailyReport(actorUser);
+          coreResult = {
+            agent_key: 'admin_executive_overview',
+            agent_number: 8,
+            agent_name:
+              role === USER_ROLES.AUDITOR
+                ? 'Copiloto Auditoría APEX (Solo Lectura)'
+                : 'Copiloto Administrativo APEX',
+            engine: 'sequelize_admin_copilot',
+            summary: dailyReportPayload.report_text,
+            sources_cited: [
+              'Order (Sequelize)',
+              'Workshop (Sequelize)',
+              'WorkshopInventory (Sequelize)',
+              'AiExecutionLog (Sequelize)',
+              'AuditLog (Sequelize)',
+            ],
+            data: dailyReportPayload,
+          };
+        }
+
+        const finalReply = coreResult.summary;
+        const latencyMs = Math.max(1, Math.round(performance.now() - startedAt));
+        if (coreResult.agent_key !== 'admin_daily_report') {
+          await logSafeExecution({
+            agentNumber: coreResult.agent_number || 8,
+            agentName: coreResult.agent_name,
+            actorUser,
+            rawInput: message,
+            summary: finalReply,
+            sourcesCited: coreResult.sources_cited,
+            latencyMs,
+          });
+        }
+
+        return {
+          reply: finalReply,
+          summary: finalReply,
+          role,
+          read_only: role === USER_ROLES.AUDITOR,
+          decision: null,
+          action_applied: { persisted: false, type: 'NO_ACTION_REQUIRED', alert_id: null },
+          execution_mode: 'razonamiento_llm_con_datos',
+          agent_used: coreResult.agent_key,
+          agent_name: coreResult.agent_name,
+          engine: coreResult.engine,
+          latency_ms: latencyMs,
+          sources_cited: coreResult.sources_cited || [],
+          action_links: roleActionLinks,
+          daily_report: dailyReportPayload,
+          user_context: {
+            role,
+            read_only: role === USER_ROLES.AUDITOR,
+            pending_workshops_count: dailyReportPayload?.kpis?.pending_workshops ?? null,
+            orders_today_count: dailyReportPayload?.kpis?.orders_today ?? null,
+          },
+          data: coreResult.data || null,
+        };
+      }
+
+      if (role === USER_ROLES.COLABORADOR) {
+        const workshopRecord =
+          userId > 0 && typeof models.Workshop?.findOne === 'function'
+            ? await models.Workshop.findOne({ where: { user_id: userId } })
+            : null;
+        const workshop = workshopRecord ? toPlain(workshopRecord) : null;
+        const workshopId = Number(workshop?.id || 0);
+
+        const [
+          openRequestsRows,
+          workshopQuotesRows,
+          workshopOrdersRows,
+          workshopInventoryRows,
+          loyaltyVoucherRows,
+        ] = await Promise.all([
+          typeof models.PartRequest?.findAll === 'function'
+            ? models.PartRequest.findAll({
+                where: { status: PART_REQUEST_STATUSES.ABIERTA },
+                order: [['id', 'DESC']],
+                limit: 8,
+                attributes: ['id', 'part_name', 'requested_oem_code', 'urgency', 'status', 'created_at'],
+              })
+            : Promise.resolve([]),
+          workshopId > 0 && typeof models.WorkshopQuote?.findAll === 'function'
+            ? models.WorkshopQuote.findAll({
+                where: { workshop_id: workshopId },
+                order: [['id', 'DESC']],
+                limit: 10,
+                attributes: ['id', 'request_id', 'price_usd', 'price_crc', 'status'],
+              })
+            : Promise.resolve([]),
+          workshopId > 0 && typeof models.Order?.findAll === 'function'
+            ? models.Order.findAll({
+                where: { workshop_id: workshopId },
+                order: [['id', 'DESC']],
+                limit: 10,
+                attributes: ['id', 'order_code', 'status', 'total_crc', 'total_usd', 'tracking_number'],
+              })
+            : Promise.resolve([]),
+          workshopId > 0 && typeof models.WorkshopInventory?.findAll === 'function'
+            ? models.WorkshopInventory.findAll({
+                where: { workshop_id: workshopId },
+                include: [{ model: models.OemPart, as: 'oemPart', attributes: ['id', 'oem_code', 'name'] }],
+                order: [['stock_qty', 'ASC']],
+                limit: 15,
+              })
+            : Promise.resolve([]),
+          workshopId > 0 && typeof models.LoyaltyServiceLog?.findAll === 'function'
+            ? models.LoyaltyServiceLog.findAll({
+                where: { workshop_id: workshopId },
+                order: [['id', 'DESC']],
+                limit: 10,
+                attributes: ['id', 'service_type', 'voucher_code', 'voucher_status', 'voucher_earned', 'voucher_redeemed'],
+              })
+            : Promise.resolve([]),
+        ]);
+
+        const openRequests = openRequestsRows.map(toPlain);
+        const workshopQuotes = workshopQuotesRows.map(toPlain);
+        const workshopOrders = workshopOrdersRows.map(toPlain);
+        const activeWorkshopOrders = workshopOrders.filter(
+          (o) => !['entregada', 'cancelada'].includes(String(o.status || '').toLowerCase())
+        );
+        const inventoryItems = workshopInventoryRows.map(toPlain);
+        const lowStockItems = inventoryItems.filter((item) => Number(item.stock_qty || 0) <= 3);
+        const moderationAttentionItems = inventoryItems.filter(
+          (item) => item.moderation_status && item.moderation_status !== MODERATION_STATUSES.APROBADO_PRODUCCION
+        );
+        const loyaltyLogs = loyaltyVoucherRows.map(toPlain);
+        const pendingVouchers = loyaltyLogs.filter((v) =>
+          ['issued', 'validated'].includes(String(v.voucher_status || '').toLowerCase())
+        );
+
+        const lower = message.toLowerCase();
+        let workshopSummary = '';
+        let agentKey = 'workshop_operations';
+
+        if (/\b(cotiz|solicitud|cliente|abierta)\b/.test(lower)) {
+          agentKey = 'workshop_quotes';
+          const reqPreview = openRequests
+            .slice(0, 3)
+            .map((r) => `• ${r.part_name} (${r.requested_oem_code || 'OEM por confirmar'} · urgencia ${r.urgency})`)
+            .join('\n');
+          workshopSummary =
+            `📋 Solicitudes y Cotizaciones del Taller (${workshop?.business_name || 'Tu Taller'}):\n` +
+            `• ${openRequests.length} solicitud(es) abiertas de compradores esperando cotización.\n` +
+            `• ${workshopQuotes.filter((q) => q.status === QUOTE_STATUSES.ENVIADA).length} cotización(es) enviadas pendientes de respuesta.\n` +
+            (reqPreview ? `\nRecientes por responder:\n${reqPreview}` : '');
+        } else if (/\b(pedido|orden|preparaci[oó]n|despacho|env[ií]o|entrega)\b/.test(lower)) {
+          agentKey = 'workshop_orders';
+          const ordPreview = activeWorkshopOrders
+            .slice(0, 4)
+            .map((o) => `• ${o.order_code || `#${o.id}`}: ${o.status} (₡${Math.round(Number(o.total_crc || 0)).toLocaleString('es-CR')})`)
+            .join('\n');
+          workshopSummary =
+            `📦 Órdenes del Taller (${workshop?.business_name || 'Tu Taller'}):\n` +
+            `• ${activeWorkshopOrders.length} orden(es) activa(s) en preparación/ruta de ${workshopOrders.length} totales.\n` +
+            (ordPreview || '• Sin órdenes activas pendientes de despacho en este momento.');
+        } else if (/\b(stock|inventario|bajo|reposici[oó]n|moderaci[oó]n)\b/.test(lower)) {
+          agentKey = 'workshop_inventory';
+          const lowPreview = lowStockItems
+            .slice(0, 4)
+            .map((i) => `• ${i.oemPart?.name || `Repuesto #${i.oem_part_id}`} (${i.oemPart?.oem_code || 'N/D'}): ${i.stock_qty} uds`)
+            .join('\n');
+          workshopSummary =
+            `🔧 Salud de Inventario (${workshop?.business_name || 'Tu Taller'}):\n` +
+            `• ${lowStockItems.length} artículo(s) con stock crítico (<= 3 uds) y ${moderationAttentionItems.length} en moderación/observados.\n` +
+            (lowPreview || '• Todos tus repuestos consultados tienen stock saludable.');
+        } else if (/\b(voucher|cup[oó]n|lealtad|4=1|4\+1|beneficio)\b/.test(lower)) {
+          agentKey = 'workshop_loyalty';
+          workshopSummary =
+            `🎟️ Programa Lealtad 4=1 (${workshop?.business_name || 'Tu Taller'}):\n` +
+            `• Participación activa: ${workshop?.participates_in_loyalty ? 'Sí' : 'Pendiente'}.\n` +
+            `• ${pendingVouchers.length} voucher(s) emitidos/validados pendientes de liquidación de ${loyaltyLogs.length} registros recientes.`;
+        } else {
+          workshopSummary =
+            `🛠️ Asistente Operativo Taller — ${workshop?.business_name || 'Taller Afiliado'}\n` +
+            `Estado afiliación: ${workshop?.approval_status || 'pendiente'}\n` +
+            `• ${openRequests.length} solicitudes abiertas de clientes para cotizar.\n` +
+            `• ${activeWorkshopOrders.length} órdenes activas en preparación o despacho.\n` +
+            `• ${lowStockItems.length} ítems con inventario bajo (<= 3 uds) y ${moderationAttentionItems.length} por revisar en moderación.\n` +
+            `• ${pendingVouchers.length} vouchers de lealtad 4=1 pendientes de validar/liquidar.`;
+        }
+
+        const latencyMs = Math.max(1, Math.round(performance.now() - startedAt));
+        await logSafeExecution({
+          agentNumber: 8,
+          agentName: 'Asistente Operativo de Taller',
+          actorUser,
+          rawInput: message,
+          summary: workshopSummary,
+          sourcesCited: ['Workshop (Sequelize)', 'PartRequest', 'Order', 'WorkshopInventory', 'LoyaltyServiceLog'],
+          latencyMs,
+        });
+
+        return {
+          reply: workshopSummary,
+          summary: workshopSummary,
+          role,
+          read_only: false,
+          decision: null,
+          action_applied: { persisted: false, type: 'NO_ACTION_REQUIRED', alert_id: null },
+          execution_mode: 'razonamiento_llm_con_datos',
+          agent_used: agentKey,
+          agent_name: 'Asistente Operativo de Taller',
+          engine: 'sequelize_workshop_assistant',
+          latency_ms: latencyMs,
+          sources_cited: ['Workshop', 'PartRequest', 'Order', 'WorkshopInventory', 'LoyaltyServiceLog'],
+          action_links: roleActionLinks,
+          user_context: {
+            role,
+            workshop_id: workshopId || null,
+            workshop_name: workshop?.business_name || null,
+            open_requests_count: openRequests.length,
+            active_orders_count: activeWorkshopOrders.length,
+            low_stock_count: lowStockItems.length,
+            pending_vouchers_count: pendingVouchers.length,
+          },
+          data: {
+            workshop,
+            open_requests: openRequests,
+            active_orders: activeWorkshopOrders,
+            low_stock_items: lowStockItems,
+            pending_vouchers: pendingVouchers,
+          },
+        };
+      }
+
       const [garageRows, orderRows] = await Promise.all([
         userId > 0
           ? models.UserGarage.findAll({
@@ -1172,6 +1784,8 @@ export function createAiAgentService({
       return {
         reply: finalReply,
         summary: finalReply,
+        role: actorUser?.role,
+        read_only: false,
         decision: synthesized.decision || null,
         action_applied: actionApplied,
         execution_mode: 'razonamiento_llm_con_datos',
@@ -1180,7 +1794,9 @@ export function createAiAgentService({
         engine: `${coreResult.engine} (${synthesized.provider || env.ai.provider})`,
         latency_ms: latencyMs,
         sources_cited: coreResult.sources_cited || [],
+        action_links: roleActionLinks,
         user_context: {
+          role: actorUser?.role,
           garage_count: garageBikes.length,
           active_orders_count: activeOrders.length,
           garage_bikes: garageBikes,
