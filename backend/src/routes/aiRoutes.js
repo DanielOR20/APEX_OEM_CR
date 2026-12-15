@@ -10,6 +10,7 @@ import {
   executeSpecializedAgent,
   assistantChat,
   getAdminDailyReport,
+  executeAdminAssistantAction,
 } from '../controllers/aiController.js';
 import { authenticateJWT, authorizeRoles } from '../middlewares/authMiddleware.js';
 import { validate } from '../middlewares/validateMiddleware.js';
@@ -39,6 +40,12 @@ const assistantChatBodySchema = z
 
 const backgroundCycleBodySchema = z.object({}).passthrough();
 
+const adminActionBodySchema = z
+  .object({
+    action_type: z.enum(['review_workshop', 'moderate_inventory', 'update_order_status']),
+  })
+  .passthrough();
+
 router.use(authenticateJWT);
 
 router.get('/agents', listAgents);
@@ -59,6 +66,12 @@ router.get(
   '/assistant/daily-report',
   authorizeRoles(USER_ROLES.ADMIN, USER_ROLES.AUDITOR),
   getAdminDailyReport
+);
+router.post(
+  '/assistant/admin-action',
+  authorizeRoles(USER_ROLES.ADMIN),
+  validate(adminActionBodySchema),
+  executeAdminAssistantAction
 );
 router.post(
   '/background/run-cycle',
