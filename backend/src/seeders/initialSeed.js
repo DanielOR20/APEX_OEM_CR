@@ -401,7 +401,7 @@ async function seedCatalogGarageAnd3D(buyerUser) {
             key: 'yamaha_yz450f_full',
             motorcycle_id: yamaha450Moto.id,
             system_name: 'Motocicleta Completa OEM',
-            glb_url: '/models/yamaha-yz450f.glb',
+            glb_url: '/models/Yamaha_YZ_450F.glb',
             version: '2.0.0',
           },
         ]
