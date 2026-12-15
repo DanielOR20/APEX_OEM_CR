@@ -291,7 +291,7 @@ export function AdminCrmTab() {
   };
 
   return (
-    <div className="flex flex-1 min-h-0 flex-col gap-3 apple-scroll pb-14 pr-1">
+    <div className="flex flex-1 flex-col gap-3 pb-4">
       {/* 4 Tarjetas KPI Superiores */}
       <section className="grid shrink-0 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="ios-card p-4 bg-white">

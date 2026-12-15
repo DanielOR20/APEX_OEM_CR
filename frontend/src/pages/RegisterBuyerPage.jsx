@@ -126,8 +126,8 @@ export function RegisterBuyerPage() {
   };
 
   return (
-    <div className="flex h-full flex-1 min-h-0 flex-col overflow-hidden">
-      <div className="flex-1 min-h-0 apple-scroll py-2 pr-1">
+    <div className="flex flex-1 flex-col py-4">
+      <div className="flex-1 py-2">
         <div className="mx-auto flex min-h-full w-full max-w-3xl items-center justify-center">
           <div className="ios-card-lg w-full p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">

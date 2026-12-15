@@ -7,7 +7,7 @@ import { AppRoutes } from './routes/AppRoutes.jsx';
 export function App() {
   return (
     <AppErrorBoundary>
-      <div className="h-dvh w-full overflow-hidden flex flex-col bg-[#F5F5F7]">
+      <div className="min-h-screen w-full flex flex-col bg-[#F5F5F7]">
         <BrowserRouter>
           <AuthProvider>
             <Layout>

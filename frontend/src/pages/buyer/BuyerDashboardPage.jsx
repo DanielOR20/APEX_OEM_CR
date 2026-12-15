@@ -180,13 +180,7 @@ export function BuyerDashboardPage({ embedded = false } = {}) {
   } = paginateItems(orders, ordersPage, 3);
 
   return (
-    <div
-      className={
-        embedded
-          ? 'flex flex-col gap-3'
-          : 'flex h-full flex-1 min-h-0 flex-col gap-3 overflow-hidden'
-      }
-    >
+    <div className="flex flex-1 flex-col gap-3">
       {/* Saludo Ejecutivo + KPIs + Accesos Directos Compactos */}
       <section className="ios-card-lg shrink-0 relative overflow-hidden p-4 space-y-3">
         <div className="pointer-events-none absolute -right-16 -top-16 h-40 w-40 rounded-full bg-[#F3E8FF] opacity-75 blur-3xl" />
@@ -382,21 +376,9 @@ export function BuyerDashboardPage({ embedded = false } = {}) {
       </div>
 
       {/* Área Principal Sin Scroll */}
-      <div
-        className={
-          embedded
-            ? 'flex flex-col gap-3'
-            : 'flex flex-1 min-h-0 flex-col overflow-hidden'
-        }
-      >
+      <div className="flex flex-1 flex-col gap-3">
         {activeTab === 'seguimiento' ? (
-          <div
-            className={
-              embedded
-                ? 'flex flex-col gap-3'
-                : 'flex flex-1 min-h-0 flex-col gap-3 apple-scroll pb-6 pr-1'
-            }
-          >
+          <div className="flex flex-col gap-3">
             <section className="grid shrink-0 gap-3 lg:grid-cols-3">
               <ApexBarChartCard
                 title="Inversión por Sistema OEM"
@@ -597,7 +579,7 @@ export function BuyerDashboardPage({ embedded = false } = {}) {
           </div>
         ) : (
           /* Tab Asistente Técnico APEX */
-          <div className="ios-card-lg flex flex-1 min-h-0 flex-col justify-between gap-3 overflow-hidden p-5">
+          <div className="ios-card-lg flex flex-1 flex-col justify-between gap-3 p-5">
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F3E8FF] text-[#6D28D9]">
@@ -655,7 +637,7 @@ export function BuyerDashboardPage({ embedded = false } = {}) {
               </div>
             )}
 
-            <div className="flex-1 min-h-0 apple-scroll pb-6 pr-1 rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7]/70 p-4 text-xs">
+            <div className="rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7]/70 p-4 text-xs">
               {aiAnswer ? (
                 <div className="space-y-2.5">
                   {aiAnswer.agent_name && (

@@ -198,7 +198,7 @@ export function WorkshopDashboardPage() {
   );
 
   return (
-    <div className="flex h-full flex-1 min-h-0 flex-col gap-3 overflow-hidden">
+    <div className="flex flex-1 flex-col gap-3">
       {/* Cabecera Operativa + Métricas Comerciales */}
       <section className="ios-card-lg shrink-0 p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -387,7 +387,7 @@ export function WorkshopDashboardPage() {
       {/* Accesos Rápidos y Analítica del Taller */}
       </section>
 
-      <div className="flex flex-1 min-h-0 flex-col gap-3 apple-scroll pb-6 pr-1">
+      <div className="flex flex-1 flex-col gap-3 pb-4">
         <section className="grid shrink-0 gap-3 lg:grid-cols-3">
           <ApexBarChartCard
             title="Embudo Cotizaciones vs. Órdenes"
@@ -451,11 +451,11 @@ export function WorkshopDashboardPage() {
         </Link>
       </div>
 
-      <section className="ios-card-lg flex shrink-0 min-h-[380px] flex-col justify-between gap-3 overflow-hidden p-4">
+      <section className="ios-card-lg flex flex-col justify-between gap-3 p-4">
         {activeTab === 'convenio' ? (
-          <div className="grid flex-1 min-h-0 gap-4 lg:grid-cols-12 overflow-hidden">
+          <div className="grid gap-4 lg:grid-cols-12 items-start">
             {/* Tarjeta de Convenio Oficial */}
-            <div className="lg:col-span-5 flex flex-col justify-between rounded-2xl border border-[#DDD6FE] bg-gradient-to-br from-[#FAF5FF] via-white to-[#F3E8FF]/60 p-4 overflow-hidden">
+            <div className="lg:col-span-5 flex flex-col justify-between rounded-2xl border border-[#DDD6FE] bg-gradient-to-br from-[#FAF5FF] via-white to-[#F3E8FF]/60 p-4">
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#6D28D9]">
@@ -521,7 +521,7 @@ export function WorkshopDashboardPage() {
             </div>
 
             {/* Validador de Cupones 4=1 + Historial con scroll interno */}
-            <div className="lg:col-span-7 flex min-h-0 flex-col justify-between gap-2.5 overflow-hidden">
+            <div className="lg:col-span-7 flex flex-col justify-between gap-2.5">
               <form
                 onSubmit={handleValidateVoucher}
                 className="shrink-0 rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-3 space-y-2"
@@ -627,7 +627,7 @@ export function WorkshopDashboardPage() {
             </div>
           </div>
         ) : activeTab === 'copiloto' ? (
-          <div className="flex flex-1 min-h-0 flex-col gap-3 overflow-hidden">
+          <div className="flex flex-1 flex-col gap-3">
             <form
               onSubmit={handleRunCopilotCheck}
               className="shrink-0 grid gap-2.5 rounded-2xl border border-[#DDD6FE] bg-[#FAF5FF] p-3.5 sm:grid-cols-5 items-end"
@@ -731,7 +731,7 @@ export function WorkshopDashboardPage() {
                 No hay solicitudes abiertas actualmente.
               </div>
             ) : (
-              <div className="grid flex-1 min-h-0 gap-3 md:grid-cols-2 items-start content-start apple-scroll pb-6 pr-1">
+              <div className="grid gap-3 md:grid-cols-2 items-stretch">
                 {pagedRequests.map((req) => (
                   <div
                     key={req.id}
@@ -774,7 +774,7 @@ export function WorkshopDashboardPage() {
                 Sin órdenes asignadas todavía.
               </div>
             ) : (
-              <div className="grid flex-1 min-h-0 gap-3 md:grid-cols-2 items-start content-start apple-scroll pb-6 pr-1">
+              <div className="grid gap-3 md:grid-cols-2 items-stretch">
                 {pagedOrders.map((order) => (
                   <Link
                     key={order.id}

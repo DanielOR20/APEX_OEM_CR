@@ -197,7 +197,7 @@ export function PartImage({
   alt = '',
   className = '',
   imgClassName = '',
-  fit = 'contain',
+  fit = 'cover',
   showBrandBadge = true,
   compact = false,
 }) {
@@ -249,35 +249,31 @@ export function PartImage({
   };
 
   const badgeText = resolveBrandBadgeLabel(effectiveBrand);
-  const isContain = fit === 'contain';
-  const resolvedFitClass = isContain
-    ? 'max-h-full max-w-full w-full h-full object-contain object-center'
-    : 'w-full h-full object-cover object-center';
-  const containerBgClass = isContain ? 'bg-[#F8F8FA]' : 'bg-[#F5F5F7]';
-  const paddedFrameClass =
-    isContain && !compact ? (showBrandBadge ? 'px-4 pt-9 pb-3' : 'p-3') : '';
+  const resolvedFitClass =
+    fit === 'contain'
+      ? 'w-full h-full object-contain object-center'
+      : 'w-full h-full object-cover object-center';
+  const containerBgClass = fit === 'contain' ? 'bg-[#F8F8FA]' : 'bg-[#F5F5F7]';
 
   return (
     <div
-      className={`group relative overflow-hidden ${containerBgClass} ${
+      className={`group relative overflow-hidden p-0 ${containerBgClass} ${
         compact ? 'border border-[#E5E7EB]' : 'border-b border-[#E5E7EB]'
       } ${className}`}
     >
       {stage < 3 ? (
-        <div className={`flex h-full w-full items-center justify-center ${paddedFrameClass}`}>
-          <img
-            src={currentSrc}
-            alt={
-              alt ||
-              effectivePartName ||
-              `${effectiveBrand} ${effectiveModel}`.trim() ||
-              'Imagen OEM'
-            }
-            loading="lazy"
-            onError={handleError}
-            className={`block transition-transform duration-300 ease-out group-hover:scale-[1.03] ${resolvedFitClass} ${imgClassName}`}
-          />
-        </div>
+        <img
+          src={currentSrc}
+          alt={
+            alt ||
+            effectivePartName ||
+            `${effectiveBrand} ${effectiveModel}`.trim() ||
+            'Imagen OEM'
+          }
+          loading="lazy"
+          onError={handleError}
+          className={`block transition-transform duration-300 ease-out group-hover:scale-105 ${resolvedFitClass} ${imgClassName}`}
+        />
       ) : (
         <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-[#F8F8FA] p-4 text-[#6D28D9]/70">
           {isMotorcycle ? (
@@ -294,7 +290,7 @@ export function PartImage({
       )}
 
       {showBrandBadge && !compact && (
-        <span className="pointer-events-none absolute top-2.5 left-2.5 z-10 rounded-full border border-[#E5E7EB]/90 bg-white/95 px-2.5 py-0.5 font-mono-tech text-[9px] font-bold tracking-wide text-[#09090B] shadow-xs backdrop-blur-md">
+        <span className="pointer-events-none absolute top-2.5 left-2.5 z-10 rounded-full bg-white/90 px-2.5 py-1 font-mono-tech text-[11px] font-semibold tracking-wide text-[#09090B] shadow-sm backdrop-blur-sm">
           {badgeText}
         </span>
       )}

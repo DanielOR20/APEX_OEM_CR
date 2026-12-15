@@ -134,7 +134,7 @@ export function BuyerWishlistPage() {
   const progressPct = Math.min(100, Math.round(((recData.totalOrders || 0) / 3) * 100));
 
   return (
-    <div className="flex h-full flex-1 min-h-0 flex-col gap-3 overflow-hidden">
+    <div className="flex flex-1 flex-col gap-4">
       <section className="ios-card-lg shrink-0 p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -178,7 +178,7 @@ export function BuyerWishlistPage() {
         )}
       </section>
 
-      <div className="flex-1 min-h-0 apple-scroll pb-12 pr-1 space-y-4">
+      <div className="pb-6 space-y-4">
         {/* Lista de Deseos Guardados */}
         {loading ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 items-start content-start">
@@ -215,7 +215,7 @@ export function BuyerWishlistPage() {
                       systemName={part.system_name}
                       partName={part.name}
                       fit="cover"
-                      className="aspect-[4/3] w-full shrink-0 overflow-hidden rounded-t-2xl"
+                      className="h-52 w-full shrink-0 overflow-hidden rounded-t-2xl"
                     />
 
                     <div className="flex flex-1 flex-col justify-between p-3.5 space-y-2.5">
@@ -390,7 +390,7 @@ export function BuyerWishlistPage() {
                       systemName={rec.system_name}
                       partName={rec.name}
                       fit="cover"
-                      className="aspect-[16/10] w-full shrink-0 overflow-hidden rounded-t-2xl"
+                      className="h-52 w-full shrink-0 overflow-hidden rounded-t-2xl"
                     />
 
                     <div className="flex flex-1 flex-col justify-between p-3.5 space-y-2.5">

@@ -208,8 +208,8 @@ export function RegisterWorkshopPage() {
   if (createdResult) {
     const workshop = createdResult.workshop || {};
     return (
-      <div className="flex h-full flex-1 min-h-0 flex-col overflow-hidden">
-        <div className="flex-1 min-h-0 apple-scroll py-2 pr-1">
+      <div className="flex flex-1 flex-col py-4">
+        <div className="flex-1 py-2">
           <div className="mx-auto flex min-h-full w-full max-w-xl items-center justify-center">
             <div className="ios-card-lg w-full p-7 text-center">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F3E8FF] text-[#6D28D9]">
@@ -271,9 +271,9 @@ export function RegisterWorkshopPage() {
   }
 
   return (
-    <div className="flex h-full flex-1 min-h-0 flex-col overflow-hidden">
-      <div className="mx-auto flex flex-1 min-h-0 w-full max-w-3xl flex-col py-2">
-        <div className="ios-card-lg flex flex-1 min-h-0 w-full flex-col gap-3 overflow-hidden p-5 sm:p-6">
+    <div className="flex flex-1 flex-col py-2">
+      <div className="mx-auto flex flex-1 w-full max-w-3xl flex-col py-2">
+        <div className="ios-card-lg flex flex-1 w-full flex-col gap-3 p-5 sm:p-6">
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
           <div>
             <div className="ios-pill bg-[#F3E8FF] text-[#6D28D9]">
@@ -324,7 +324,7 @@ export function RegisterWorkshopPage() {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="flex flex-1 min-h-0 flex-col justify-between gap-3 apple-scroll pr-1">
+        <form onSubmit={handleSubmit} className="flex flex-1 flex-col justify-between gap-3">
           {activeTab === 'rep' ? (
             <section className="space-y-3">
               <h2 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#6D28D9]">

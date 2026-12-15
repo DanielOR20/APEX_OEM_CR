@@ -13,7 +13,7 @@ export function DeliveryProfileMiddleware({ children }) {
   }
 
   return (
-    <div className="mx-auto flex h-full w-full max-w-3xl flex-col justify-center overflow-hidden">
+    <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center py-4">
       <div className="ios-card-lg space-y-4 p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E5E7EB] pb-3">
           <div>

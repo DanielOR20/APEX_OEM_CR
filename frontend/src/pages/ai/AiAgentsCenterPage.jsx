@@ -762,7 +762,7 @@ export function AiAgentsCenterPage() {
   const activeLayerMeta = inferAgentLayer(selectedAgent);
 
   return (
-    <div className="flex h-full flex-1 min-h-0 flex-col gap-3 overflow-hidden">
+    <div className="flex flex-1 flex-col gap-3">
       {/* Encabezado Fijo */}
       <section className="ios-card-lg shrink-0 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -797,10 +797,10 @@ export function AiAgentsCenterPage() {
         </div>
       </section>
 
-      {/* Consola Principal con Scroll Interno Exclusivo */}
-      <div className="grid flex-1 min-h-0 gap-4 lg:grid-cols-12 overflow-hidden">
+      {/* Consola Principal */}
+      <div className="grid flex-1 gap-4 lg:grid-cols-12 items-start">
         {/* Columna Izquierda: 4 Capas + 17 Agentes */}
-        <div className="ios-card-lg lg:col-span-5 flex h-full min-h-0 flex-col justify-between gap-2.5 overflow-hidden p-4">
+        <div className="ios-card-lg lg:col-span-5 flex flex-col justify-between gap-2.5 p-4">
           <div className="shrink-0 space-y-2.5">
             <IosSegmentedTabs
               value={agentGroupTab}
@@ -859,7 +859,7 @@ export function AiAgentsCenterPage() {
           </div>
 
           {agentGroupTab === 'specialized' ? (
-            <div className="flex-1 min-h-0 apple-scroll pb-6 pr-1 space-y-2.5">
+            <div className="space-y-2.5">
               {SPECIALIZED_META.map((item) => {
                 const Icon = item.icon;
                 const isSelected = selectedSpecializedKey === item.key;
@@ -894,7 +894,7 @@ export function AiAgentsCenterPage() {
             </div>
           ) : (
             <>
-              <div className="flex-1 min-h-0 apple-scroll pb-6 pr-1 space-y-2">
+              <div className="max-h-[540px] apple-scroll pb-2 pr-1 space-y-2">
                 {selectedLayerFilter > 0 && (
                   <div className="rounded-xl border border-[#DDD6FE] bg-[#F3E8FF]/60 px-3 py-2 text-[11px] text-[#52525B]">
                     <strong className="text-[#6D28D9]">
@@ -997,7 +997,7 @@ export function AiAgentsCenterPage() {
         </div>
 
         {/* Columna Derecha: Parámetros Reales + Resultados */}
-        <div className="ios-card-lg lg:col-span-7 flex h-full min-h-0 flex-col justify-between gap-2.5 overflow-hidden p-4">
+        <div className="ios-card-lg lg:col-span-7 flex flex-col justify-between gap-2.5 p-4">
           <div className="shrink-0 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
@@ -1113,7 +1113,7 @@ export function AiAgentsCenterPage() {
 
           {activeBottomTab === 'response' ? (
             execResult ? (
-              <div className="flex-1 min-h-0 apple-scroll pb-6 pr-1 rounded-2xl border border-[#6D28D9]/25 bg-[#F5F5F7] p-3.5 space-y-3 text-xs">
+              <div className="rounded-2xl border border-[#6D28D9]/25 bg-[#F5F5F7] p-3.5 space-y-3 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1 font-bold text-[#6D28D9]">
                     <Cpu className="h-3.5 w-3.5" />
@@ -1205,15 +1205,15 @@ export function AiAgentsCenterPage() {
               </div>
             )
           ) : (
-            <div className="flex flex-1 min-h-0 flex-col justify-between gap-2 overflow-hidden">
+            <div className="flex flex-1 flex-col justify-between gap-2">
               {loadingLogs ? (
-                <div className="flex-1 animate-pulse rounded-2xl bg-[#F5F5F7]" />
+                <div className="h-48 animate-pulse rounded-2xl bg-[#F5F5F7]" />
               ) : aiLogs.length === 0 ? (
                 <div className="flex flex-1 items-center justify-center rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] text-xs text-[#52525B]">
                   Sin registros en la bitácora de auditoría.
                 </div>
               ) : (
-                <div className="flex-1 min-h-0 apple-scroll pb-6 pr-1 space-y-2">
+                <div className="space-y-2">
                   {pagedLogs.map((log) => (
                     <div
                       key={log.id}

@@ -264,7 +264,7 @@ export function WorkshopInventoryPage() {
   const { pageItems, currentPage, totalPages, totalItems } = paginateItems(currentItems, page, 6);
 
   return (
-    <div className="flex h-full flex-1 min-h-0 flex-col gap-3 overflow-hidden">
+    <div className="flex flex-1 flex-col gap-3">
       <section className="ios-card-lg shrink-0 p-4 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -347,8 +347,8 @@ export function WorkshopInventoryPage() {
         )}
       </section>
 
-      {/* Grid de Inventario con Scroll Interno */}
-      <section className="ios-card-lg flex flex-1 min-h-0 flex-col justify-between gap-3 overflow-hidden p-4">
+      {/* Grid de Inventario */}
+      <section className="ios-card-lg flex flex-1 flex-col justify-between gap-3 p-4">
         {loading ? (
           <div className="grid flex-1 min-h-0 gap-3 md:grid-cols-2">
             {[1, 2, 3, 4].map((s) => (
@@ -360,7 +360,7 @@ export function WorkshopInventoryPage() {
             No tienes publicaciones en la pestaña "{tabList.find((t) => t.id === activeTab)?.label}".
           </div>
         ) : (
-          <div className="grid flex-1 min-h-0 gap-3 md:grid-cols-2 items-start content-start apple-scroll pb-6 pr-1">
+          <div className="grid gap-3 md:grid-cols-2 items-stretch">
             {pageItems.map((item) => {
               const part = item.oemPart || {};
               return (

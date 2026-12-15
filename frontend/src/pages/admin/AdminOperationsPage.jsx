@@ -298,7 +298,7 @@ export function AdminOperationsPage() {
   } = paginateItems(agreementsData.vouchers || [], vouchersPage, 5);
 
   return (
-    <div className="flex h-full flex-1 min-h-0 flex-col gap-3 overflow-hidden">
+    <div className="flex flex-1 flex-col gap-3">
       <section className="ios-card-lg shrink-0 p-4 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -353,7 +353,7 @@ export function AdminOperationsPage() {
         )}
       </section>
 
-      <div className="flex flex-1 min-h-0 flex-col gap-3 apple-scroll pb-6 pr-1">
+      <div className="flex flex-1 flex-col gap-3 pb-4">
         {activeTab !== 'traceability' && (
           <section className="grid shrink-0 gap-3 lg:grid-cols-2 print:hidden">
             <ApexBarChartCard
@@ -386,9 +386,9 @@ export function AdminOperationsPage() {
       {activeTab === 'traceability' && <PartsTraceabilityReportPanel />}
 
       {activeTab === 'orders' && (
-        <div className="grid shrink-0 min-h-[420px] gap-4 lg:grid-cols-12 overflow-hidden">
-          <div className="ios-card-lg lg:col-span-5 flex h-full min-h-0 flex-col justify-between gap-2 overflow-hidden p-3.5">
-            <div className="flex-1 min-h-0 space-y-2 apple-scroll pb-6 pr-1">
+        <div className="grid gap-4 lg:grid-cols-12 items-start">
+          <div className="ios-card-lg lg:col-span-5 flex flex-col justify-between gap-2 p-3.5">
+            <div className="space-y-2 pb-2">
               {pagedOrders.map((order) => (
                 <button
                   key={order.id}
@@ -431,7 +431,7 @@ export function AdminOperationsPage() {
           </div>
 
           {activeOrder && (
-            <div className="ios-card-lg lg:col-span-7 flex h-full min-h-0 flex-col justify-between gap-3 overflow-hidden p-4">
+            <div className="ios-card-lg lg:col-span-7 flex flex-col justify-between gap-3 p-4">
               <div className="shrink-0">
                 <span className="font-mono-tech text-xs font-bold text-[#6D28D9]">
                   {activeOrder.order_code}
@@ -655,8 +655,8 @@ export function AdminOperationsPage() {
       )}
 
       {activeTab === 'agreements' && (
-        <div className="grid shrink-0 min-h-[420px] gap-4 lg:grid-cols-12 overflow-hidden">
-          <div className="ios-card-lg lg:col-span-7 flex h-full min-h-0 flex-col justify-between gap-2.5 overflow-hidden p-4">
+        <div className="grid gap-4 lg:grid-cols-12 items-start">
+          <div className="ios-card-lg lg:col-span-7 flex flex-col justify-between gap-2.5 p-4">
             <div className="flex shrink-0 items-center justify-between">
               <h2 className="text-sm font-bold text-[#09090B]">
                 Convenios Comerciales y Tarifa de Talleres
@@ -769,7 +769,7 @@ export function AdminOperationsPage() {
             />
           </div>
 
-          <div className="ios-card-lg lg:col-span-5 flex h-full min-h-0 flex-col justify-between gap-2.5 overflow-hidden p-4">
+          <div className="ios-card-lg lg:col-span-5 flex flex-col justify-between gap-2.5 p-4">
             <div className="flex shrink-0 items-center justify-between">
               <h2 className="inline-flex items-center gap-1.5 text-sm font-bold text-[#09090B]">
                 <Ticket className="h-4 w-4 text-[#6D28D9]" />

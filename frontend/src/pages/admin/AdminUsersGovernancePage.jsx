@@ -231,7 +231,7 @@ export function AdminUsersGovernancePage() {
   } = paginateItems(deletionRequests, arcoPage, 6);
 
   return (
-    <div className="flex h-full flex-1 min-h-0 flex-col gap-3 overflow-hidden">
+    <div className="flex flex-1 flex-col gap-3">
       <section className="ios-card-lg shrink-0 p-4 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -314,7 +314,7 @@ export function AdminUsersGovernancePage() {
         )}
       </section>
 
-      <section className="ios-card-lg flex flex-1 min-h-0 flex-col justify-between gap-3 overflow-hidden p-4">
+      <section className="ios-card-lg flex flex-1 flex-col justify-between gap-3 p-4">
         {activeTab === 'usuarios' && (
           <>
             {loading ? (
@@ -324,7 +324,7 @@ export function AdminUsersGovernancePage() {
                 No se encontraron usuarios con "{searchQuery}".
               </div>
             ) : (
-              <div className="flex-1 min-h-0 space-y-2 apple-scroll pb-6 pr-1">
+              <div className="space-y-2 pb-2">
                 {pagedUsers.map((u) => {
                   const isSelf = Number(u.id) === Number(currentUser?.id);
                   const edit = rowEdits[u.id] || { role: u.role, status: u.status, saving: false };
@@ -464,7 +464,7 @@ export function AdminUsersGovernancePage() {
               </button>
             </div>
 
-            <div className="grid flex-1 min-h-0 gap-3 md:grid-cols-2 items-start content-start apple-scroll pb-6 pr-1">
+            <div className="grid gap-3 md:grid-cols-2 items-start">
               {pagedPolicies.map((pol) => (
                 <div
                   key={pol.id}
@@ -500,7 +500,7 @@ export function AdminUsersGovernancePage() {
                 No se registran solicitudes de cancelación o baja actualmente.
               </div>
             ) : (
-              <div className="grid flex-1 min-h-0 gap-3 md:grid-cols-2 items-start content-start apple-scroll pb-6 pr-1">
+              <div className="grid gap-3 md:grid-cols-2 items-start">
                 {pagedArco.map((req) => (
                   <div
                     key={req.id}

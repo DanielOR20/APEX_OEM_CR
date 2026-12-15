@@ -217,7 +217,7 @@ export function WorkshopQuotesOrdersPage({ defaultTab = 'solicitudes' }) {
   } = paginateItems(orders, ordersPage, 6);
 
   return (
-    <div className="flex h-full flex-1 min-h-0 flex-col gap-3 overflow-hidden">
+    <div className="flex flex-1 flex-col gap-3">
       <section className="ios-card-lg shrink-0 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -267,7 +267,7 @@ export function WorkshopQuotesOrdersPage({ defaultTab = 'solicitudes' }) {
         )}
       </section>
 
-      <div className="flex flex-1 min-h-0 flex-col justify-between gap-2.5 overflow-hidden">
+      <div className="flex flex-1 flex-col justify-between gap-3">
         {loading ? (
           <div className="ios-card flex-1 animate-pulse p-6" />
         ) : activeTab === 'solicitudes' ? (
@@ -277,7 +277,7 @@ export function WorkshopQuotesOrdersPage({ defaultTab = 'solicitudes' }) {
                 No hay solicitudes abiertas de clientes en este momento.
               </div>
             ) : (
-              <div className="grid flex-1 min-h-0 gap-4 lg:grid-cols-2 items-start content-start apple-scroll pb-6 pr-1">
+              <div className="grid gap-4 lg:grid-cols-2 items-start">
                 {pagedOpenRequests.map((req) => {
                   const form = getFormState(req);
                   return (
@@ -435,7 +435,7 @@ export function WorkshopQuotesOrdersPage({ defaultTab = 'solicitudes' }) {
                 Aún no has enviado cotizaciones.
               </div>
             ) : (
-              <div className="grid flex-1 min-h-0 gap-3 md:grid-cols-2 items-start content-start apple-scroll pb-6 pr-1">
+              <div className="grid gap-3 md:grid-cols-2 items-start">
                 {pagedQuotes.map((quote) => (
                   <div
                     key={quote.id}
@@ -488,10 +488,10 @@ export function WorkshopQuotesOrdersPage({ defaultTab = 'solicitudes' }) {
             Tu taller todavía no tiene órdenes asignadas para despacho.
           </div>
         ) : (
-          <div className="grid flex-1 min-h-0 gap-4 lg:grid-cols-12 overflow-hidden">
+          <div className="grid flex-1 gap-4 lg:grid-cols-12 items-start">
             {/* Lista de órdenes asignadas */}
-            <div className="ios-card-lg lg:col-span-5 flex h-full min-h-0 flex-col justify-between gap-2 overflow-hidden p-3.5">
-              <div className="flex-1 min-h-0 space-y-2 apple-scroll pb-6 pr-1">
+            <div className="ios-card-lg lg:col-span-5 flex flex-col justify-between gap-2 p-3.5">
+              <div className="space-y-2 pb-2">
                 {pagedOrders.map((order) => {
                   const isSelected = Number(order.id) === Number(selectedOrderId);
                   return (
@@ -543,7 +543,7 @@ export function WorkshopQuotesOrdersPage({ defaultTab = 'solicitudes' }) {
 
             {/* Formulario de Despacho y Bitácora */}
             {activeOrder && (
-              <div className="ios-card-lg lg:col-span-7 flex h-full min-h-0 flex-col justify-between gap-3 overflow-hidden p-4">
+              <div className="ios-card-lg lg:col-span-7 flex flex-col justify-between gap-3 p-4">
                 <div className="flex shrink-0 flex-wrap items-start justify-between gap-2 border-b border-[#E5E7EB] pb-2.5">
                   <div>
                     <div className="flex items-center gap-2">
@@ -667,11 +667,11 @@ export function WorkshopQuotesOrdersPage({ defaultTab = 'solicitudes' }) {
                   </div>
                 </form>
 
-                <div className="flex flex-1 min-h-0 flex-col gap-1.5 overflow-hidden">
+                <div className="flex flex-col gap-1.5">
                   <p className="shrink-0 text-[10px] font-semibold uppercase tracking-wider text-[#52525B]">
                     Historial de Seguimiento ({events.length})
                   </p>
-                  <div className="flex-1 min-h-0 space-y-2 apple-scroll pb-6 pr-1">
+                  <div className="space-y-2 pb-2">
                     {events.map((ev) => (
                       <div
                         key={ev.id}

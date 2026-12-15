@@ -316,7 +316,7 @@ export function AdminModerationPage() {
   } = paginateItems(pendingInventory, invPage, 4);
 
   return (
-    <div className="flex h-full flex-1 min-h-0 flex-col gap-3 overflow-hidden">
+    <div className="flex flex-1 flex-col gap-3">
       <section className="ios-card-lg shrink-0 p-4 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -376,7 +376,7 @@ export function AdminModerationPage() {
       </section>
 
       {activeTab === 'workshops' && (
-        <section className="flex flex-1 min-h-0 flex-col justify-between gap-2.5 overflow-hidden">
+        <section className="flex flex-1 flex-col justify-between gap-3">
           {loading ? (
             <div className="grid flex-1 min-h-0 gap-4 md:grid-cols-2">
               {[1, 2].map((s) => (
@@ -388,7 +388,7 @@ export function AdminModerationPage() {
               No hay solicitudes de talleres pendientes de aprobación.
             </div>
           ) : (
-            <div className="grid flex-1 min-h-0 gap-4 md:grid-cols-2 items-start content-start apple-scroll pb-6 pr-1">
+            <div className="grid gap-4 md:grid-cols-2 items-start">
               {pagedWorkshops.map((ws) => {
                 const st = workshopStates[ws.id] || {};
                 return (
@@ -541,7 +541,7 @@ export function AdminModerationPage() {
       )}
 
       {activeTab === 'inventory' && (
-        <section className="flex flex-1 min-h-0 flex-col justify-between gap-2.5 overflow-hidden">
+        <section className="flex flex-1 flex-col justify-between gap-3">
           <div className="ios-card flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 py-2.5">
             <div>
               <h2 className="text-xs font-bold text-[#09090B]">
@@ -588,7 +588,7 @@ export function AdminModerationPage() {
               No hay ofertas OEM pendientes de revisión.
             </div>
           ) : (
-            <div className="grid flex-1 min-h-0 gap-4 md:grid-cols-2 items-start content-start apple-scroll pb-6 pr-1">
+            <div className="grid gap-4 md:grid-cols-2 items-start">
               {pagedInventory.map((item) => {
                 const part = item.oemPart || {};
                 const ws = item.workshop || {};
@@ -765,7 +765,7 @@ export function AdminModerationPage() {
       )}
 
       {activeTab === 'photos' && (
-        <section className="flex flex-1 min-h-0 flex-col justify-between gap-2.5 overflow-hidden">
+        <section className="flex flex-1 flex-col justify-between gap-3">
           <form
             onSubmit={handleSearchCatalogParts}
             className="ios-card flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 py-2.5"
@@ -819,7 +819,7 @@ export function AdminModerationPage() {
               No se encontraron piezas OEM con esa búsqueda.
             </div>
           ) : (
-            <div className="grid flex-1 min-h-0 gap-3 md:grid-cols-2 lg:grid-cols-3 items-start content-start apple-scroll pb-6 pr-1">
+            <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3 items-stretch">
               {catalogParts.map((part) => (
                 <article
                   key={part.id}

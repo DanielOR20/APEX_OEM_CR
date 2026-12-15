@@ -101,8 +101,8 @@ export function LegalPrivacyPage() {
   };
 
   return (
-    <div className="flex h-full flex-1 min-h-0 flex-col gap-3 overflow-hidden">
-      <div className="ios-card-lg flex flex-1 min-h-0 flex-col gap-3 overflow-hidden p-5">
+    <div className="flex flex-1 flex-col gap-3">
+      <div className="ios-card-lg flex flex-1 flex-col gap-3 p-5">
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
           <div>
             <div className="ios-pill bg-[#F3E8FF] text-[#6D28D9]">
@@ -153,8 +153,8 @@ export function LegalPrivacyPage() {
         )}
 
         {(activeTab === 'legal_cr' || activeTab === 'governance_sec') && (
-          <div className="grid flex-1 min-h-0 gap-3.5 lg:grid-cols-12 overflow-hidden">
-            <aside className="lg:col-span-4 flex h-full min-h-0 flex-col gap-2 apple-scroll pb-6 pr-1">
+          <div className="grid flex-1 gap-3.5 lg:grid-cols-12 items-start">
+            <aside className="lg:col-span-4 flex flex-col gap-2">
               {loading ? (
                 <div className="ios-card h-36 animate-pulse p-4" />
               ) : activeDocPool.length === 0 ? (
@@ -197,7 +197,7 @@ export function LegalPrivacyPage() {
               )}
             </aside>
 
-            <article className="ios-card lg:col-span-8 flex h-full min-h-0 flex-col gap-3 overflow-hidden p-5">
+            <article className="ios-card lg:col-span-8 flex flex-col gap-3 p-5">
               {activeDoc ? (
                 <>
                   <div className="flex shrink-0 flex-wrap items-start justify-between gap-3 border-b border-[#E5E7EB] pb-3">
@@ -234,7 +234,7 @@ export function LegalPrivacyPage() {
         )}
 
         {activeTab === 'arco' && (
-          <section className="flex flex-1 min-h-0 flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-5 overflow-hidden">
+          <section className="flex flex-1 flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-[#F5F5F7] p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <span className="text-xs font-semibold uppercase tracking-wider text-[#6D28D9]">
@@ -257,7 +257,7 @@ export function LegalPrivacyPage() {
               )}
             </div>
 
-            <div className="grid flex-1 min-h-0 gap-3 py-4 sm:grid-cols-2 lg:grid-cols-4 items-start content-start apple-scroll pb-6 pr-1">
+            <div className="grid gap-3 py-4 sm:grid-cols-2 lg:grid-cols-4 items-start content-start">
               {[
                 {
                   title: 'Acceso',
@@ -289,9 +289,9 @@ export function LegalPrivacyPage() {
         )}
 
         {activeTab === 'policies_db' && (
-          <div className="flex flex-1 min-h-0 flex-col justify-between gap-2.5 overflow-hidden">
+          <div className="flex flex-1 flex-col justify-between gap-2.5">
             {loading ? (
-              <div className="ios-card flex-1 animate-pulse p-6" />
+              <div className="ios-card h-48 animate-pulse p-6" />
             ) : pageItems.length === 0 ? (
               <div className="ios-card flex flex-1 items-center justify-center p-6 text-center text-sm text-[#52525B]">
                 No se encontraron políticas activas en base de datos.
@@ -300,7 +300,7 @@ export function LegalPrivacyPage() {
               pageItems.map((policy) => (
                 <article
                   key={policy.id}
-                  className="ios-card flex flex-1 min-h-0 flex-col gap-3 overflow-hidden p-5"
+                  className="ios-card flex flex-col gap-3 p-5"
                 >
                   <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5">
