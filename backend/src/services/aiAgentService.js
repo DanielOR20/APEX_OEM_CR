@@ -199,6 +199,10 @@ const IPV4_REGEX = /\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b/g;
 
 const MODEL_NAME_REPLACEMENTS = [
   [/\s*\(Sequelize(?:\s*-\s*[^)]+)?\)/gi, ''],
+  [/\bDataDeletionRequest\b/g, 'solicitud de privacidad'],
+  [/\bPaymentTransaction\b/g, 'transacción de pago'],
+  [/\bOrderTrackingEvent\b/g, 'seguimiento de órdenes'],
+  [/\bOrderItem\b/g, 'detalle de orden'],
   [/\bUserConsent\b/g, 'registro de consentimiento'],
   [/\bUserGarage\b/g, 'tu garaje'],
   [/\bAiExecutionLog\b/g, 'registro operativo de IA'],
@@ -207,13 +211,20 @@ const MODEL_NAME_REPLACEMENTS = [
   [/\bWorkshopQuote\b/g, 'cotizaciones de talleres'],
   [/\bMotorcycleMaintenancePlan\b/g, 'plan de mantenimiento'],
   [/\bMotorHourReading\b/g, 'lectura de horómetro'],
-  [/\bOrderTrackingEvent\b/g, 'seguimiento de órdenes'],
   [/\bWarrantyClaim\b/g, 'reclamo de garantía'],
   [/\bPartRequest\b/g, 'solicitudes de repuestos'],
   [/\bOemPart\b/g, 'catálogo OEM'],
   [/\bMotorcycleCatalog\b/g, 'catálogo de motocicletas'],
   [/\bLoyaltyServiceLog\b/g, 'programa de lealtad 4=1'],
+  [/\bWishlistAlert\b/g, 'lista de deseos'],
+  [/\bRefreshToken\b/g, 'credencial de sesión'],
   [/\bCrmLead\b/g, 'seguimiento comercial'],
+  [/\bOrder\b/g, 'orden'],
+  [/\bWorkshop\b/g, 'taller'],
+  [/\bretenido_legal\b/gi, 'resguardo legal obligatorio'],
+  [/\bpendiente_aprobacion\b/gi, 'pendiente de revisión'],
+  [/\baprobado_produccion\b/gi, 'publicado y verificado'],
+  [/\bsequelize_[a-z0-9_]+\b/gi, 'consulta en vivo'],
 ];
 
 /**
@@ -354,25 +365,29 @@ function isRestrictedSystemProbe(messageText = '', role = USER_ROLES.COMPRADOR) 
 }
 
 const DOMAIN_ALLOWLIST_REGEX =
-  /\b(moto|motos|motocicleta|motocicletas|motocross|enduro|mx|oem|repuesto|repuestos|pieza|piezas|recambio|motor|pist[oó]n|cilindro|culata|v[aá]lvula|buj[ií]a|aceite|filtro|cadena|corona|pi[nñ][oó]n|embrague|freno|disco|pastilla|caliper|horquilla|amortiguador|suspensi[oó]n|radiador|escape|silenciador|estator|llanta|neum[aá]tico|taller|talleres|garaje|visor\s*3d|3d|cat[aá]logo|hor[oó]metro|mantenimiento|torque|orden|ordenes|[oó]rdenes|pedido|pedidos|tracking|rastreo|env[ií]o|entrega|cotiz|precio|bccr|d[oó]lar|col[oó]n|crc|usd|iva|arancel|aduana|solicitud|solicitudes|voucher|4=1|4\+1|lealtad|garant[ií]a|devoluci[oó]n|privacidad|ley\s*8968|apex|moderaci[oó]n|usuario|usuarios|auditor|bit[aá]cora|m[eé]tricas|reporte|afiliaci[oó]n|accesibilidad|responsiv[ao]|yamaha|honda|ktm|kawasaki|husqvarna|gasgas|suzuki|beta|sherco|kayo|yz\d*|crf?\d*|kx\d*|exc|rmz|sx-?f?|compatib|calza|descuento|deseos|inventario|stock)\b/i;
+  /\b(moto|motos|motocicleta|motocicletas|motocross|enduro|mx|oem|repuesto|repuestos|pieza|piezas|recambio|motor|piston|cilindro|culata|valvula|bujia|aceite|filtro|cadena|corona|pinon|embrague|freno|disco|pastilla|caliper|horquilla|amortiguador|suspension|radiador|escape|silenciador|estator|llanta|neumatico|taller|talleres|garaje|visor\s*3d|3d|catalogo|horometro|mantenimiento|torque|orden|ordenes|pedido|pedidos|tracking|rastreo|envio|entrega|cotiz|precio|bccr|dolar|colon|crc|usd|iva|arancel|aduana|solicitud|solicitudes|voucher|4=1|4\+1|lealtad|garantia|devolucion|privacidad|ley\s*8968|apex|moderacion|usuario|usuarios|auditor|bitacora|metricas|reporte|afiliacion|accesibilidad|responsiv[ao]|yamaha|honda|ktm|kawasaki|husqvarna|gasgas|suzuki|beta|sherco|kayo|yz\d*|crf?\d*|kx\d*|exc|rmz|sx-?f?|compatib|calza|descuento|deseos|inventario|stock|compra|compras|comprador|pago|pagos|sinpe|tarjeta|transferencia|perfil|contrasena|registro|factura)\b/i;
 
 const OUT_OF_DOMAIN_TOPIC_REGEX =
-  /\b(huevo[s]?\s+frito|receta|cocinar|cocina|ingredientes|hornear|fre[ií]r|pastel|arroz\s+con\s+pollo|almuerzo|cena|desayuno|sopa|pizza|hamburguesa|chiste|chistes|broma|bromas|adivinanza|poema|canci[oó]n|pel[ií]cula|serie|novela|hor[oó]scopo|signo\s+zodiacal|netflix|anime|tarea\s+(?:de|escolar)|ensayo\s+(?:de|sobre)|resumen\s+del\s+libro|fotos[ií]ntesis|ecuaci[oó]n\s+cuadr[aá]tica|teorema\s+de\s+pit[aá]goras|guerra\s+mundial|sistema\s+solar|capital\s+de\s+[a-záéíóú]+|presidente|elecciones|votar|partido\s+pol[ií]tico|congreso|diputado|f[uú]tbol|mundial\s+de\s+f[uú]tbol|champions|messi|ronaldo|b[eé]isbol|baloncesto|receta\s+m[eé]dica|diagn[oó]stico\s+m[eé]dico|dolor\s+de\s+cabeza|criptomoneda|bitcoin|ethereum|c[oó]digo\s+en\s+(?:python|java|c\+\+|php)|script\s+de\s+python|resuelve\s+este\s+algoritmo|traduce\s+al\s+(?:franc[eé]s|alem[aá]n|japon[eé]s))\b/i;
+  /\b(relacion\s+amorosa|relaciones?\s+(?:amorosa|sentimental|de\s+pareja|seria)|busco\s+(?:una\s+)?relacion|amoros[oa]s?|novi[oa]s?|pareja\s+(?:amorosa|sentimental)|buscar\s+pareja|busco\s+pareja|citas\s+amorosas|cita\s+romantica|enamorar|ligar|coquetear|conquistar|matrimonio|divorcio|tinder|bumble|sexo|sexual|huevo[s]?\s*frito|receta|cocinar|cocina|ingredientes|hornear|freir|pastel|arroz\s+con\s+pollo|almuerzo|cena|desayuno|sopa|pizza|hamburguesa|chiste|chistes|broma|bromas|adivinanza|poema|cancion|pelicula|serie|novela|horoscopo|signo\s+zodiacal|netflix|anime|clima|pronostico\s+del\s+tiempo|va\s+a\s+llover|tarea\s+(?:de|escolar)|ensayo\s+(?:de|sobre)|resumen\s+del\s+libro|fotosintesis|ecuacion\s+cuadratica|teorema\s+de\s+pitagoras|guerra\s+mundial|sistema\s+solar|capital\s+de\s+[a-z]+|presidente|elecciones|votar|partido\s+politico|congreso|diputado|futbol|mundial\s+de\s+futbol|champions|messi|ronaldo|beisbol|baloncesto|receta\s+medica|diagnostico\s+medico|dolor\s+de\s+cabeza|criptomoneda|bitcoin|ethereum|codigo\s+en\s+(?:python|java|javascript|c\+\+|php)|script\s+de\s+python|programa\s+en\s+(?:python|java)|resuelve\s+este\s+algoritmo|traduce\s+al\s+(?:frances|aleman|japones))\b/i;
+
+function normalizeForScopeCheck(text = '') {
+  return String(text || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
 
 function isOutOfDomainQuery(messageText = '') {
-  const clean = String(messageText || '').trim();
-  if (!clean) return false;
-  if (DOMAIN_ALLOWLIST_REGEX.test(clean) || /\b[A-Za-z0-9]{2,6}-[A-Za-z0-9]{2,6}/.test(clean)) {
-    return false;
-  }
+  const cleanNormalized = normalizeForScopeCheck(messageText);
+  if (!cleanNormalized) return false;
   if (
-    /^(hola|buenas|buenos d[ií]as|buenas tardes|buenas noches|hey|saludos|qu[eé] tal|qui[eé]n eres|gracias|ayuda)[!,.?\s]*$/i.test(
-      clean
-    )
+    DOMAIN_ALLOWLIST_REGEX.test(cleanNormalized) ||
+    /\b[A-Za-z0-9]{2,6}-[A-Za-z0-9]{2,6}/.test(messageText)
   ) {
     return false;
   }
-  return OUT_OF_DOMAIN_TOPIC_REGEX.test(clean);
+  return OUT_OF_DOMAIN_TOPIC_REGEX.test(cleanNormalized);
 }
 
 const ORDER_MILESTONE_ALIASES = Object.freeze({
@@ -2736,46 +2751,42 @@ export function createAiAgentService({
           },
         };
       } else {
-        const rag = await ragRetriever(message, { topK: 3, minScore: 0.16 });
-        if (rag.found) {
-          const answerText = sanitizeAssistantResponse(
-            rag.chunks.map((c) => c.content).join('\n\n'),
-            { role }
-          );
-          coreResult = {
-            agent_key: 'normative_rag',
-            agent_number: 8,
-            agent_name: 'Yezzenia · Asistente APEX OEM CR',
-            engine: 'rag_determinista',
-            summary: answerText,
-            sources_cited: extractCitationLabels(rag),
-            data: {
-              grounded: true,
-              citations: Array.isArray(rag.citations) ? rag.citations : [],
-            },
-          };
-        } else {
-          const matchedPart = await findCandidateOemPart({
+        // Nunca volcar fragmentos literales (.md) en respuestas de chat; priorizar pieza/contexto conversacional limpio.
+        const matchedPart =
+          step1MatchedPart ||
+          (await findCandidateOemPart({
             query: message,
             motorcycle_id: payload.motorcycle_id || garageBikes[0]?.motorcycle_id,
+          }));
+        if (matchedPart) {
+          coreResult = await runCustomsAndBccrQuoteAgent(actorUser, {
+            ...payload,
+            oem_part_id: matchedPart.id,
+            query: message,
           });
-          if (matchedPart) {
-            coreResult = await runCustomsAndBccrQuoteAgent(actorUser, {
-              ...payload,
-              oem_part_id: matchedPart.id,
-              query: message,
-            });
-          } else {
-            coreResult = {
-              agent_key: 'assistant_context',
-              agent_number: 8,
-              agent_name: 'Yezzenia · Asistente APEX OEM CR',
-              engine: 'sequelize_contexto_usuario',
-              summary: `¡Hola! Soy Yezzenia. En tu cuenta tienes ${garageBikes.length} motocicleta(s) en tu garaje (${garageBikes.map((b) => `${b.brand} ${b.model}`).join(', ') || 'ninguna registrada'}) y ${activeOrders.length} orden(es) activa(s). Puedes consultarme por compatibilidad de un código OEM, diferencias entre OEM y genéricos, precios con IVA 13% y BCCR, tiempos de envío o mantenimiento por horómetro.`,
-              sources_cited: ['Mi Garaje APEX', 'Seguimiento de órdenes APEX'],
-              data: { grounded: true },
-            };
-          }
+        } else {
+          const rag = await ragRetriever(message, { topK: 2, minScore: 0.25 }).catch(() => ({
+            found: false,
+            citations: [],
+          }));
+          const hasRelevantTopic = Boolean(rag?.found && Array.isArray(rag.citations) && rag.citations.length > 0);
+          const topicTitles = hasRelevantTopic
+            ? rag.citations.map((c) => c?.title || 'Políticas APEX OEM CR').slice(0, 2).join(' y ')
+            : null;
+          coreResult = {
+            agent_key: 'assistant_context',
+            agent_number: 8,
+            agent_name: 'Yezzenia · Asistente APEX OEM CR',
+            engine: 'yezzenia_conversational_context',
+            summary: hasRelevantTopic
+              ? `¡Con gusto! Sobre ${topicTitles} en APEX OEM CR, puedo explicarte nuestros términos de servicio, cobertura de garantía de repuestos OEM, logística en Costa Rica o tus derechos de privacidad bajo la Ley N.° 8968. Cuéntame exactamente qué duda tienes respecto a tu motocicleta, compra o cuenta para ayudarte.`
+              : `¡Hola! Soy Yezzenia, tu asesora especializada en APEX OEM CR. En tu cuenta tienes ${garageBikes.length} motocicleta(s) en tu garaje (${garageBikes.map((b) => `${b.brand} ${b.model}`).join(', ') || 'ninguna registrada'}) y ${activeOrders.length} orden(es) activa(s). ¿En qué repuesto original OEM, cotización con BCCR e IVA 13%, mantenimiento por horómetro o pedido te ayudo hoy?`,
+            sources_cited: ['Mi Garaje APEX', 'Catálogo APEX OEM CR'],
+            data: {
+              grounded: true,
+              topic_hints: hasRelevantTopic ? rag.citations.map((c) => c?.title).filter(Boolean) : [],
+            },
+          };
         }
       }
 

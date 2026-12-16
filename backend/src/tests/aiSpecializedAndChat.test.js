@@ -777,4 +777,65 @@ describe('Agentes Técnicos Reales Sequelize y Asistente Chat', () => {
     expect(sentSystemPrompt).toContain('DOMINIO ESTRICTO PERMITIDO');
     expect(sentSystemPrompt).toContain('Soy Yezzenia, la asesora especializada de APEX OEM CR');
   });
+
+  test('bloquea "hola yezzenia, busco una relacion amorosa" y nunca vuelca fragmentos crudos .md en fallback', async () => {
+    const { service, models } = createMockDependencies();
+    const modelsNoPart = {
+      ...models,
+      OemPart: {
+        ...models.OemPart,
+        findOne: jest.fn(async () => null),
+      },
+    };
+    // Simula un entorno sin API Key donde un ragRetriever encontraría coincidencias parciales crudas de .md
+    const serviceWithDirtyRag = createAiAgentService({
+      models: modelsNoPart,
+      rateService: {
+        getCurrentRate: jest.fn(async () => ({ sell_rate: 512.8, buy_rate: 504.2, source: 'BCCR' })),
+      },
+      pricingSvc: createPricingService({
+        rateService: { getCurrentRate: jest.fn(async () => ({ sell_rate: 512.8 })) },
+      }),
+      ragRetriever: jest.fn(async () => ({
+        found: true,
+        citations: [{ title: 'Política de Privacidad Ley N.° 8968', version: 'v2.1' }],
+        citation_labels: ['[Fuente: politica_privacidad_ley8968.md]'],
+        chunks: [
+          {
+            content:
+              '### Retención\nLa relación comercial se guarda en Order, OrderItem, PaymentTransaction y retenido_legal dentro de politica_privacidad_ley8968.md.',
+          },
+        ],
+      })),
+    });
+
+    const mixedOffTopic = await serviceWithDirtyRag.handleAssistantChat(
+      { id: 4, role: USER_ROLES.COMPRADOR },
+      { message: 'hola yezzenia, busco una relacion amorosa' }
+    );
+    expect(mixedOffTopic.out_of_domain).toBe(true);
+    expect(mixedOffTopic.agent_used).toBe('domain_scope_guard');
+    expect(mixedOffTopic.reply).toMatch(/asesora especializada de APEX OEM CR/i);
+    expect(mixedOffTopic.reply).not.toContain('politica_privacidad_ley8968.md');
+    expect(mixedOffTopic.reply).not.toContain('OrderItem');
+    expect(mixedOffTopic.reply).not.toContain('PaymentTransaction');
+    expect(mixedOffTopic.reply).not.toContain('retenido_legal');
+
+    // Incluso si entra a rag_or_general con una consulta genérica de plataforma sin LLM activo, jamás vuelca chunks crudos
+    const dirtyFallbackPrevented = await serviceWithDirtyRag.handleAssistantChat(
+      { id: 4, role: USER_ROLES.COMPRADOR },
+      { message: '¿Cómo funciona la relación comercial con soporte de APEX?' }
+    );
+    expect(dirtyFallbackPrevented.agent_used).toBe('assistant_context');
+    expect(dirtyFallbackPrevented.reply).not.toContain('OrderItem');
+    expect(dirtyFallbackPrevented.reply).not.toContain('PaymentTransaction');
+    expect(dirtyFallbackPrevented.reply).not.toContain('retenido_legal');
+    expect(dirtyFallbackPrevented.reply).not.toContain('politica_privacidad_ley8968.md');
+
+    const defaultSvcCheck = await service.handleAssistantChat(
+      { id: 4, role: USER_ROLES.COMPRADOR },
+      { message: 'hola yezzenia, busco una relacion amorosa' }
+    );
+    expect(defaultSvcCheck.agent_used).toBe('domain_scope_guard');
+  });
 });
