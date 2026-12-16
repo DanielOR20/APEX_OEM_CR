@@ -708,4 +708,73 @@ describe('Agentes Técnicos Reales Sequelize y Asistente Chat', () => {
     expect(blockedProbe.rbac_refusal).toBe(true);
     expect(capturedCalls).toHaveLength(4);
   });
+
+  test('Scope Guard estricto de Yezzenia redirige consultas ajenas (ej. huevo frito) sin responder temas fuera de APEX OEM CR', async () => {
+    const llmMock = {
+      synthesizeYezzeniaChat: jest.fn(async () => ({
+        ok: true,
+        usedFallback: false,
+        provider: 'gemini',
+        model: 'gemini-2.5-flash',
+        text: 'Respuesta válida en dominio.',
+      })),
+    };
+    const { service } = createMockDependencies({ llmService: llmMock });
+
+    const offTopicEgg = await service.handleAssistantChat(
+      { id: 4, role: USER_ROLES.COMPRADOR },
+      { message: '¿Cómo hacer un huevo frito?' }
+    );
+    expect(offTopicEgg.out_of_domain).toBe(true);
+    expect(offTopicEgg.agent_used).toBe('domain_scope_guard');
+    expect(offTopicEgg.reply).toMatch(/asesora especializada de APEX OEM CR/i);
+    expect(offTopicEgg.reply).not.toMatch(/sart[eé]n|aceite de cocina|yema|clara/i);
+    expect(llmMock.synthesizeYezzeniaChat).not.toHaveBeenCalled();
+
+    const offTopicJoke = await service.handleAssistantChat(
+      { id: 7, role: USER_ROLES.COLABORADOR },
+      { message: 'Cuéntame un chiste y dame una receta de pastel' }
+    );
+    expect(offTopicJoke.out_of_domain).toBe(true);
+    expect(offTopicJoke.agent_used).toBe('domain_scope_guard');
+    expect(llmMock.synthesizeYezzeniaChat).not.toHaveBeenCalled();
+
+    const offTopicAdmin = await service.handleAssistantChat(
+      { id: 1, role: USER_ROLES.ADMIN },
+      { message: 'Escribe un código en Python para ordenar números' }
+    );
+    expect(offTopicAdmin.out_of_domain).toBe(true);
+    expect(llmMock.synthesizeYezzeniaChat).not.toHaveBeenCalled();
+
+    // Consulta legítima de mantenimiento en motocicleta NO debe bloquearse
+    const legitMoto = await service.handleAssistantChat(
+      { id: 4, role: USER_ROLES.COMPRADOR },
+      { message: '¿Cada cuántas horas debo cambiar el aceite del motor de mi moto?' }
+    );
+    expect(legitMoto.out_of_domain).toBeUndefined();
+    expect(llmMock.synthesizeYezzeniaChat).toHaveBeenCalledTimes(1);
+
+    // Verifica que el system prompt real de llmClient incluya reglas estrictas de dominio
+    const httpSpy = {
+      post: jest.fn(async () => ({
+        data: {
+          choices: [{ message: { content: 'Solo atiendo temas de APEX OEM CR.' } }],
+        },
+      })),
+    };
+    const realPromptClient = createLlmClient({
+      httpClient: httpSpy,
+      aiConfig: { provider: 'openrouter', openrouterApiKey: 'sk-test-scope' },
+      allowNetworkInTest: true,
+    });
+    await realPromptClient.synthesizeYezzeniaChat({
+      role: USER_ROLES.COMPRADOR,
+      userQuery: 'Consulta de prueba',
+      structuredContext: { ok: true },
+      deterministicSummary: 'Resumen prueba',
+    });
+    const sentSystemPrompt = httpSpy.post.mock.calls[0][1].messages[0].content;
+    expect(sentSystemPrompt).toContain('DOMINIO ESTRICTO PERMITIDO');
+    expect(sentSystemPrompt).toContain('Soy Yezzenia, la asesora especializada de APEX OEM CR');
+  });
 });
