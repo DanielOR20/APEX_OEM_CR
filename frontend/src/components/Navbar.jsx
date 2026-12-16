@@ -365,14 +365,18 @@ export function Navbar({ assistantOpen = false, onToggleAssistant } = {}) {
                   ? 'bg-white/20 text-white'
                   : activeUser.role === 'admin'
                     ? 'bg-[#EDE9FE] text-[#5B21B6]'
-                    : 'bg-[#EFF6FF] text-[#2563EB]'
+                    : activeUser.role === 'colaborador'
+                      ? 'bg-[#FEF3C7] text-[#92400E]'
+                      : 'bg-[#EFF6FF] text-[#2563EB]'
               }`}
             >
               {activeUser.role === 'auditor'
                 ? 'Lectura'
                 : activeUser.role === 'admin'
                   ? 'Admin'
-                  : 'APEX'}
+                  : activeUser.role === 'colaborador'
+                    ? 'Taller'
+                    : 'Rider'}
             </span>
           </button>
         )}

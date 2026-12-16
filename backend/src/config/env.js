@@ -117,9 +117,12 @@ export const env = Object.freeze({
   }),
   ai: Object.freeze({
     provider: process.env.AI_PROVIDER || 'openrouter',
-    openaiApiKey: process.env.OPENAI_API_KEY || '',
-    deepseekApiKey: process.env.DEEPSEEK_API_KEY || '',
+    geminiApiKey: process.env.GEMINI_API_KEY || '',
+    geminiModel: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
     openrouterApiKey: process.env.OPENROUTER_API_KEY || '',
+    openrouterModel: process.env.OPENROUTER_MODEL || 'openai/gpt-4o-mini',
+    deepseekApiKey: process.env.DEEPSEEK_API_KEY || '',
+    openaiApiKey: process.env.OPENAI_API_KEY || '',
   }),
   n8n: Object.freeze({
     webhookSecret: process.env.N8N_WEBHOOK_SECRET || '',

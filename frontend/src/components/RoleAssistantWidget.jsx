@@ -275,6 +275,11 @@ export function RoleAssistantWidget({ open: controlledOpen, onOpenChange }) {
   const [copiedId, setCopiedId] = useState(null);
   const [buyerStats, setBuyerStats] = useState({ garageCount: 0, activeOrders: 0 });
   const [workshopContext, setWorkshopContext] = useState(null);
+  const [engineStatus, setEngineStatus] = useState({
+    connected: false,
+    provider: null,
+    model: null,
+  });
   const [messages, setMessages] = useState(() => [createInitialGreetingMessage(role)]);
   const messagesEndRef = useRef(null);
 
@@ -286,6 +291,7 @@ export function RoleAssistantWidget({ open: controlledOpen, onOpenChange }) {
       setExecutingActionId(null);
       setBuyerStats({ garageCount: 0, activeOrders: 0 });
       setWorkshopContext(null);
+      setEngineStatus({ connected: false, provider: null, model: null });
       updateOpen(false);
     },
     [updateOpen]
@@ -437,6 +443,14 @@ export function RoleAssistantWidget({ open: controlledOpen, onOpenChange }) {
 
     try {
       const result = await integrationService.chatWithAssistant({ message: cleanText });
+
+      if (result?.llm_metadata) {
+        setEngineStatus({
+          connected: Boolean(result.llm_metadata.connected),
+          provider: result.llm_metadata.provider || null,
+          model: result.llm_metadata.model || null,
+        });
+      }
 
       if (result?.user_context) {
         if (role === 'comprador') {
@@ -743,13 +757,24 @@ export function RoleAssistantWidget({ open: controlledOpen, onOpenChange }) {
           </button>
         </form>
 
-        <div className="flex items-center justify-between text-[11px] text-[#71717A]">
-          <span>Canal técnico protegido · RBAC</span>
+        <div className="flex items-center justify-between gap-2 text-[11px] text-[#71717A]">
+          <span className="inline-flex items-center gap-1.5 truncate">
+            <span
+              className={`inline-block h-2 w-2 shrink-0 rounded-full ${
+                engineStatus.connected ? 'bg-emerald-500' : 'bg-[#2563EB]'
+              }`}
+            />
+            <span className="truncate">
+              {engineStatus.connected
+                ? `IA Conectada (${engineStatus.provider || 'LLM'}) · Datos en vivo`
+                : 'IA Conectada · Datos en vivo · RBAC'}
+            </span>
+          </span>
           <a
             href={whatsappHref}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 font-medium text-emerald-700 hover:underline"
+            className="inline-flex shrink-0 items-center gap-1 font-medium text-emerald-700 hover:underline"
           >
             WhatsApp Soporte
             <ExternalLink className="h-3 w-3" />

@@ -1411,17 +1411,26 @@ export function createAgentOrchestrator({
     async getMetrics(filters = {}) {
       const providerKey = String(aiConfig?.provider || 'openrouter').toLowerCase();
       let activeProvider = 'openrouter';
-      let activeModelName = 'openai/gpt-4o-mini';
+      let activeModelName = aiConfig?.openrouterModel || 'openai/gpt-4o-mini';
 
-      if (providerKey === 'deepseek' && aiConfig?.deepseekApiKey) {
+      if (providerKey === 'gemini' && aiConfig?.geminiApiKey) {
+        activeProvider = 'gemini';
+        activeModelName = aiConfig?.geminiModel || 'gemini-2.5-flash';
+      } else if (providerKey === 'deepseek' && aiConfig?.deepseekApiKey) {
         activeProvider = 'deepseek';
         activeModelName = 'deepseek-chat';
       } else if (providerKey === 'openai' && aiConfig?.openaiApiKey) {
         activeProvider = 'openai';
         activeModelName = 'gpt-4o-mini';
+      } else if (aiConfig?.geminiApiKey && !aiConfig?.openrouterApiKey) {
+        activeProvider = 'gemini';
+        activeModelName = aiConfig?.geminiModel || 'gemini-2.5-flash';
       } else if (aiConfig?.openrouterApiKey) {
         activeProvider = 'openrouter';
-        activeModelName = 'openai/gpt-4o-mini';
+        activeModelName = aiConfig?.openrouterModel || 'openai/gpt-4o-mini';
+      } else if (aiConfig?.geminiApiKey) {
+        activeProvider = 'gemini';
+        activeModelName = aiConfig?.geminiModel || 'gemini-2.5-flash';
       } else if (aiConfig?.deepseekApiKey) {
         activeProvider = 'deepseek';
         activeModelName = 'deepseek-chat';

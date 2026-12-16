@@ -556,6 +556,74 @@ export function createAiAgentService({
     );
   }
 
+  const YEZZENIA_PLATFORM_KNOWLEDGE =
+    'APEX OEM CR es una plataforma responsiva en Costa Rica con Catálogo OEM de motocicletas (1990-2027), Visor 3D interactivo de piezas, Garaje personal con control de horómetro, red de talleres verificados, cálculo con tipo de cambio oficial BCCR + IVA 13% + arancel, Programa Lealtad 4=1 y privacidad Ley N.° 8968.';
+
+  async function synthesizeYezzeniaRoleReply({
+    role,
+    readOnly = false,
+    userQuery,
+    agentNumber = 8,
+    agentName = 'Yezzenia · Asistente APEX OEM CR',
+    structuredContext,
+    deterministicSummary,
+    citations = [],
+  }) {
+    let synthesized;
+    if (typeof llmService?.synthesizeYezzeniaChat === 'function') {
+      synthesized = await llmService.synthesizeYezzeniaChat({
+        role,
+        readOnly,
+        userQuery,
+        agentName,
+        structuredContext,
+        deterministicSummary,
+        systemKnowledge: YEZZENIA_PLATFORM_KNOWLEDGE,
+      });
+    } else if (typeof llmService?.generateGroundedAgentAnalysis === 'function' && citations?.length > 0) {
+      synthesized = await llmService.generateGroundedAgentAnalysis({
+        agentNumber,
+        agentName,
+        layerName: 'Yezzenia · Flujo Sequelize-a-LLM',
+        userQuery,
+        structuredSystemData: structuredContext,
+        deterministicSummary,
+        citations,
+      });
+    } else if (typeof llmService?.refineSummaryIfAvailable === 'function' && citations?.length > 0) {
+      synthesized = await llmService.refineSummaryIfAvailable({
+        agentNumber,
+        agentName,
+        layerName: 'Yezzenia · Flujo Sequelize-a-LLM',
+        userQuery,
+        structuredSystemData: structuredContext,
+        deterministicSummary,
+        citations,
+      });
+    } else {
+      synthesized = {
+        ok: false,
+        usedFallback: true,
+        provider: 'deterministic_local',
+        model: null,
+        text: deterministicSummary,
+      };
+    }
+
+    const rawText = synthesized?.text || deterministicSummary;
+    const replyText = sanitizeAssistantResponse(rawText, { role });
+    return {
+      replyText,
+      decision: synthesized?.decision || null,
+      llmMetadata: {
+        connected: !synthesized?.usedFallback && Boolean(synthesized?.ok),
+        provider: synthesized?.provider || 'deterministic_local',
+        model: synthesized?.model || null,
+        flow: 'sequelize_to_llm',
+      },
+    };
+  }
+
   async function persistPriorityAlertIfHigh({ decision, agentNumber, agentName, actorUser }) {
     const priority = String(decision?.prioridad || '').trim().toLowerCase();
     if (priority !== 'alta' && priority !== 'critica') {
@@ -2097,8 +2165,29 @@ export function createAiAgentService({
           };
         }
 
-        const finalReply = sanitizeAssistantResponse(coreResult.summary, { role });
+        const bccrRate = await Promise.resolve()
+          .then(() => rateService.getCurrentRate())
+          .catch(() => null);
+
         const displaySources = sanitizeDisplaySources(coreResult.sources_cited, role);
+        const { replyText: finalReply, llmMetadata } = await synthesizeYezzeniaRoleReply({
+          role,
+          readOnly: role === USER_ROLES.AUDITOR,
+          userQuery: message,
+          agentNumber: coreResult.agent_number || 8,
+          agentName: coreResult.agent_name,
+          structuredContext: {
+            role,
+            read_only: role === USER_ROLES.AUDITOR,
+            bccr_rate: bccrRate,
+            ...(coreResult.data && typeof coreResult.data === 'object'
+              ? coreResult.data
+              : { result: coreResult.data }),
+          },
+          deterministicSummary: coreResult.summary,
+          citations: displaySources,
+        });
+
         const latencyMs = Math.max(1, Math.round(performance.now() - startedAt));
         if (
           coreResult.agent_key !== 'admin_daily_report' &&
@@ -2125,7 +2214,8 @@ export function createAiAgentService({
           execution_mode: 'razonamiento_llm_con_datos',
           agent_used: coreResult.agent_key,
           agent_name: coreResult.agent_name,
-          engine: coreResult.engine,
+          engine: `${coreResult.engine} (${llmMetadata.provider})`,
+          llm_metadata: llmMetadata,
           latency_ms: latencyMs,
           sources_cited: displaySources,
           action_links: roleActionLinks,
@@ -2312,11 +2402,33 @@ export function createAiAgentService({
             `• ${pendingVouchers.length} vouchers de lealtad 4=1 pendientes de validar/liquidar.`;
         }
 
-        const sanitizedWorkshopSummary = sanitizeAssistantResponse(workshopSummary, { role });
         const displaySources = sanitizeDisplaySources(
-          ['Workshop', 'PartRequest', 'Order', 'WorkshopInventory', 'LoyaltyServiceLog'],
+          ['Workshop', 'PartRequest', 'Order', 'WorkshopInventory', 'LoyaltyServiceLog', 'BCCR'],
           role
         );
+        const workshopBccrRate = await Promise.resolve()
+          .then(() => rateService.getCurrentRate())
+          .catch(() => null);
+        const workshopStep1Context = {
+          workshop,
+          open_requests: openRequests,
+          workshop_quotes_count: workshopQuotes.length,
+          active_orders: activeWorkshopOrders,
+          low_stock_items: lowStockItems,
+          moderation_attention_count: moderationAttentionItems.length,
+          pending_vouchers: pendingVouchers,
+          bccr_rate: workshopBccrRate,
+        };
+        const { replyText: sanitizedWorkshopSummary, llmMetadata } = await synthesizeYezzeniaRoleReply({
+          role,
+          readOnly: false,
+          userQuery: message,
+          agentNumber: 8,
+          agentName: 'Yezzenia Taller · Asistente Operativo',
+          structuredContext: workshopStep1Context,
+          deterministicSummary: workshopSummary,
+          citations: displaySources,
+        });
         const latencyMs = Math.max(1, Math.round(performance.now() - startedAt));
         await logSafeExecution({
           agentNumber: 8,
@@ -2338,7 +2450,8 @@ export function createAiAgentService({
           execution_mode: 'razonamiento_llm_con_datos',
           agent_used: agentKey,
           agent_name: 'Yezzenia Taller · Asistente APEX OEM CR',
-          engine: 'sequelize_workshop_assistant',
+          engine: `sequelize_workshop_assistant (${llmMetadata.provider})`,
+          llm_metadata: llmMetadata,
           latency_ms: latencyMs,
           sources_cited: displaySources,
           action_links: roleActionLinks,
@@ -2362,7 +2475,8 @@ export function createAiAgentService({
         };
       }
 
-      const [garageRows, orderRows, partRequestRows] = await Promise.all([
+      // Paso 1 (Comprador): consulta previa en Sequelize filtrada estrictamente al usuario autenticado + catálogo + BCCR
+      const [garageRows, orderRows, partRequestRows, buyerRateInfo] = await Promise.all([
         userId > 0
           ? models.UserGarage.findAll({
               where: { user_id: userId },
@@ -2384,6 +2498,9 @@ export function createAiAgentService({
               limit: 6,
             })
           : Promise.resolve([]),
+        Promise.resolve()
+          .then(() => rateService.getCurrentRate())
+          .catch(() => null),
       ]);
 
       const garageBikes = garageRows.map((raw) => {
@@ -2402,6 +2519,15 @@ export function createAiAgentService({
         (o) => !['entregada', 'cancelada'].includes(String(o.status || '').toLowerCase())
       );
       const buyerPartRequests = partRequestRows.map(toPlain);
+      const step1MatchedPart =
+        typeof models.OemPart?.findOne === 'function'
+          ? await findCandidateOemPart({
+              oem_part_id: payload.oem_part_id || payload.part_id,
+              oem_code: payload.oem_code,
+              query: message,
+              motorcycle_id: payload.motorcycle_id || garageBikes[0]?.motorcycle_id,
+            }).catch(() => null)
+          : null;
 
       const intent = detectAssistantIntent(message, payload.agent_key);
       let coreResult = null;
@@ -2581,33 +2707,39 @@ export function createAiAgentService({
         }
       }
 
-      const skipLlmRefinement = [
-        'buyer_greeting',
-        'oem_vs_generic_guide',
-        'shipping_payments_cr',
-        'warranty_and_privacy',
-        'privacy_customer',
-      ].includes(coreResult.agent_key);
-
-      const llmAnalyzeFn =
-        typeof llmService.generateGroundedAgentAnalysis === 'function'
-          ? llmService.generateGroundedAgentAnalysis.bind(llmService)
-          : llmService.refineSummaryIfAvailable.bind(llmService);
-      const synthesized =
-        !skipLlmRefinement && coreResult.sources_cited?.length > 0
-          ? await llmAnalyzeFn({
-              agentNumber: coreResult.agent_number || 8,
-              agentName: coreResult.agent_name,
-              layerName: 'Capa 1-2 · Yezzenia Asistente APEX OEM CR',
-              userQuery: message,
-              structuredSystemData: coreResult.data,
-              deterministicSummary: coreResult.summary,
-              citations: coreResult.sources_cited,
-            })
-          : { text: coreResult.summary, provider: 'deterministic_local', decision: null };
-
-      const finalReply = sanitizeAssistantResponse(synthesized.text || coreResult.summary, { role });
       const displaySources = sanitizeDisplaySources(coreResult.sources_cited, role);
+      const step1BuyerContext = {
+        garage_bikes: garageBikes,
+        active_orders: activeOrders.slice(0, 5),
+        part_requests: buyerPartRequests.slice(0, 5),
+        matched_oem_part: step1MatchedPart
+          ? {
+              id: step1MatchedPart.id,
+              oem_code: step1MatchedPart.oem_code,
+              name: step1MatchedPart.name,
+              system_name: step1MatchedPart.system_name,
+              reference_usd: Number(step1MatchedPart.reference_usd || 0),
+            }
+          : null,
+        bccr_rate: buyerRateInfo,
+        ...(coreResult.data && typeof coreResult.data === 'object' ? coreResult.data : {}),
+      };
+
+      const {
+        replyText: finalReply,
+        decision: synthesizedDecision,
+        llmMetadata,
+      } = await synthesizeYezzeniaRoleReply({
+        role,
+        readOnly: false,
+        userQuery: message,
+        agentNumber: coreResult.agent_number || 8,
+        agentName: coreResult.agent_name || 'Yezzenia · Asistente APEX OEM CR',
+        structuredContext: step1BuyerContext,
+        deterministicSummary: coreResult.summary,
+        citations: displaySources,
+      });
+
       const latencyMs = Math.max(1, Math.round(performance.now() - startedAt));
 
       const [, actionApplied] = await Promise.all([
@@ -2621,7 +2753,7 @@ export function createAiAgentService({
           latencyMs,
         }),
         persistPriorityAlertIfHigh({
-          decision: synthesized.decision || null,
+          decision: synthesizedDecision || null,
           agentNumber: coreResult.agent_number || 8,
           agentName: coreResult.agent_name || 'Yezzenia · Asistente APEX OEM CR',
           actorUser,
@@ -2633,12 +2765,13 @@ export function createAiAgentService({
         summary: finalReply,
         role: actorUser?.role,
         read_only: false,
-        decision: synthesized.decision || null,
+        decision: synthesizedDecision || null,
         action_applied: actionApplied,
         execution_mode: 'razonamiento_llm_con_datos',
         agent_used: coreResult.agent_key,
         agent_name: coreResult.agent_name,
-        engine: `${coreResult.engine} (${synthesized.provider || env.ai.provider})`,
+        engine: `${coreResult.engine} (${llmMetadata.provider})`,
+        llm_metadata: llmMetadata,
         latency_ms: latencyMs,
         sources_cited: displaySources,
         action_links: roleActionLinks,
