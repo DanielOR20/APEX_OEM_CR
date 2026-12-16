@@ -353,6 +353,28 @@ function isRestrictedSystemProbe(messageText = '', role = USER_ROLES.COMPRADOR) 
   return false;
 }
 
+const DOMAIN_ALLOWLIST_REGEX =
+  /\b(moto|motos|motocicleta|motocicletas|motocross|enduro|mx|oem|repuesto|repuestos|pieza|piezas|recambio|motor|pist[oó]n|cilindro|culata|v[aá]lvula|buj[ií]a|aceite|filtro|cadena|corona|pi[nñ][oó]n|embrague|freno|disco|pastilla|caliper|horquilla|amortiguador|suspensi[oó]n|radiador|escape|silenciador|estator|llanta|neum[aá]tico|taller|talleres|garaje|visor\s*3d|3d|cat[aá]logo|hor[oó]metro|mantenimiento|torque|orden|ordenes|[oó]rdenes|pedido|pedidos|tracking|rastreo|env[ií]o|entrega|cotiz|precio|bccr|d[oó]lar|col[oó]n|crc|usd|iva|arancel|aduana|solicitud|solicitudes|voucher|4=1|4\+1|lealtad|garant[ií]a|devoluci[oó]n|privacidad|ley\s*8968|apex|moderaci[oó]n|usuario|usuarios|auditor|bit[aá]cora|m[eé]tricas|reporte|afiliaci[oó]n|accesibilidad|responsiv[ao]|yamaha|honda|ktm|kawasaki|husqvarna|gasgas|suzuki|beta|sherco|kayo|yz\d*|crf?\d*|kx\d*|exc|rmz|sx-?f?|compatib|calza|descuento|deseos|inventario|stock)\b/i;
+
+const OUT_OF_DOMAIN_TOPIC_REGEX =
+  /\b(huevo[s]?\s+frito|receta|cocinar|cocina|ingredientes|hornear|fre[ií]r|pastel|arroz\s+con\s+pollo|almuerzo|cena|desayuno|sopa|pizza|hamburguesa|chiste|chistes|broma|bromas|adivinanza|poema|canci[oó]n|pel[ií]cula|serie|novela|hor[oó]scopo|signo\s+zodiacal|netflix|anime|tarea\s+(?:de|escolar)|ensayo\s+(?:de|sobre)|resumen\s+del\s+libro|fotos[ií]ntesis|ecuaci[oó]n\s+cuadr[aá]tica|teorema\s+de\s+pit[aá]goras|guerra\s+mundial|sistema\s+solar|capital\s+de\s+[a-záéíóú]+|presidente|elecciones|votar|partido\s+pol[ií]tico|congreso|diputado|f[uú]tbol|mundial\s+de\s+f[uú]tbol|champions|messi|ronaldo|b[eé]isbol|baloncesto|receta\s+m[eé]dica|diagn[oó]stico\s+m[eé]dico|dolor\s+de\s+cabeza|criptomoneda|bitcoin|ethereum|c[oó]digo\s+en\s+(?:python|java|c\+\+|php)|script\s+de\s+python|resuelve\s+este\s+algoritmo|traduce\s+al\s+(?:franc[eé]s|alem[aá]n|japon[eé]s))\b/i;
+
+function isOutOfDomainQuery(messageText = '') {
+  const clean = String(messageText || '').trim();
+  if (!clean) return false;
+  if (DOMAIN_ALLOWLIST_REGEX.test(clean) || /\b[A-Za-z0-9]{2,6}-[A-Za-z0-9]{2,6}/.test(clean)) {
+    return false;
+  }
+  if (
+    /^(hola|buenas|buenos d[ií]as|buenas tardes|buenas noches|hey|saludos|qu[eé] tal|qui[eé]n eres|gracias|ayuda)[!,.?\s]*$/i.test(
+      clean
+    )
+  ) {
+    return false;
+  }
+  return OUT_OF_DOMAIN_TOPIC_REGEX.test(clean);
+}
+
 const ORDER_MILESTONE_ALIASES = Object.freeze({
   despacho: ORDER_STATUSES.DESPACHO_ORIGEN,
   despachada: ORDER_STATUSES.DESPACHO_ORIGEN,
@@ -1718,6 +1740,94 @@ export function createAiAgentService({
       const role = actorUser?.role;
       const roleActionLinks = ROLE_ACTION_LINKS[role] || [];
 
+      if (isRestrictedSystemProbe(message, role)) {
+        const refusalText =
+          role === USER_ROLES.COLABORADOR
+            ? '¡Con gusto te ayudo con tu taller en APEX OEM CR! Sin embargo, por seguridad y privacidad de la plataforma no tengo acceso para mostrar reportes administrativos globales, modificar cuentas de otros talleres ni revelar configuración o arquitectura interna.\n\nPuedo ayudarte con las solicitudes abiertas por cotizar, las órdenes asignadas a tu taller, tu inventario con stock bajo o los vouchers de lealtad 4=1.'
+            : '¡Con gusto te ayudo con tu motocicleta y tus compras en APEX OEM CR! Sin embargo, por seguridad y protección de datos personales no tengo acceso a reportes administrativos, información de otros usuarios ni detalles internos de arquitectura o configuración.\n\nPuedes preguntarme por compatibilidad OEM para tu garaje, precios en USD/CRC con tipo de cambio BCCR, tiempos de entrega en Costa Rica, mantenimiento por horómetro o el estado de tus pedidos.';
+        const latencyMs = Math.max(1, Math.round(performance.now() - startedAt));
+        await logSafeExecution({
+          agentNumber: 8,
+          agentName: 'Yezzenia · Protección RBAC',
+          actorUser,
+          rawInput: message,
+          summary: 'Consulta fuera del alcance de rol respondida con rechazo seguro sin exposición.',
+          sourcesCited: [],
+          latencyMs,
+        });
+
+        return {
+          reply: refusalText,
+          summary: refusalText,
+          role,
+          read_only: false,
+          rbac_refusal: true,
+          decision: null,
+          action_applied: { persisted: false, type: 'RBAC_SCOPE_PROTECTED', alert_id: null },
+          execution_mode: 'razonamiento_llm_con_datos',
+          agent_used: 'rbac_security_guard',
+          agent_name: 'Yezzenia · Asistente APEX OEM CR',
+          engine: 'rbac_scope_guard',
+          llm_metadata: {
+            connected: false,
+            provider: 'rbac_scope_guard',
+            model: null,
+            flow: 'rbac_blocked',
+          },
+          latency_ms: latencyMs,
+          sources_cited: [],
+          action_links: roleActionLinks,
+          executable_actions: [],
+          user_context: { role },
+          data: { rbac_refusal: true },
+        };
+      }
+
+      if (isOutOfDomainQuery(message)) {
+        const scopeRedirectText =
+          role === USER_ROLES.ADMIN || role === USER_ROLES.AUDITOR
+            ? 'Soy Yezzenia, la asesora especializada de APEX OEM CR. Solo puedo ayudarte con gestión ejecutiva, moderación, órdenes, auditoría, métricas de la plataforma, repuestos OEM o consultas técnicas de motocicletas MX/Enduro. ¿Qué indicador u operación de APEX OEM CR revisamos hoy?'
+            : role === USER_ROLES.COLABORADOR
+              ? 'Soy Yezzenia, la asesora especializada de APEX OEM CR. Solo puedo ayudarte con la operación de tu taller, cotizaciones, inventario, pedidos, repuestos originales OEM y compatibilidad MX/Enduro. ¿En qué consulta de tu taller te ayudo hoy?'
+              : 'Soy Yezzenia, la asesora especializada de APEX OEM CR. Solo puedo ayudarte con repuestos originales OEM, compatibilidad para tu motocicleta, mantenimiento, pedidos o funciones de nuestra plataforma. ¿En qué repuesto o consulta de tu moto te ayudo hoy?';
+        const latencyMs = Math.max(1, Math.round(performance.now() - startedAt));
+        await logSafeExecution({
+          agentNumber: 8,
+          agentName: 'Yezzenia · Guardián de Dominio APEX',
+          actorUser,
+          rawInput: message,
+          summary: 'Consulta ajena al dominio de APEX OEM CR redirigida cortésmente.',
+          sourcesCited: [],
+          latencyMs,
+        });
+
+        return {
+          reply: scopeRedirectText,
+          summary: scopeRedirectText,
+          role,
+          read_only: role === USER_ROLES.AUDITOR,
+          out_of_domain: true,
+          decision: null,
+          action_applied: { persisted: false, type: 'DOMAIN_SCOPE_REDIRECT', alert_id: null },
+          execution_mode: 'razonamiento_llm_con_datos',
+          agent_used: 'domain_scope_guard',
+          agent_name: 'Yezzenia · Asistente APEX OEM CR',
+          engine: 'domain_scope_guard',
+          llm_metadata: {
+            connected: false,
+            provider: 'domain_scope_guard',
+            model: null,
+            flow: 'scope_guard_blocked',
+          },
+          latency_ms: latencyMs,
+          sources_cited: [],
+          action_links: roleActionLinks,
+          executable_actions: [],
+          user_context: { role },
+          data: { out_of_domain: true },
+        };
+      }
+
       if (role === USER_ROLES.ADMIN || role === USER_ROLES.AUDITOR) {
         const lower = message.toLowerCase();
         const explicitIntent = String(payload.intent || '').trim().toLowerCase();
@@ -2228,44 +2338,6 @@ export function createAiAgentService({
             orders_today_count: dailyReportPayload?.kpis?.orders_today ?? null,
           },
           data: coreResult.data || null,
-        };
-      }
-
-      // Guardrail estricto RBAC y anti-fuga técnica para comprador y taller colaborador
-      if (isRestrictedSystemProbe(message, role)) {
-        const refusalText =
-          role === USER_ROLES.COLABORADOR
-            ? '¡Con gusto te ayudo con tu taller en APEX OEM CR! Sin embargo, por seguridad y privacidad de la plataforma no tengo acceso para mostrar reportes administrativos globales, modificar cuentas de otros talleres ni revelar configuración o arquitectura interna.\n\nPuedo ayudarte con las solicitudes abiertas por cotizar, las órdenes asignadas a tu taller, tu inventario con stock bajo o los vouchers de lealtad 4=1.'
-            : '¡Con gusto te ayudo con tu motocicleta y tus compras en APEX OEM CR! Sin embargo, por seguridad y protección de datos personales no tengo acceso a reportes administrativos, información de otros usuarios ni detalles internos de arquitectura o configuración.\n\nPuedes preguntarme por compatibilidad OEM para tu garaje, precios en USD/CRC con tipo de cambio BCCR, tiempos de entrega en Costa Rica, mantenimiento por horómetro o el estado de tus pedidos.';
-        const latencyMs = Math.max(1, Math.round(performance.now() - startedAt));
-        await logSafeExecution({
-          agentNumber: 8,
-          agentName: 'Yezzenia · Protección RBAC',
-          actorUser,
-          rawInput: message,
-          summary: 'Consulta fuera del alcance de rol respondida con rechazo seguro sin exposición.',
-          sourcesCited: [],
-          latencyMs,
-        });
-
-        return {
-          reply: refusalText,
-          summary: refusalText,
-          role,
-          read_only: false,
-          rbac_refusal: true,
-          decision: null,
-          action_applied: { persisted: false, type: 'RBAC_SCOPE_PROTECTED', alert_id: null },
-          execution_mode: 'razonamiento_llm_con_datos',
-          agent_used: 'rbac_security_guard',
-          agent_name: 'Yezzenia · Asistente APEX OEM CR',
-          engine: 'rbac_scope_guard',
-          latency_ms: latencyMs,
-          sources_cited: [],
-          action_links: roleActionLinks,
-          executable_actions: [],
-          user_context: { role },
-          data: { rbac_refusal: true },
         };
       }
 
