@@ -276,6 +276,7 @@ export function RoleAssistantWidget({ open: controlledOpen, onOpenChange }) {
   const [buyerStats, setBuyerStats] = useState({ garageCount: 0, activeOrders: 0 });
   const [workshopContext, setWorkshopContext] = useState(null);
   const [engineStatus, setEngineStatus] = useState({
+    checked: false,
     connected: false,
     provider: null,
     model: null,
@@ -291,7 +292,7 @@ export function RoleAssistantWidget({ open: controlledOpen, onOpenChange }) {
       setExecutingActionId(null);
       setBuyerStats({ garageCount: 0, activeOrders: 0 });
       setWorkshopContext(null);
-      setEngineStatus({ connected: false, provider: null, model: null });
+      setEngineStatus({ checked: false, connected: false, provider: null, model: null });
       updateOpen(false);
     },
     [updateOpen]
@@ -445,11 +446,15 @@ export function RoleAssistantWidget({ open: controlledOpen, onOpenChange }) {
       const result = await integrationService.chatWithAssistant({ message: cleanText });
 
       if (result?.llm_metadata) {
-        setEngineStatus({
-          connected: Boolean(result.llm_metadata.connected),
-          provider: result.llm_metadata.provider || null,
-          model: result.llm_metadata.model || null,
-        });
+        const flowType = result.llm_metadata.flow;
+        if (flowType !== 'scope_guard_blocked' && flowType !== 'rbac_blocked') {
+          setEngineStatus({
+            checked: true,
+            connected: Boolean(result.llm_metadata.connected),
+            provider: result.llm_metadata.provider || null,
+            model: result.llm_metadata.model || null,
+          });
+        }
       }
 
       if (result?.user_context) {
@@ -757,17 +762,29 @@ export function RoleAssistantWidget({ open: controlledOpen, onOpenChange }) {
           </button>
         </form>
 
+        {engineStatus.checked && !engineStatus.connected && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[10.5px] font-medium text-amber-800">
+            Motor LLM pendiente de API Key en servidor — mostrando respuesta base.
+          </div>
+        )}
+
         <div className="flex items-center justify-between gap-2 text-[11px] text-[#71717A]">
           <span className="inline-flex items-center gap-1.5 truncate">
             <span
               className={`inline-block h-2 w-2 shrink-0 rounded-full ${
-                engineStatus.connected ? 'bg-emerald-500' : 'bg-[#2563EB]'
+                !engineStatus.checked
+                  ? 'bg-[#2563EB]'
+                  : engineStatus.connected
+                    ? 'bg-emerald-500'
+                    : 'bg-amber-500'
               }`}
             />
             <span className="truncate">
-              {engineStatus.connected
-                ? `IA Conectada (${engineStatus.provider || 'LLM'}) · Datos en vivo`
-                : 'IA Conectada · Datos en vivo · RBAC'}
+              {!engineStatus.checked
+                ? 'Canal protegido · Datos en vivo · RBAC'
+                : engineStatus.connected
+                  ? `IA Conectada (${engineStatus.provider || 'LLM'}) · Datos en vivo`
+                  : 'Respuesta base · Datos Sequelize en vivo'}
             </span>
           </span>
           <a
