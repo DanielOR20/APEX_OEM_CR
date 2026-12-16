@@ -143,3 +143,18 @@ export async function executeAdminAssistantAction(req, res, next) {
     return next(error);
   }
 }
+
+export async function getAiHealth(_req, res, next) {
+  try {
+    const diag = aiAgentService.getAiHealthDiagnostics();
+    return res.status(200).json({
+      success: true,
+      has_openrouter_key: diag.has_openrouter_key,
+      has_gemini_key: diag.has_gemini_key,
+      last_error: diag.last_error,
+      data: diag,
+    });
+  } catch (error) {
+    return next(error);
+  }
+}

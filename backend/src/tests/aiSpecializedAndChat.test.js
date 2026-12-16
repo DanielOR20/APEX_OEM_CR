@@ -933,7 +933,66 @@ describe('Agentes Técnicos Reales Sequelize y Asistente Chat', () => {
       { message: 'hola yezzenia' }
     );
     expect(failedChatRes.llm_metadata.connected).toBe(false);
+    expect(failedChatRes.llm_metadata.has_gemini_key).toBe(true);
+    expect(failedChatRes.llm_metadata.last_error).toContain('[gemini HTTP 403]');
     expect(failedChatRes.llm_metadata.error_reason).toContain('[gemini HTTP 403]');
     expect(failedChatRes.llm_metadata.error_reason).not.toContain('AQ.SecretLeakKey999');
+  });
+
+  test('diagnóstico /api/v1/ai/health, respaldo :free en OpenRouter 402 y prioridad de API key sobre hybrid_local', async () => {
+    const app = createApp();
+    const healthRes = await request(app).get('/api/v1/ai/health');
+    expect(healthRes.statusCode).toBe(200);
+    expect(typeof healthRes.body.has_openrouter_key).toBe('boolean');
+    expect(typeof healthRes.body.has_gemini_key).toBe('boolean');
+    expect(healthRes.body).toHaveProperty('last_error');
+
+    // Simula cuenta OpenRouter con $0 créditos (402 en gpt-4o-mini) -> reintenta automáticamente modelo :free
+    const openrouter402Http = {
+      post: jest
+        .fn()
+        .mockRejectedValueOnce(
+          Object.assign(new Error('Payment Required'), {
+            response: { status: 402, data: { error: { message: 'Insufficient credits' } } },
+          })
+        )
+        .mockResolvedValueOnce({
+          data: {
+            choices: [
+              {
+                message: {
+                  content: '¡Hola! Soy Yezzenia conectada en vivo con OpenRouter gratuito.',
+                },
+              },
+            ],
+          },
+        }),
+    };
+
+    const freeFallbackClient = createLlmClient({
+      httpClient: openrouter402Http,
+      aiConfig: {
+        provider: 'hybrid_local', // incluso con AI_PROVIDER heredado hybrid_local, usa clave configurada
+        openrouterApiKey: '  "sk-or-test-free-fallback"  ',
+        openrouterModel: 'openai/gpt-4o-mini',
+      },
+      allowNetworkInTest: true,
+    });
+
+    const diagBefore = freeFallbackClient.getDiagnostics();
+    expect(diagBefore.has_openrouter_key).toBe(true);
+    expect(diagBefore.has_gemini_key).toBe(false);
+
+    const chatOut = await freeFallbackClient.synthesizeYezzeniaChat({
+      role: USER_ROLES.COMPRADOR,
+      userQuery: 'hola yezzenia',
+      structuredContext: { ok: true },
+      deterministicSummary: 'Saludo',
+    });
+    expect(chatOut.ok).toBe(true);
+    expect(chatOut.provider).toBe('openrouter');
+    expect(chatOut.model).toBe('openrouter/free');
+    expect(openrouter402Http.post).toHaveBeenCalledTimes(2);
+    expect(openrouter402Http.post.mock.calls[1][1].model).toBe('openrouter/free');
   });
 });

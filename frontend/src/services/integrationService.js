@@ -86,6 +86,11 @@ export const integrationService = {
     return data?.data || null;
   },
 
+  async getAiHealth() {
+    const { data } = await apiClient.get('/ai/health');
+    return data?.data || data || null;
+  },
+
   async getAdminDailyReport() {
     const { data } = await apiClient.get('/ai/assistant/daily-report');
     return data?.data || null;

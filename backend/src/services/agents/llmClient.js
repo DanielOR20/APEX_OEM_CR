@@ -1,10 +1,19 @@
 import axios from 'axios';
 import { env } from '../../config/env.js';
 
-const LLM_TIMEOUT_MS = 10000;
+const LLM_TIMEOUT_MS = 15000;
 const GEMINI_DEFAULT_MODEL = 'gemini-2.5-flash';
 const GEMINI_FALLBACK_MODEL = 'gemini-2.0-flash';
 const OPENROUTER_DEFAULT_MODEL = 'openai/gpt-4o-mini';
+const OPENROUTER_FREE_FALLBACK_MODELS = ['openrouter/free', 'meta-llama/llama-3.3-70b-instruct:free'];
+
+function cleanKeyString(val, fallback = '') {
+  const cleaned = String(val ?? '')
+    .trim()
+    .replace(/^['"]|['"]$/g, '')
+    .trim();
+  return cleaned || fallback;
+}
 const EMAIL_REGEX = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
 const PHONE_REGEX = /(?:\+506[\s-]?)?\b\d{4}[\s-]?\d{4}\b/g;
 const VALID_PRIORITIES = new Set(['alta', 'critica', 'media', 'baja']);
@@ -203,23 +212,22 @@ function resolveProviderQueue(aiConfig) {
 
   const candidates = {
     gemini:
-      aiConfig?.geminiApiKey && aiConfig.geminiApiKey.trim()
+      cleanKeyString(aiConfig?.geminiApiKey)
         ? {
             provider: 'gemini',
-            apiKey: aiConfig.geminiApiKey.trim(),
-            model: String(aiConfig.geminiModel || GEMINI_DEFAULT_MODEL).trim() || GEMINI_DEFAULT_MODEL,
+            apiKey: cleanKeyString(aiConfig.geminiApiKey),
+            model: cleanKeyString(aiConfig.geminiModel, GEMINI_DEFAULT_MODEL),
             fallbackModel: GEMINI_FALLBACK_MODEL,
           }
         : null,
     openrouter:
-      aiConfig?.openrouterApiKey && aiConfig.openrouterApiKey.trim()
+      cleanKeyString(aiConfig?.openrouterApiKey)
         ? {
             provider: 'openrouter',
             endpoint: 'https://openrouter.ai/api/v1/chat/completions',
-            apiKey: aiConfig.openrouterApiKey.trim(),
-            model:
-              String(aiConfig.openrouterModel || OPENROUTER_DEFAULT_MODEL).trim() ||
-              OPENROUTER_DEFAULT_MODEL,
+            apiKey: cleanKeyString(aiConfig.openrouterApiKey),
+            model: cleanKeyString(aiConfig.openrouterModel, OPENROUTER_DEFAULT_MODEL),
+            fallbackModels: OPENROUTER_FREE_FALLBACK_MODELS,
           }
         : null,
     deepseek:
@@ -342,6 +350,45 @@ async function callSingleProviderCompletion(
       : {}),
   };
 
+  if (target.provider === 'openrouter') {
+    const modelsToTry = Array.from(
+      new Set([target.model, ...(Array.isArray(target.fallbackModels) ? target.fallbackModels : [])])
+    );
+    let lastOrErr = null;
+    for (const modelName of modelsToTry) {
+      try {
+        const response = await httpClient.post(
+          target.endpoint,
+          {
+            model: modelName,
+            temperature,
+            max_tokens: maxTokens,
+            messages: [
+              { role: 'system', content: systemPrompt },
+              { role: 'user', content: userPrompt },
+            ],
+          },
+          {
+            headers,
+            timeout: LLM_TIMEOUT_MS,
+          }
+        );
+        const content = response?.data?.choices?.[0]?.message?.content?.trim() || '';
+        if (content) {
+          return { content, provider: 'openrouter', model: modelName };
+        }
+      } catch (err) {
+        lastOrErr = err;
+        const status = Number(err?.response?.status || 0);
+        // Solo reintentar con modelos :free si el modelo principal falla por cuota/créditos/no-disponibilidad
+        if (![400, 402, 404, 429, 502, 503].includes(status)) {
+          throw err;
+        }
+      }
+    }
+    throw lastOrErr || new Error('OpenRouter devolvió respuesta vacía.');
+  }
+
   const response = await httpClient.post(
     target.endpoint,
     {
@@ -371,9 +418,54 @@ export function createLlmClient({
   aiConfig = env.ai,
   allowNetworkInTest = httpClient !== axios,
 } = {}) {
+  let lastError = null;
+  let lastSuccessAt = null;
+  const usesGlobalEnv = aiConfig === env.ai;
+
+  function getEffectiveAiConfig() {
+    if (!usesGlobalEnv) {
+      return aiConfig || {};
+    }
+    return {
+      provider: cleanKeyString(process.env.AI_PROVIDER, aiConfig?.provider || 'openrouter').toLowerCase(),
+      geminiApiKey: cleanKeyString(process.env.GEMINI_API_KEY, aiConfig?.geminiApiKey || ''),
+      geminiModel: cleanKeyString(process.env.GEMINI_MODEL, aiConfig?.geminiModel || GEMINI_DEFAULT_MODEL),
+      openrouterApiKey: cleanKeyString(
+        process.env.OPENROUTER_API_KEY,
+        aiConfig?.openrouterApiKey || ''
+      ),
+      openrouterModel: cleanKeyString(
+        process.env.OPENROUTER_MODEL,
+        aiConfig?.openrouterModel || OPENROUTER_DEFAULT_MODEL
+      ),
+      deepseekApiKey: cleanKeyString(process.env.DEEPSEEK_API_KEY, aiConfig?.deepseekApiKey || ''),
+      openaiApiKey: cleanKeyString(process.env.OPENAI_API_KEY, aiConfig?.openaiApiKey || ''),
+    };
+  }
+
+  function getDiagnostics() {
+    const cfg = getEffectiveAiConfig();
+    return {
+      has_openrouter_key: Boolean(cleanKeyString(cfg.openrouterApiKey)),
+      has_gemini_key: Boolean(cleanKeyString(cfg.geminiApiKey)),
+      has_deepseek_key: Boolean(cleanKeyString(cfg.deepseekApiKey)),
+      has_openai_key: Boolean(cleanKeyString(cfg.openaiApiKey)),
+      provider: cfg.provider || 'openrouter',
+      openrouter_model: cfg.openrouterModel || OPENROUTER_DEFAULT_MODEL,
+      gemini_model: cfg.geminiModel || GEMINI_DEFAULT_MODEL,
+      last_error: lastError,
+      last_success_at: lastSuccessAt,
+    };
+  }
+
   async function executeWithFailover({ systemPrompt, userPrompt, temperature, maxTokens }) {
-    if (aiConfig?.provider === 'hybrid_local') {
-      const reason = 'Modo hybrid_local activo: respaldo determinista estructurado.';
+    const effectiveConfig = getEffectiveAiConfig();
+    const queue = resolveProviderQueue(effectiveConfig);
+
+    // Si el servidor dejó AI_PROVIDER=hybrid_local pero hay API keys reales configuradas, priorizar las claves reales
+    if (effectiveConfig?.provider === 'hybrid_local' && queue.length === 0) {
+      const reason = 'Modo hybrid_local activo sin API Keys configuradas.';
+      lastError = reason;
       return {
         ok: false,
         usedFallback: true,
@@ -381,6 +473,7 @@ export function createLlmClient({
         model: null,
         reason,
         error_reason: reason,
+        diagnostics: getDiagnostics(),
       };
     }
 
@@ -394,13 +487,14 @@ export function createLlmClient({
         model: null,
         reason,
         error_reason: reason,
+        diagnostics: getDiagnostics(),
       };
     }
 
-    const queue = resolveProviderQueue(aiConfig);
     if (queue.length === 0) {
       const reason =
         'Sin GEMINI_API_KEY, OPENROUTER_API_KEY, DEEPSEEK_API_KEY ni OPENAI_API_KEY configuradas.';
+      lastError = reason;
       return {
         ok: false,
         usedFallback: true,
@@ -408,6 +502,7 @@ export function createLlmClient({
         model: null,
         reason,
         error_reason: reason,
+        diagnostics: getDiagnostics(),
       };
     }
 
@@ -420,6 +515,8 @@ export function createLlmClient({
           temperature,
           maxTokens,
         });
+        lastError = null;
+        lastSuccessAt = new Date().toISOString();
         return {
           ok: true,
           usedFallback: false,
@@ -427,6 +524,7 @@ export function createLlmClient({
           model: res.model,
           content: res.content,
           error_reason: null,
+          diagnostics: getDiagnostics(),
         };
       } catch (err) {
         failureReasons.push(formatSafeLlmErrorReason(err, target.provider));
@@ -434,6 +532,7 @@ export function createLlmClient({
     }
 
     const combinedReason = failureReasons.join(' | ') || 'Error desconocido consultando proveedor LLM.';
+    lastError = combinedReason;
     return {
       ok: false,
       usedFallback: true,
@@ -441,6 +540,7 @@ export function createLlmClient({
       model: null,
       reason: `Respaldo determinista ante fallo LLM: ${combinedReason}`,
       error_reason: combinedReason,
+      diagnostics: getDiagnostics(),
     };
   }
 
@@ -582,6 +682,7 @@ export function createLlmClient({
         text: cleanFallback,
         reason: completion.reason,
         error_reason: completion.error_reason || completion.reason || null,
+        diagnostics: completion.diagnostics || getDiagnostics(),
       };
     }
 
@@ -593,10 +694,12 @@ export function createLlmClient({
       execution_mode: 'razonamiento_llm_con_datos',
       text: completion.content,
       error_reason: null,
+      diagnostics: completion.diagnostics || getDiagnostics(),
     };
   }
 
   return {
+    getDiagnostics,
     generateGroundedAgentAnalysis,
     synthesizeYezzeniaChat,
     async refineSummaryIfAvailable({

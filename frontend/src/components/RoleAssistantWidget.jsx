@@ -280,6 +280,9 @@ export function RoleAssistantWidget({ open: controlledOpen, onOpenChange }) {
     connected: false,
     provider: null,
     model: null,
+    hasOpenrouterKey: null,
+    hasGeminiKey: null,
+    lastError: null,
   });
   const [messages, setMessages] = useState(() => [createInitialGreetingMessage(role)]);
   const messagesEndRef = useRef(null);
@@ -292,7 +295,15 @@ export function RoleAssistantWidget({ open: controlledOpen, onOpenChange }) {
       setExecutingActionId(null);
       setBuyerStats({ garageCount: 0, activeOrders: 0 });
       setWorkshopContext(null);
-      setEngineStatus({ checked: false, connected: false, provider: null, model: null });
+      setEngineStatus({
+        checked: false,
+        connected: false,
+        provider: null,
+        model: null,
+        hasOpenrouterKey: null,
+        hasGeminiKey: null,
+        lastError: null,
+      });
       updateOpen(false);
     },
     [updateOpen]
@@ -453,6 +464,15 @@ export function RoleAssistantWidget({ open: controlledOpen, onOpenChange }) {
             connected: Boolean(result.llm_metadata.connected),
             provider: result.llm_metadata.provider || null,
             model: result.llm_metadata.model || null,
+            hasOpenrouterKey:
+              typeof result.llm_metadata.has_openrouter_key === 'boolean'
+                ? result.llm_metadata.has_openrouter_key
+                : null,
+            hasGeminiKey:
+              typeof result.llm_metadata.has_gemini_key === 'boolean'
+                ? result.llm_metadata.has_gemini_key
+                : null,
+            lastError: result.llm_metadata.last_error || result.llm_metadata.error_reason || null,
           });
         }
       }
@@ -763,8 +783,17 @@ export function RoleAssistantWidget({ open: controlledOpen, onOpenChange }) {
         </form>
 
         {engineStatus.checked && !engineStatus.connected && (
-          <div className="rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[10.5px] font-medium text-amber-800">
-            Motor LLM pendiente de API Key en servidor — mostrando respuesta base.
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[10.5px] font-medium text-amber-900 space-y-0.5">
+            <p>Motor LLM pendiente de API Key en servidor — mostrando respuesta base.</p>
+            {(engineStatus.hasOpenrouterKey !== null ||
+              engineStatus.hasGeminiKey !== null ||
+              engineStatus.lastError) && (
+              <p className="font-mono-tech text-[9.5px] text-amber-800 break-words">
+                OpenRouter: {engineStatus.hasOpenrouterKey ? 'Sí' : 'No'} · Gemini:{' '}
+                {engineStatus.hasGeminiKey ? 'Sí' : 'No'}
+                {engineStatus.lastError ? ` · Error: ${engineStatus.lastError}` : ''}
+              </p>
+            )}
           </div>
         )}
 
