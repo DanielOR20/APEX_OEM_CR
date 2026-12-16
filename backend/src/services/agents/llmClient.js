@@ -1,7 +1,10 @@
 import axios from 'axios';
 import { env } from '../../config/env.js';
 
-const LLM_TIMEOUT_MS = 8000;
+const LLM_TIMEOUT_MS = 10000;
+const GEMINI_DEFAULT_MODEL = 'gemini-2.5-flash';
+const GEMINI_FALLBACK_MODEL = 'gemini-2.0-flash';
+const OPENROUTER_DEFAULT_MODEL = 'openai/gpt-4o-mini';
 const EMAIL_REGEX = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
 const PHONE_REGEX = /(?:\+506[\s-]?)?\b\d{4}[\s-]?\d{4}\b/g;
 const VALID_PRIORITIES = new Set(['alta', 'critica', 'media', 'baja']);
@@ -195,17 +198,28 @@ function parseLlmJsonDecision(rawContent, fallbackDecision) {
   };
 }
 
-function resolveProviderConfig(aiConfig) {
+function resolveProviderQueue(aiConfig) {
   const preferred = String(aiConfig?.provider || 'openrouter').toLowerCase();
 
   const candidates = {
+    gemini:
+      aiConfig?.geminiApiKey && aiConfig.geminiApiKey.trim()
+        ? {
+            provider: 'gemini',
+            apiKey: aiConfig.geminiApiKey.trim(),
+            model: String(aiConfig.geminiModel || GEMINI_DEFAULT_MODEL).trim() || GEMINI_DEFAULT_MODEL,
+            fallbackModel: GEMINI_FALLBACK_MODEL,
+          }
+        : null,
     openrouter:
       aiConfig?.openrouterApiKey && aiConfig.openrouterApiKey.trim()
         ? {
             provider: 'openrouter',
             endpoint: 'https://openrouter.ai/api/v1/chat/completions',
             apiKey: aiConfig.openrouterApiKey.trim(),
-            model: 'openai/gpt-4o-mini',
+            model:
+              String(aiConfig.openrouterModel || OPENROUTER_DEFAULT_MODEL).trim() ||
+              OPENROUTER_DEFAULT_MODEL,
           }
         : null,
     deepseek:
@@ -228,10 +242,105 @@ function resolveProviderConfig(aiConfig) {
         : null,
   };
 
-  if (candidates[preferred]) {
-    return candidates[preferred];
+  const orderedKeys = [preferred, 'gemini', 'openrouter', 'deepseek', 'openai'];
+  const queue = [];
+  const seen = new Set();
+  for (const key of orderedKeys) {
+    if (seen.has(key) || !candidates[key]) continue;
+    seen.add(key);
+    queue.push(candidates[key]);
   }
-  return candidates.openrouter || candidates.deepseek || candidates.openai || null;
+  return queue;
+}
+
+async function callSingleProviderCompletion(
+  httpClient,
+  target,
+  { systemPrompt, userPrompt, temperature = 0.2, maxTokens = 650 }
+) {
+  if (target.provider === 'gemini') {
+    const modelsToTry = Array.from(new Set([target.model, target.fallbackModel].filter(Boolean)));
+    let lastError = null;
+    for (const modelName of modelsToTry) {
+      try {
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+          modelName
+        )}:generateContent`;
+        const response = await httpClient.post(
+          endpoint,
+          {
+            systemInstruction: {
+              parts: [{ text: systemPrompt }],
+            },
+            contents: [
+              {
+                role: 'user',
+                parts: [{ text: userPrompt }],
+              },
+            ],
+            generationConfig: {
+              temperature,
+              maxOutputTokens: maxTokens,
+            },
+          },
+          {
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': target.apiKey,
+            },
+            timeout: LLM_TIMEOUT_MS,
+          }
+        );
+        const parts = response?.data?.candidates?.[0]?.content?.parts;
+        const text = Array.isArray(parts)
+          ? parts
+              .map((p) => String(p?.text || ''))
+              .join('')
+              .trim()
+          : '';
+        if (text) {
+          return { content: text, provider: 'gemini', model: modelName };
+        }
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    throw lastError || new Error('Gemini devolvió respuesta vacía.');
+  }
+
+  const headers = {
+    Authorization: `Bearer ${target.apiKey}`,
+    'Content-Type': 'application/json',
+    ...(target.provider === 'openrouter'
+      ? {
+          'HTTP-Referer': 'https://apex-oem-cr.vercel.app',
+          'X-Title': 'APEX OEM CR',
+        }
+      : {}),
+  };
+
+  const response = await httpClient.post(
+    target.endpoint,
+    {
+      model: target.model,
+      temperature,
+      max_tokens: maxTokens,
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt },
+      ],
+    },
+    {
+      headers,
+      timeout: LLM_TIMEOUT_MS,
+    }
+  );
+
+  const content = response?.data?.choices?.[0]?.message?.content?.trim() || '';
+  if (!content) {
+    throw new Error(`Respuesta vacía de ${target.provider}.`);
+  }
+  return { content, provider: target.provider, model: target.model };
 }
 
 export function createLlmClient({
@@ -239,6 +348,70 @@ export function createLlmClient({
   aiConfig = env.ai,
   allowNetworkInTest = httpClient !== axios,
 } = {}) {
+  async function executeWithFailover({ systemPrompt, userPrompt, temperature, maxTokens }) {
+    if (aiConfig?.provider === 'hybrid_local') {
+      return {
+        ok: false,
+        usedFallback: true,
+        provider: 'deterministic_local',
+        model: null,
+        reason: 'Modo hybrid_local activo: respaldo determinista estructurado.',
+      };
+    }
+
+    const activeNodeEnv = process.env.NODE_ENV || env.nodeEnv;
+    if (activeNodeEnv === 'test' && !allowNetworkInTest) {
+      return {
+        ok: false,
+        usedFallback: true,
+        provider: 'deterministic_local',
+        model: null,
+        reason: 'Entorno NODE_ENV=test activo: respaldo determinista sin llamadas externas LLM.',
+      };
+    }
+
+    const queue = resolveProviderQueue(aiConfig);
+    if (queue.length === 0) {
+      return {
+        ok: false,
+        usedFallback: true,
+        provider: 'deterministic_local',
+        model: null,
+        reason:
+          'Sin GEMINI_API_KEY, OPENROUTER_API_KEY, DEEPSEEK_API_KEY ni OPENAI_API_KEY configuradas.',
+      };
+    }
+
+    let lastErr = null;
+    for (const target of queue) {
+      try {
+        const res = await callSingleProviderCompletion(httpClient, target, {
+          systemPrompt,
+          userPrompt,
+          temperature,
+          maxTokens,
+        });
+        return {
+          ok: true,
+          usedFallback: false,
+          provider: res.provider,
+          model: res.model,
+          content: res.content,
+        };
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+
+    return {
+      ok: false,
+      usedFallback: true,
+      provider: 'deterministic_local',
+      model: null,
+      reason: `Respaldo determinista ante fallo LLM: ${lastErr?.message || 'error desconocido'}`,
+    };
+  }
+
   async function generateGroundedAgentAnalysis({
     agentNumber = null,
     agentName,
@@ -256,143 +429,137 @@ export function createLlmClient({
       citations,
     });
 
-    if (aiConfig?.provider === 'hybrid_local') {
-      return {
-        ok: false,
-        usedFallback: true,
-        provider: 'deterministic_local',
-        execution_mode: 'determinista_respaldo_estructurado',
-        text: fallbackDecision.analisis_tecnico,
-        decision: fallbackDecision,
-        reason: 'Modo hybrid_local activo: respaldo determinista estructurado.',
-      };
-    }
-
-    const activeNodeEnv = process.env.NODE_ENV || env.nodeEnv;
-    if (activeNodeEnv === 'test' && !allowNetworkInTest) {
-      return {
-        ok: false,
-        usedFallback: true,
-        provider: 'deterministic_local',
-        execution_mode: 'determinista_respaldo_estructurado',
-        text: fallbackDecision.analisis_tecnico,
-        decision: fallbackDecision,
-        reason: 'Entorno NODE_ENV=test activo: respaldo determinista estructurado sin llamadas externas LLM.',
-      };
-    }
-
-    const target = resolveProviderConfig(aiConfig);
-    if (!target) {
-      return {
-        ok: false,
-        usedFallback: true,
-        provider: 'deterministic_local',
-        execution_mode: 'determinista_respaldo_estructurado',
-        text: fallbackDecision.analisis_tecnico,
-        decision: fallbackDecision,
-        reason:
-          'Sin OPENROUTER_API_KEY, DEEPSEEK_API_KEY ni OPENAI_API_KEY configuradas; respaldo determinista estructurado.',
-      };
-    }
-
-    try {
-      const sanitizedSummary = sanitizePromptText(deterministicSummary);
-      const sanitizedQuery = sanitizePromptText(userQuery);
-      const safeLayer = sanitizePromptText(layerName);
-      const safeCitations = citations
-        .map((c) =>
-          sanitizePromptText(
-            typeof c === 'string' ? c : `${c?.title || ''} ${c?.version || ''} (${c?.source || 'RAG'})`.trim()
-          )
+    const sanitizedSummary = sanitizePromptText(deterministicSummary);
+    const sanitizedQuery = sanitizePromptText(userQuery);
+    const safeLayer = sanitizePromptText(layerName);
+    const safeCitations = citations
+      .map((c) =>
+        sanitizePromptText(
+          typeof c === 'string' ? c : `${c?.title || ''} ${c?.version || ''} (${c?.source || 'RAG'})`.trim()
         )
-        .join(', ');
-      const contextJson = serializeStructuredContext(structuredSystemData);
+      )
+      .join(', ');
+    const contextJson = serializeStructuredContext(structuredSystemData);
 
-      const userPromptParts = [
-        `Agente: ${sanitizePromptText(agentName)}${agentNumber ? ` (#${agentNumber})` : ''}`,
-        ...(safeLayer ? [`Capa arquitectónica: ${safeLayer}`] : []),
-        ...(sanitizedQuery ? [`Consulta del usuario: ${sanitizedQuery}`] : []),
-        `Contexto de datos reales de MySQL (structuredSystemData): ${contextJson}`,
-        `Referencia numérica base verificada: ${sanitizedSummary}`,
-        `Fuentes verificadas obligatorias: ${safeCitations || 'Base de datos Sequelize APEX OEM CR'}`,
-        'Responde ÚNICAMENTE con un objeto JSON válido con estas 5 llaves exactas: ' +
-          '{"clasificacion":"<etiqueta_corta>","prioridad":"alta|media|baja","recomendaciones_accionables":["..."],"confianza":0.92,"analisis_tecnico":"..."}',
-      ];
+    const userPromptParts = [
+      `Agente: ${sanitizePromptText(agentName)}${agentNumber ? ` (#${agentNumber})` : ''}`,
+      ...(safeLayer ? [`Capa arquitectónica: ${safeLayer}`] : []),
+      ...(sanitizedQuery ? [`Consulta del usuario: ${sanitizedQuery}`] : []),
+      `Contexto de datos reales de MySQL (structuredSystemData): ${contextJson}`,
+      `Referencia numérica base verificada: ${sanitizedSummary}`,
+      `Fuentes verificadas obligatorias: ${safeCitations || 'Base de datos Sequelize APEX OEM CR'}`,
+      'Responde ÚNICAMENTE con un objeto JSON válido con estas 5 llaves exactas: ' +
+        '{"clasificacion":"<etiqueta_corta>","prioridad":"alta|media|baja","recomendaciones_accionables":["..."],"confianza":0.92,"analisis_tecnico":"..."}',
+    ];
 
-      const headers = {
-        Authorization: `Bearer ${target.apiKey}`,
-        'Content-Type': 'application/json',
-        ...(target.provider === 'openrouter'
-          ? {
-              'HTTP-Referer': 'https://apex-oem-cr.vercel.app',
-              'X-Title': 'APEX OEM CR',
-            }
-          : {}),
-      };
+    const completion = await executeWithFailover({
+      systemPrompt:
+        'Eres el motor de decisión y clasificación técnica de APEX OEM CR. Evalúa directamente los registros de structuredSystemData extraídos de MySQL (compatibilidad vehicular, riesgo de garantía/fraude, urgencia de mantenimiento por horas-motor, reposición de stock y optimización de precios). Emite un objeto JSON con clasificacion, prioridad (alta|media|baja), recomendaciones_accionables, confianza (0-1) y analisis_tecnico sin inventar precios, códigos OEM ni citas legales.',
+      userPrompt: userPromptParts.join('\n'),
+      temperature: 0.1,
+      maxTokens: 550,
+    });
 
-      const response = await httpClient.post(
-        target.endpoint,
-        {
-          model: target.model,
-          temperature: 0.1,
-          max_tokens: 550,
-          messages: [
-            {
-              role: 'system',
-              content:
-                'Eres el motor de decisión y clasificación técnica de APEX OEM CR. Evalúa directamente los registros de structuredSystemData extraídos de MySQL (compatibilidad vehicular, riesgo de garantía/fraude, urgencia de mantenimiento por horas-motor, reposición de stock y optimización de precios). Emite un objeto JSON con clasificacion, prioridad (alta|media|baja), recomendaciones_accionables, confianza (0-1) y analisis_tecnico sin inventar precios, códigos OEM ni citas legales.',
-            },
-            {
-              role: 'user',
-              content: userPromptParts.join('\n'),
-            },
-          ],
-        },
-        {
-          headers,
-          timeout: LLM_TIMEOUT_MS,
-        }
-      );
-
-      const content = response?.data?.choices?.[0]?.message?.content?.trim();
-      if (!content) {
-        return {
-          ok: false,
-          usedFallback: true,
-          provider: 'deterministic_local',
-          execution_mode: 'determinista_respaldo_estructurado',
-          text: fallbackDecision.analisis_tecnico,
-          decision: fallbackDecision,
-          reason: 'Respuesta vacía del proveedor LLM; respaldo determinista estructurado.',
-        };
-      }
-
-      const decision = parseLlmJsonDecision(content, fallbackDecision);
-
-      return {
-        ok: true,
-        usedFallback: false,
-        provider: target.provider,
-        model: target.model,
-        execution_mode: 'razonamiento_llm_con_datos',
-        text: decision.analisis_tecnico,
-        decision,
-      };
-    } catch (error) {
+    if (!completion.ok) {
       return {
         ok: false,
         usedFallback: true,
-        provider: 'deterministic_local',
+        provider: completion.provider,
         execution_mode: 'determinista_respaldo_estructurado',
         text: fallbackDecision.analisis_tecnico,
         decision: fallbackDecision,
-        reason: `Respaldo determinista estructurado ante error de red LLM: ${error?.message || 'error desconocido'}`,
+        reason: completion.reason,
       };
     }
+
+    const decision = parseLlmJsonDecision(completion.content, fallbackDecision);
+    return {
+      ok: true,
+      usedFallback: false,
+      provider: completion.provider,
+      model: completion.model,
+      execution_mode: 'razonamiento_llm_con_datos',
+      text: decision.analisis_tecnico,
+      decision,
+    };
+  }
+
+  async function synthesizeYezzeniaChat({
+    role = 'comprador',
+    readOnly = false,
+    userQuery = '',
+    agentName = 'Yezzenia · Asistente APEX OEM CR',
+    structuredContext = null,
+    deterministicSummary = '',
+    systemKnowledge = '',
+  }) {
+    const cleanFallback = String(deterministicSummary || '').trim();
+    const safeQuery = sanitizePromptText(userQuery);
+    const contextJson = serializeStructuredContext(structuredContext);
+    const safeKnowledge = sanitizePromptText(systemKnowledge);
+
+    const roleDirective =
+      role === 'admin'
+        ? 'Atiendes al Administrador General en Modo Administración. Resume hallazgos accionables de moderación, órdenes, usuarios o métricas de IA con precisión ejecutiva.'
+        : role === 'auditor'
+          ? 'Atiendes al Auditor en modo Solo Lectura. Enfatiza trazabilidad, cumplimiento normativo y métricas objetivas sin sugerir mutaciones operativas.'
+          : role === 'colaborador'
+            ? 'Atiendes a un Taller Colaborador autorizado. Enfócate únicamente en sus solicitudes abiertas, órdenes del taller, stock bajo y vouchers 4=1.'
+            : 'Atiendes a un Comprador/Rider en Costa Rica. Responde de forma cálida, clara y técnica sobre su garaje, compatibilidad OEM, precios USD/CRC con BCCR + IVA 13%, envíos, mantenimiento por horómetro o sus pedidos.';
+
+    const systemPrompt = [
+      'Eres Yezzenia, la asistente virtual especialista de APEX OEM CR (marketplace B2C/B2B de repuestos OEM de motocicletas en Costa Rica).',
+      roleDirective,
+      readOnly ? 'Este canal es estrictamente de solo lectura.' : '',
+      'REGLAS OBLIGATORIAS:',
+      '1. Basa tu respuesta ÚNICAMENTE en los datos reales consultados en el Paso 1 (contexto JSON y referencia verificada). NUNCA inventes precios, códigos OEM, estados de órdenes, talleres ni montos.',
+      '2. Redacta en español natural, amigable, profesional y bien estructurado (puedes usar viñetas • limpias sin encabezados Markdown #).',
+      '3. CERO fugas técnicas: NUNCA menciones archivos (.md, .js), corchetes [Fuente: ...], variables de entorno, algoritmos de cifrado, nombres de tablas/modelos internos, consultas SQL, rutas API ni direcciones IP.',
+      safeKnowledge ? `Conocimiento de la plataforma: ${safeKnowledge}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const userPrompt = [
+      `Canal activo: ${sanitizePromptText(agentName)} (rol: ${role})`,
+      `Consulta del usuario: ${safeQuery}`,
+      `Datos reales consultados de BD en Paso 1: ${contextJson}`,
+      `Resumen verificable de respaldo: ${sanitizePromptText(cleanFallback)}`,
+      'Redacta la respuesta final de Yezzenia integrando los datos reales relevantes de manera clara y natural.',
+    ].join('\n\n');
+
+    const completion = await executeWithFailover({
+      systemPrompt,
+      userPrompt,
+      temperature: 0.3,
+      maxTokens: 750,
+    });
+
+    if (!completion.ok) {
+      return {
+        ok: false,
+        usedFallback: true,
+        provider: completion.provider,
+        model: null,
+        execution_mode: 'determinista_respaldo_estructurado',
+        text: cleanFallback,
+        reason: completion.reason,
+      };
+    }
+
+    return {
+      ok: true,
+      usedFallback: false,
+      provider: completion.provider,
+      model: completion.model,
+      execution_mode: 'razonamiento_llm_con_datos',
+      text: completion.content,
+    };
   }
 
   return {
     generateGroundedAgentAnalysis,
+    synthesizeYezzeniaChat,
     async refineSummaryIfAvailable({
       agentNumber = null,
       agentName,

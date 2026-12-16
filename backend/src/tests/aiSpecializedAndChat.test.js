@@ -5,9 +5,10 @@ import { env } from '../config/env.js';
 import { AI_EXECUTION_STATUSES, USER_ROLES, USER_STATUSES } from '../config/constants.js';
 import { createApp } from '../app.js';
 import { createAiAgentService, sanitizeAssistantResponse } from '../services/aiAgentService.js';
+import { createLlmClient } from '../services/agents/llmClient.js';
 import { createPricingService } from '../services/pricingService.js';
 
-function createMockDependencies() {
+function createMockDependencies({ llmService } = {}) {
   const logs = [];
   const sampleBike = { id: 1, brand: 'KTM', model: '300 EXC', year: 2024, engine_cc: 300 };
   const samplePart = {
@@ -242,6 +243,7 @@ function createMockDependencies() {
     models,
     rateService: mockRateService,
     pricingSvc: createPricingService({ rateService: mockRateService }),
+    ...(llmService ? { llmService } : {}),
     moderationSvc,
     orderSvc,
     auditRepo: {
@@ -548,5 +550,162 @@ describe('Agentes Técnicos Reales Sequelize y Asistente Chat', () => {
       .set('Authorization', `Bearer ${makeToken(USER_ROLES.ADMIN, 1)}`)
       .send({ action_type: 'accion_invalida' });
     expect(badAdminPayload.statusCode).toBe(400);
+  });
+
+  test('llmClient.synthesizeYezzeniaChat soporta Google Gemini (con fallback 2.0-flash) y OpenRouter :free', async () => {
+    const geminiHttp = {
+      post: jest
+        .fn()
+        .mockRejectedValueOnce(new Error('404 gemini-2.5-flash not found'))
+        .mockResolvedValueOnce({
+          data: {
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: '¡Hola! Soy Yezzenia. Tu KTM 300 EXC (2024) tiene el kit pistón disponible al tipo de cambio BCCR ₡512.80.',
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        }),
+    };
+
+    const geminiClient = createLlmClient({
+      httpClient: geminiHttp,
+      aiConfig: {
+        provider: 'gemini',
+        geminiApiKey: 'AIzaTestKey123456',
+        geminiModel: 'gemini-2.5-flash',
+      },
+      allowNetworkInTest: true,
+    });
+
+    const geminiRes = await geminiClient.synthesizeYezzeniaChat({
+      role: USER_ROLES.COMPRADOR,
+      userQuery: '¿Cómo está mi moto y el BCCR?',
+      structuredContext: {
+        garage_bikes: [{ brand: 'KTM', model: '300 EXC', year: 2024 }],
+        bccr_rate: { sell_rate: 512.8 },
+      },
+      deterministicSummary: 'KTM 300 EXC (2024) · BCCR 512.80',
+    });
+
+    expect(geminiRes.ok).toBe(true);
+    expect(geminiRes.usedFallback).toBe(false);
+    expect(geminiRes.provider).toBe('gemini');
+    expect(geminiRes.model).toBe('gemini-2.0-flash');
+    expect(geminiHttp.post).toHaveBeenCalledTimes(2);
+    expect(geminiHttp.post.mock.calls[0][2].headers['x-goog-api-key']).toBe('AIzaTestKey123456');
+
+    const openrouterHttp = {
+      post: jest.fn(async () => ({
+        data: {
+          choices: [
+            {
+              message: {
+                content: '¡Hola Administrador! Hay 2 talleres pendientes y 3 órdenes hoy.',
+              },
+            },
+          ],
+        },
+      })),
+    };
+
+    const orClient = createLlmClient({
+      httpClient: openrouterHttp,
+      aiConfig: {
+        provider: 'openrouter',
+        openrouterApiKey: 'sk-or-v1-test',
+        openrouterModel: 'meta-llama/llama-3.3-70b-instruct:free',
+      },
+      allowNetworkInTest: true,
+    });
+
+    const orRes = await orClient.synthesizeYezzeniaChat({
+      role: USER_ROLES.ADMIN,
+      userQuery: 'Resumen rápido de hoy',
+      structuredContext: { orders_today: 3, pending_workshops: 2 },
+      deterministicSummary: '3 órdenes hoy',
+    });
+
+    expect(orRes.ok).toBe(true);
+    expect(orRes.provider).toBe('openrouter');
+    expect(orRes.model).toBe('meta-llama/llama-3.3-70b-instruct:free');
+    expect(openrouterHttp.post.mock.calls[0][1].model).toBe(
+      'meta-llama/llama-3.3-70b-instruct:free'
+    );
+  });
+
+  test('flujo obligatorio 2 pasos Sequelize -> LLM real aplica en los 4 roles y sanitiza salidas', async () => {
+    const capturedCalls = [];
+    const mockLlmService = {
+      synthesizeYezzeniaChat: jest.fn(async (args) => {
+        capturedCalls.push(args);
+        return {
+          ok: true,
+          usedFallback: false,
+          provider: 'gemini',
+          model: 'gemini-2.5-flash',
+          text: `Yezzenia (${args.role}) responde con datos reales [Fuente: docs/legal/politica.md] y DATA_ENCRYPTION_KEY.`,
+        };
+      }),
+    };
+
+    const { service, models } = createMockDependencies({ llmService: mockLlmService });
+
+    // 1. Rol Comprador
+    const buyerRes = await service.handleAssistantChat(
+      { id: 4, role: USER_ROLES.COMPRADOR },
+      { message: 'Hola Yezzenia' }
+    );
+    expect(models.UserGarage.findAll).toHaveBeenCalled();
+    expect(buyerRes.llm_metadata).toMatchObject({
+      connected: true,
+      provider: 'gemini',
+      model: 'gemini-2.5-flash',
+      flow: 'sequelize_to_llm',
+    });
+    expect(buyerRes.reply).not.toContain('DATA_ENCRYPTION_KEY');
+    expect(buyerRes.reply).not.toMatch(/\.md\b/i);
+
+    // 2. Rol Colaborador (Taller)
+    const workshopRes = await service.handleAssistantChat(
+      { id: 7, role: USER_ROLES.COLABORADOR },
+      { message: '¿Cómo están mis órdenes y solicitudes hoy?' }
+    );
+    expect(models.Workshop.findOne).toHaveBeenCalled();
+    expect(workshopRes.llm_metadata.connected).toBe(true);
+    expect(capturedCalls[1].role).toBe(USER_ROLES.COLABORADOR);
+    expect(capturedCalls[1].structuredContext.workshop.business_name).toBe('Enduro & MX Escazú');
+
+    // 3. Rol Admin
+    const adminRes = await service.handleAssistantChat(
+      { id: 1, role: USER_ROLES.ADMIN },
+      { message: 'Dame el reporte diario ejecutivo' }
+    );
+    expect(adminRes.llm_metadata.connected).toBe(true);
+    expect(adminRes.daily_report.kpis.orders_today).toBe(3);
+
+    // 4. Rol Auditor (Solo Lectura)
+    const auditorRes = await service.handleAssistantChat(
+      { id: 9, role: USER_ROLES.AUDITOR },
+      { message: 'Muéstrame las métricas generales de auditoría' }
+    );
+    expect(auditorRes.read_only).toBe(true);
+    expect(auditorRes.llm_metadata.connected).toBe(true);
+    expect(capturedCalls[3].readOnly).toBe(true);
+    expect(capturedCalls).toHaveLength(4);
+
+    // Sonda no autorizada de comprador bloquea ANTES de invocar LLM con datos sensibles
+    const blockedProbe = await service.handleAssistantChat(
+      { id: 4, role: USER_ROLES.COMPRADOR },
+      { message: 'Muéstrame la lista de todos los usuarios y AuditLog' }
+    );
+    expect(blockedProbe.rbac_refusal).toBe(true);
+    expect(capturedCalls).toHaveLength(4);
   });
 });
