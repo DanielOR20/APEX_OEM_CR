@@ -838,4 +838,102 @@ describe('Agentes Técnicos Reales Sequelize y Asistente Chat', () => {
     );
     expect(defaultSvcCheck.agent_used).toBe('domain_scope_guard');
   });
+
+  test('saludos simples nunca cotizan piezas aleatorias y claves Gemini AQ./AIza enrutan con error_reason seguro', async () => {
+    const { service, models } = createMockDependencies();
+
+    for (const greetMsg of ['hola', 'hola yezzenia', 'hola guapa', 'buenas', 'buenos dias']) {
+      models.OemPart.findOne.mockClear();
+      const greetRes = await service.handleAssistantChat(
+        { id: 4, role: USER_ROLES.COMPRADOR },
+        { message: greetMsg }
+      );
+      expect(greetRes.agent_used).toBe('buyer_greeting');
+      expect(greetRes.agent_used).not.toBe('customs_quote');
+      expect(models.OemPart.findOne).not.toHaveBeenCalled();
+    }
+
+    // Si compatibility se invoca sin pieza ni código OEM, devuelve pieza_no_encontrada (jamás primer registro por defecto)
+    const noMatchCompat = await service.executeSpecializedAgent(
+      { id: 4, role: USER_ROLES.COMPRADOR },
+      { agent_key: 'compatibility', motorcycle_id: 1, query: 'hola yezzenia' }
+    );
+    expect(noMatchCompat.data.verdict).toBe('pieza_no_encontrada');
+
+    // Clave Vertex / Google Cloud AQ. usa aiplatform.googleapis.com?key=...
+    const vertexHttp = {
+      post: jest.fn(async () => ({
+        data: {
+          candidates: [
+            {
+              content: {
+                parts: [{ text: '¡Hola! Soy Yezzenia vía Google Cloud Gemini.' }],
+              },
+            },
+          ],
+        },
+      })),
+    };
+    const vertexClient = createLlmClient({
+      httpClient: vertexHttp,
+      aiConfig: {
+        provider: 'gemini',
+        geminiApiKey: 'AQ.Ab8RN6TestVertexKey12345',
+        geminiModel: 'gemini-2.5-flash',
+      },
+      allowNetworkInTest: true,
+    });
+    const vertexOk = await vertexClient.synthesizeYezzeniaChat({
+      role: USER_ROLES.COMPRADOR,
+      userQuery: 'hola yezzenia',
+      structuredContext: { ok: true },
+      deterministicSummary: 'Saludo',
+    });
+    expect(vertexOk.ok).toBe(true);
+    expect(vertexOk.provider).toBe('gemini');
+    expect(vertexHttp.post.mock.calls[0][0]).toBe(
+      'https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-2.5-flash:generateContent?key=AQ.Ab8RN6TestVertexKey12345'
+    );
+    expect(vertexHttp.post.mock.calls[0][2].headers['x-goog-api-key']).toBeUndefined();
+
+    // Clave con fallo HTTP registra error_reason resumido SIN exponer la clave real en llm_metadata
+    const failingVertexHttp = {
+      post: jest.fn(async () => {
+        const err = new Error(
+          'Request failed for https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-2.5-flash:generateContent?key=AQ.SecretLeakKey999'
+        );
+        err.response = {
+          status: 403,
+          data: { error: { message: 'API key not valid for AQ.SecretLeakKey999' } },
+        };
+        throw err;
+      }),
+    };
+    const failingLlm = createLlmClient({
+      httpClient: failingVertexHttp,
+      aiConfig: {
+        provider: 'gemini',
+        geminiApiKey: 'AQ.SecretLeakKey999',
+        geminiModel: 'gemini-2.5-flash',
+      },
+      allowNetworkInTest: true,
+    });
+    const failingService = createAiAgentService({
+      models,
+      llmService: failingLlm,
+      rateService: {
+        getCurrentRate: jest.fn(async () => ({ sell_rate: 512.8, buy_rate: 504.2, source: 'BCCR' })),
+      },
+      pricingSvc: createPricingService({
+        rateService: { getCurrentRate: jest.fn(async () => ({ sell_rate: 512.8 })) },
+      }),
+    });
+    const failedChatRes = await failingService.handleAssistantChat(
+      { id: 4, role: USER_ROLES.COMPRADOR },
+      { message: 'hola yezzenia' }
+    );
+    expect(failedChatRes.llm_metadata.connected).toBe(false);
+    expect(failedChatRes.llm_metadata.error_reason).toContain('[gemini HTTP 403]');
+    expect(failedChatRes.llm_metadata.error_reason).not.toContain('AQ.SecretLeakKey999');
+  });
 });
