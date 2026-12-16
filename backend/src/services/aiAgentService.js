@@ -609,6 +609,22 @@ export function createAiAgentService({
   const YEZZENIA_PLATFORM_KNOWLEDGE =
     'APEX OEM CR es una plataforma responsiva en Costa Rica con Catálogo OEM de motocicletas (1990-2027), Visor 3D interactivo de piezas, Garaje personal con control de horómetro, red de talleres verificados, cálculo con tipo de cambio oficial BCCR + IVA 13% + arancel, Programa Lealtad 4=1 y privacidad Ley N.° 8968.';
 
+  function readSafeAiDiagnostics() {
+    if (typeof llmService?.getDiagnostics === 'function') {
+      return llmService.getDiagnostics();
+    }
+    return {
+      has_openrouter_key: Boolean(
+        String(process.env.OPENROUTER_API_KEY || env.ai?.openrouterApiKey || '').trim()
+      ),
+      has_gemini_key: Boolean(
+        String(process.env.GEMINI_API_KEY || env.ai?.geminiApiKey || '').trim()
+      ),
+      last_error: null,
+      provider: String(process.env.AI_PROVIDER || env.ai?.provider || 'openrouter').trim(),
+    };
+  }
+
   async function synthesizeYezzeniaRoleReply({
     role,
     readOnly = false,
@@ -663,6 +679,10 @@ export function createAiAgentService({
     const rawText = synthesized?.text || deterministicSummary;
     const replyText = sanitizeAssistantResponse(rawText, { role });
     const isConnected = !synthesized?.usedFallback && Boolean(synthesized?.ok);
+    const diag = synthesized?.diagnostics || readSafeAiDiagnostics();
+    const errorReason = isConnected
+      ? null
+      : synthesized?.error_reason || synthesized?.reason || diag?.last_error || null;
     return {
       replyText,
       decision: synthesized?.decision || null,
@@ -671,9 +691,10 @@ export function createAiAgentService({
         provider: synthesized?.provider || 'deterministic_local',
         model: synthesized?.model || null,
         flow: 'sequelize_to_llm',
-        error_reason: isConnected
-          ? null
-          : synthesized?.error_reason || synthesized?.reason || null,
+        has_openrouter_key: Boolean(diag?.has_openrouter_key),
+        has_gemini_key: Boolean(diag?.has_gemini_key),
+        last_error: isConnected ? null : diag?.last_error || errorReason,
+        error_reason: errorReason,
       },
     };
   }
@@ -2887,6 +2908,21 @@ export function createAiAgentService({
           })),
         },
         data: coreResult.data || null,
+      };
+    },
+
+    getAiHealthDiagnostics() {
+      const diag = readSafeAiDiagnostics();
+      return {
+        has_openrouter_key: Boolean(diag?.has_openrouter_key),
+        has_gemini_key: Boolean(diag?.has_gemini_key),
+        has_deepseek_key: Boolean(diag?.has_deepseek_key),
+        has_openai_key: Boolean(diag?.has_openai_key),
+        provider: diag?.provider || 'openrouter',
+        openrouter_model: diag?.openrouter_model || 'openai/gpt-4o-mini',
+        gemini_model: diag?.gemini_model || 'gemini-2.5-flash',
+        last_error: diag?.last_error || null,
+        last_success_at: diag?.last_success_at || null,
       };
     },
   };

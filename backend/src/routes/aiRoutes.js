@@ -11,6 +11,7 @@ import {
   assistantChat,
   getAdminDailyReport,
   executeAdminAssistantAction,
+  getAiHealth,
 } from '../controllers/aiController.js';
 import { authenticateJWT, authorizeRoles } from '../middlewares/authMiddleware.js';
 import { validate } from '../middlewares/validateMiddleware.js';
@@ -45,6 +46,8 @@ const adminActionBodySchema = z
     action_type: z.enum(['review_workshop', 'moderate_inventory', 'update_order_status']),
   })
   .passthrough();
+
+router.get('/health', getAiHealth);
 
 router.use(authenticateJWT);
 

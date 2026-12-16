@@ -14,6 +14,14 @@ function parsePositiveInt(rawValue, fallback) {
   return Number.isNaN(parsed) || parsed <= 0 ? fallback : parsed;
 }
 
+function cleanEnvString(rawValue, fallback = '') {
+  const cleaned = String(rawValue ?? '')
+    .trim()
+    .replace(/^['"]|['"]$/g, '')
+    .trim();
+  return cleaned || fallback;
+}
+
 function parseCorsOrigins(rawValue) {
   const source =
     rawValue ||
@@ -116,13 +124,13 @@ export const env = Object.freeze({
     }),
   }),
   ai: Object.freeze({
-    provider: process.env.AI_PROVIDER || 'openrouter',
-    geminiApiKey: process.env.GEMINI_API_KEY || '',
-    geminiModel: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
-    openrouterApiKey: process.env.OPENROUTER_API_KEY || '',
-    openrouterModel: process.env.OPENROUTER_MODEL || 'openai/gpt-4o-mini',
-    deepseekApiKey: process.env.DEEPSEEK_API_KEY || '',
-    openaiApiKey: process.env.OPENAI_API_KEY || '',
+    provider: cleanEnvString(process.env.AI_PROVIDER, 'openrouter').toLowerCase(),
+    geminiApiKey: cleanEnvString(process.env.GEMINI_API_KEY),
+    geminiModel: cleanEnvString(process.env.GEMINI_MODEL, 'gemini-2.5-flash'),
+    openrouterApiKey: cleanEnvString(process.env.OPENROUTER_API_KEY),
+    openrouterModel: cleanEnvString(process.env.OPENROUTER_MODEL, 'openai/gpt-4o-mini'),
+    deepseekApiKey: cleanEnvString(process.env.DEEPSEEK_API_KEY),
+    openaiApiKey: cleanEnvString(process.env.OPENAI_API_KEY),
   }),
   n8n: Object.freeze({
     webhookSecret: process.env.N8N_WEBHOOK_SECRET || '',
