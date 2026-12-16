@@ -449,18 +449,35 @@ export function resolveSystemTorqueSpecs(systemName = '', partName = '') {
   };
 }
 
+function isSimpleGreeting(messageText = '') {
+  const cleanNormalized = normalizeForScopeCheck(messageText);
+  if (!cleanNormalized) return false;
+  return /^(?:hola|buenas|buenos\s+dias|buen\s+dia|buenas\s+tardes|buenas\s+noches|hey|saludos|que\s+tal|como\s+estas|quien\s+eres|mucho\s+gusto|gracias)(?:\s+(?:yezzenia|asistente|guapa|linda|amiga|amigo|crack|equipo|apex))?[!,.?\s]*$/i.test(
+    cleanNormalized
+  );
+}
+
 function extractSearchTokens(rawText = '') {
   const clean = String(rawText || '').trim();
   const oemMatch = clean.match(/\b([A-Za-z0-9]{2,6}(?:-[A-Za-z0-9]{2,6}){1,3}|554\d{7,}|790\d{7,})\b/);
   const stop = new Set([
     'para', 'como', 'cual', 'cuales', 'tiene', 'tienen', 'calza', 'sirve', 'compatible',
     'cotizar', 'precio', 'cuesta', 'cuanto', 'moto', 'garaje', 'horas', 'aceite', 'pieza',
-    'repuesto', 'esta', 'este', 'sobre', 'hola', 'necesito', 'quiero', 'saber', 'puede',
+    'repuesto', 'esta', 'este', 'estas', 'sobre', 'hola', 'buenas', 'buenos', 'dias',
+    'tardes', 'noches', 'saludos', 'gracias', 'ayuda', 'favor', 'quien', 'eres', 'mucho',
+    'gusto', 'yezzenia', 'guapa', 'linda', 'amiga', 'amigo', 'necesito', 'quiero', 'saber',
+    'puede', 'funciona', 'relacion', 'comercial', 'soporte', 'apex', 'cuentame', 'dime',
   ]);
   const words = clean
     .replace(/[^\p{L}\p{N}\s-]/gu, ' ')
     .split(/\s+/)
-    .filter((w) => w.length >= 3 && !stop.has(w.toLowerCase()));
+    .filter((w) => {
+      const norm = w
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '');
+      return w.length >= 3 && !stop.has(norm);
+    });
 
   return {
     oemCandidate: oemMatch ? oemMatch[1] : null,
@@ -478,14 +495,10 @@ function detectAssistantIntent(messageText = '', explicitKey = '') {
     return key;
   }
 
-  const lower = String(messageText || '').trim().toLowerCase();
-  if (
-    /^(hola|buenas|buenos d[ií]as|buenas tardes|buenas noches|hey|saludos|qu[eé] tal|qui[eé]n eres)[!,.?\s]*$/i.test(
-      lower
-    )
-  ) {
+  if (isSimpleGreeting(messageText)) {
     return 'greeting';
   }
+  const lower = String(messageText || '').trim().toLowerCase();
   if (
     /\b(recomienda|recomendaci|comprados\s+juntos|complement|descuento.*pedido|lista\s+de\s+deseos)\b/.test(
       lower
@@ -649,14 +662,18 @@ export function createAiAgentService({
 
     const rawText = synthesized?.text || deterministicSummary;
     const replyText = sanitizeAssistantResponse(rawText, { role });
+    const isConnected = !synthesized?.usedFallback && Boolean(synthesized?.ok);
     return {
       replyText,
       decision: synthesized?.decision || null,
       llmMetadata: {
-        connected: !synthesized?.usedFallback && Boolean(synthesized?.ok),
+        connected: isConnected,
         provider: synthesized?.provider || 'deterministic_local',
         model: synthesized?.model || null,
         flow: 'sequelize_to_llm',
+        error_reason: isConnected
+          ? null
+          : synthesized?.error_reason || synthesized?.reason || null,
       },
     };
   }
@@ -707,6 +724,11 @@ export function createAiAgentService({
     const { oemCandidate, keywords } = extractSearchTokens(`${oem_code || ''} ${query || ''}`);
     const codeTarget = String(oem_code || oemCandidate || '').trim();
 
+    // Nunca devolver una pieza por defecto si el mensaje no menciona código OEM ni término de repuesto
+    if (!codeTarget && keywords.length === 0) {
+      return null;
+    }
+
     if (codeTarget) {
       const byCode = await models.OemPart.findOne({
         where: {
@@ -734,15 +756,6 @@ export function createAiAgentService({
         order: [['id', 'ASC']],
       });
       if (byKeyword) return toPlain(byKeyword);
-    }
-
-    if (motorcycle_id) {
-      const firstForBike = await models.OemPart.findOne({
-        where: { motorcycle_id: Number(motorcycle_id) },
-        include: [{ model: models.MotorcycleCatalog, as: 'motorcycle' }],
-        order: [['id', 'ASC']],
-      });
-      if (firstForBike) return toPlain(firstForBike);
     }
 
     return null;
@@ -2606,7 +2619,10 @@ export function createAiAgentService({
         (o) => !['entregada', 'cancelada'].includes(String(o.status || '').toLowerCase())
       );
       const buyerPartRequests = partRequestRows.map(toPlain);
+      const intent = detectAssistantIntent(message, payload.agent_key);
       const step1MatchedPart =
+        intent !== 'greeting' &&
+        ['compatibility', 'customs_quote', 'rag_or_general'].includes(intent) &&
         typeof models.OemPart?.findOne === 'function'
           ? await findCandidateOemPart({
               oem_part_id: payload.oem_part_id || payload.part_id,
@@ -2616,7 +2632,6 @@ export function createAiAgentService({
             }).catch(() => null)
           : null;
 
-      const intent = detectAssistantIntent(message, payload.agent_key);
       let coreResult = null;
 
       if (intent === 'greeting') {

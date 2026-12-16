@@ -253,19 +253,45 @@ function resolveProviderQueue(aiConfig) {
   return queue;
 }
 
+function formatSafeLlmErrorReason(err, provider = 'llm') {
+  const status = err?.response?.status;
+  const rawMsg =
+    err?.response?.data?.error?.message ||
+    err?.response?.data?.message ||
+    err?.message ||
+    'Error de comunicación HTTP';
+  const cleanMsg = String(rawMsg)
+    .replace(/([?&]key=)[^&\s]+/gi, '$1[REDACTED]')
+    .replace(/\b(AIza[0-9A-Za-z_-]{8,}|AQ\.[0-9A-Za-z._-]{8,}|sk-[0-9A-Za-z._-]{8,})/g, '[KEY_REDACTED]')
+    .replace(/Bearer\s+\S+/gi, 'Bearer [REDACTED]')
+    .trim()
+    .slice(0, 180);
+  return `[${provider}${status ? ` HTTP ${status}` : ''}] ${cleanMsg}`;
+}
+
 async function callSingleProviderCompletion(
   httpClient,
   target,
   { systemPrompt, userPrompt, temperature = 0.2, maxTokens = 650 }
 ) {
   if (target.provider === 'gemini') {
+    const apiKey = String(target.apiKey || '').trim();
+    const isVertexKey = apiKey.startsWith('AQ.');
     const modelsToTry = Array.from(new Set([target.model, target.fallbackModel].filter(Boolean)));
     let lastError = null;
     for (const modelName of modelsToTry) {
       try {
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-          modelName
-        )}:generateContent`;
+        const endpoint = isVertexKey
+          ? `https://aiplatform.googleapis.com/v1/publishers/google/models/${encodeURIComponent(
+              modelName
+            )}:generateContent?key=${encodeURIComponent(apiKey)}`
+          : `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+              modelName
+            )}:generateContent`;
+        const headers = isVertexKey
+          ? { 'Content-Type': 'application/json' }
+          : { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey };
+
         const response = await httpClient.post(
           endpoint,
           {
@@ -284,10 +310,7 @@ async function callSingleProviderCompletion(
             },
           },
           {
-            headers: {
-              'Content-Type': 'application/json',
-              'x-goog-api-key': target.apiKey,
-            },
+            headers,
             timeout: LLM_TIMEOUT_MS,
           }
         );
@@ -350,39 +373,45 @@ export function createLlmClient({
 } = {}) {
   async function executeWithFailover({ systemPrompt, userPrompt, temperature, maxTokens }) {
     if (aiConfig?.provider === 'hybrid_local') {
+      const reason = 'Modo hybrid_local activo: respaldo determinista estructurado.';
       return {
         ok: false,
         usedFallback: true,
         provider: 'deterministic_local',
         model: null,
-        reason: 'Modo hybrid_local activo: respaldo determinista estructurado.',
+        reason,
+        error_reason: reason,
       };
     }
 
     const activeNodeEnv = process.env.NODE_ENV || env.nodeEnv;
     if (activeNodeEnv === 'test' && !allowNetworkInTest) {
+      const reason = 'Entorno NODE_ENV=test activo: respaldo determinista sin llamadas externas LLM.';
       return {
         ok: false,
         usedFallback: true,
         provider: 'deterministic_local',
         model: null,
-        reason: 'Entorno NODE_ENV=test activo: respaldo determinista sin llamadas externas LLM.',
+        reason,
+        error_reason: reason,
       };
     }
 
     const queue = resolveProviderQueue(aiConfig);
     if (queue.length === 0) {
+      const reason =
+        'Sin GEMINI_API_KEY, OPENROUTER_API_KEY, DEEPSEEK_API_KEY ni OPENAI_API_KEY configuradas.';
       return {
         ok: false,
         usedFallback: true,
         provider: 'deterministic_local',
         model: null,
-        reason:
-          'Sin GEMINI_API_KEY, OPENROUTER_API_KEY, DEEPSEEK_API_KEY ni OPENAI_API_KEY configuradas.',
+        reason,
+        error_reason: reason,
       };
     }
 
-    let lastErr = null;
+    const failureReasons = [];
     for (const target of queue) {
       try {
         const res = await callSingleProviderCompletion(httpClient, target, {
@@ -397,18 +426,21 @@ export function createLlmClient({
           provider: res.provider,
           model: res.model,
           content: res.content,
+          error_reason: null,
         };
       } catch (err) {
-        lastErr = err;
+        failureReasons.push(formatSafeLlmErrorReason(err, target.provider));
       }
     }
 
+    const combinedReason = failureReasons.join(' | ') || 'Error desconocido consultando proveedor LLM.';
     return {
       ok: false,
       usedFallback: true,
       provider: 'deterministic_local',
       model: null,
-      reason: `Respaldo determinista ante fallo LLM: ${lastErr?.message || 'error desconocido'}`,
+      reason: `Respaldo determinista ante fallo LLM: ${combinedReason}`,
+      error_reason: combinedReason,
     };
   }
 
@@ -549,6 +581,7 @@ export function createLlmClient({
         execution_mode: 'determinista_respaldo_estructurado',
         text: cleanFallback,
         reason: completion.reason,
+        error_reason: completion.error_reason || completion.reason || null,
       };
     }
 
@@ -559,6 +592,7 @@ export function createLlmClient({
       model: completion.model,
       execution_mode: 'razonamiento_llm_con_datos',
       text: completion.content,
+      error_reason: null,
     };
   }
 
